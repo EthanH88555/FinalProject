@@ -8,9 +8,6 @@
 | 需要 | 說明 |
 |---|---|
 | **Unity 6000.6.8f1** | 請安裝**完全相同**的版本（Unity Hub → 安裝 → 安裝編輯器 → 封存版本）。版本不同會讓專案被升級，造成組員之間的衝突 |
-| **Unity Hub** | 用來管理 Unity 版本與開啟專案 |
-| **GitHub Desktop**（建議） | 圖形介面，比指令好上手：<https://desktop.github.com> |
-| GitHub 帳號 | 請專案負責人把你加為 Collaborator |
 
 想建置網頁版的話，安裝 Unity 時要勾選 **Web Build Support** 模組。
 
