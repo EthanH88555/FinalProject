@@ -54,7 +54,7 @@ Assets/
 └── UI/HUD/                    畫面介面圖示
 ```
 
-座標規則：1 單位 = 1 公尺，+z 是北方，路口中心在原點。詳細的道路尺寸寫在 `CLAUDE.md`。
+座標規則：1 單位 = 1 公尺，+z 是北方，路口中心在原點。詳細的道路尺寸寫在 `AGENTS.md`。
 
 ## 目前進度
 
@@ -68,6 +68,11 @@ Assets/
 - [ ] 送餐玩法、上下車
 - [ ] 網頁版（引擎聲需改為網頁相容的做法）、手機觸控操作
 
-## 使用 Claude Code
+## 使用 AI 工具（Claude Code / Codex）
 
-專案根目錄的 `CLAUDE.md` 記錄了專案規則和道路規格，在專案資料夾使用 Claude Code 時會自動讀取。專案規則有變動時，請一併更新這個檔案。
+專案根目錄的 `AGENTS.md` 記錄了專案規則和道路規格：
+
+- **Codex** 會直接讀取 `AGENTS.md`
+- **Claude Code** 會讀取 `CLAUDE.md`，而 `CLAUDE.md` 只有一行 `@AGENTS.md`，會引用同一份內容
+
+專案規則有變動時，**只要改 `AGENTS.md`**，不要改 `CLAUDE.md`。
