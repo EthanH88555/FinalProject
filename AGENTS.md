@@ -36,7 +36,8 @@
 - 道路、人行道、街道設施是用編輯器腳本一次產生的：修改時要針對特定物件，不要整條重建，以免蓋掉組員的手動調整
 
 ## 場景與資料夾
-- 主要場景：`Assets/Scenes/FirstPerson.unity`（`SampleScene` 是範本留下的，沒在用）
+- 主要場景（整張地圖只有這一個）：`Assets/Scenes/FirstPerson_CCU_Gate.unity`，包含十字路口與中正大學校門；`SampleScene` 是範本留下的，沒在用
+- 三個關卡共用同一張地圖，不要為了新區域或新關卡複製整個場景；新區域做成 Prefab 再放進主場景
 - `Assets/Scripts/`
   - `MotorcycleController.cs`：機車操控（Rigidbody，前進、轉向、壓車、騎士視角）
   - `EngineAudio.cs`：程式合成的引擎聲
@@ -45,6 +46,7 @@
   - `FirstPersonController.cs`：走路用的玩家控制（Player 物件目前停用，之後做「下車送餐」）
 - `Assets/Prefabs/`：PlayerMotorcycle、Scooter（路邊停的機車）、Tree、StreetLight、PlanterLamp、MedianLight、StoneBench
 - `Assets/Materials/`：所有材質；`Assets/Road/Textures/`：人行道地磚貼圖；`Assets/UI/HUD/`：HUD 圖示
+- `Assets/CCU_Gate_Additions/`：中正大學校門的材質、網格、貼圖與產生用的編輯器腳本
 
 ## 操作方式
 - W/S：油門／煞車（停住後按住 S 會倒退）　A/D：轉向
@@ -52,7 +54,7 @@
 - 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭
 
 ## 團隊合作規則（GitHub）
-- **兩個人不要同時修改同一個場景檔**；要改 `FirstPerson.unity` 前先在群組說一聲
+- **兩個人不要同時修改同一個場景檔**；要改 `FirstPerson_CCU_Gate.unity` 前先在群組說一聲
 - 新內容盡量做成 Prefab，各自負責不同的 Prefab 或腳本
 - 開始工作前先 Pull；完成一小段就 Commit + Push
 - 不要上傳 `Library/`、`Temp/`、`Logs/`、`UserSettings/`（.gitignore 已設定）
