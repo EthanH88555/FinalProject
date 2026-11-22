@@ -20,10 +20,10 @@ using Object = UnityEngine.Object;
 /// 圓環在大學路北側（校區整批轉 20° 面向大學路，見 PlaceCampus）、
 /// 校門區的十字路口 +81.5（組員的校門區整區往南移 34.5 m，見 GateShift），十字路口到大學路之間的神農路斑馬線到斑馬線 45 m、
 /// 神農一街/二街 0（原有）、B 公園路北（蝦皮/DHL）-71、T 公園旁的路中斑馬線 -120（沒有支線）、
-/// C 公園路南（韓食館）-189.5、S 三興路（Hi-Life）-231.5；主幹道南端 -260。
+/// C 公園路南（韓食館）-189.5、S 三興路（Hi-Life）-240.5；主幹道南端 -269。
 /// 相鄰路口之間的道路長度依 Google 地圖實測，量的是「支線道路邊緣到下一條支線道路邊緣」（路口中心 ± Hw；
 /// 校門區十字路口的支線寬 14 m，半寬 7；路中斑馬線用斑馬線邊緣，寬 4 m）：
-/// 十字路口–原點 70.5 m、原點–B 60 m、B–T 40 m、T–C 60.5 m、C–S 30 m。
+/// 十字路口–原點 70.5 m、原點–B 60 m、B–T 40 m、T–C 60.5 m、C–S 斑馬線到斑馬線 30 m（C 南側斑馬線外緣 -201 → S 北側斑馬線外緣 -231）。
 /// 重新執行會重建 Prefab（Prefab 內的手動修改會被蓋掉），原本道路的切口不會重複切。
 /// </summary>
 public static class ShennongRoadBuilder
@@ -35,7 +35,7 @@ public static class ShennongRoadBuilder
     const float Tile = 1.2f;        // sidewalk texture tile size, same as the original road
     const float CrossLen = 40f;     // side streets run this far beyond the main curb
     const float OldEnd = -100f;     // south end of the original road
-    const float RoadEnd = -260f;    // south end of the extension (about 20 m past Sanxing Rd)
+    const float RoadEnd = -269f;    // south end of the extension (28.5 m past Sanxing Rd's centre line, as before)
     const float OldNorth = 100f;    // north end of the original road
     // The gate area (teammate's CCU_Gate_Additions) is moved this far (negative = south) so that the road between
     // the university junction's side street (14 m wide) and the origin's side street is 70.5 m long (Google Maps).
@@ -114,7 +114,7 @@ public static class ShennongRoadBuilder
         new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -71f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true },
         new Junction { Name = "T_ParkCrosswalk", Z = -120f, Hw = 2f, Crossing = true },
         new Junction { Name = "C_ParkRdSouth_Korean", Z = -189.5f, Hw = 7f, West = true, East = true, Lights = true },
-        new Junction { Name = "S_Sanxing_HiLife", Z = -231.5f, Hw = 5f, West = true, East = true },
+        new Junction { Name = "S_Sanxing_HiLife", Z = -240.5f, Hw = 5f, West = true, East = true },   // C–S: 30 m crosswalk to crosswalk
     };
 
     enum F { Gutter, Curb, Inner, Walk, Edge, MedianCurb, MedianGrass, MedianYellow }
@@ -148,8 +148,11 @@ public static class ShennongRoadBuilder
     static IEnumerable<(float lo, float hi)> Gaps(F f, int side) =>
         Junctions.Where(j => j.Crossing ? GapHalf(f, j) > 0f : Applies(j, side)).Select(j => (j.Z - GapHalf(f, j), j.Z + GapHalf(f, j)));
 
-    // the original junction at the origin (神農一街/二街) is not in Junctions but its lane lines follow the same rule
-    static readonly Junction Origin = new Junction { Name = "Origin", Z = 0f, Hw = 4f, West = true, East = true };
+    // The original junction at the origin (神農一街/二街) is not in Junctions. Like the real road, the median runs through it
+    // (side streets right-in / right-out only): no crosswalks across Shennong, no stop lines or signals on Shennong, so the
+    // lane dashes run straight through it (Minor = not a break, see MainLaneDashes). The median itself and the switched-off
+    // markings are in the scene (Road/Median/Median_Origin and the original Road/Markings).
+    static readonly Junction Origin = new Junction { Name = "Origin", Z = 0f, Hw = 4f, West = true, East = true, Minor = true };
 
     // Main-road lane dashes for one direction, over the whole road (RoadEnd .. NorthClip).
     // dir +1 = northbound lanes (x > 0, travelling +z), -1 = southbound lanes (x < 0, travelling -z).
@@ -995,9 +998,10 @@ public static class ShennongRoadBuilder
         Copy("/Road/Markings/Arrows/Southbound_Outer_StraightRight", g, z + d);
         if (j.Lights)
         {
-            var src = GameObject.Find("/StreetFurniture/TrafficLights") ?? throw new Exception("找不到原本的紅綠燈");
+            var src = FindTemplate("/StreetFurniture/TrafficLights");
             var tl = Object.Instantiate(src, g);
             tl.name = "TrafficLights";
+            tl.SetActive(true);
             tl.transform.position = new Vector3(0f, 0f, z);
             void Pole(string n, float x, float dz) => tl.transform.Find(n).localPosition = new Vector3(x, .15f, dz);
             Pole("Signal_Northbound", 10.9f, hw + 4.75f);
@@ -1009,13 +1013,25 @@ public static class ShennongRoadBuilder
 
     static void Copy(string path, Transform parent, float dz, bool clipToRoad = true)
     {
-        var src = GameObject.Find(path) ?? throw new Exception("找不到 " + path);
+        var src = FindTemplate(path);
         var c = Object.Instantiate(src, parent);
         c.name = src.name;
+        c.SetActive(true);
         c.transform.position = src.transform.position + new Vector3(0f, 0f, dz);
         if (!clipToRoad) return;
         var b = WorldBounds(c.transform);
         if (b.max.z > NorthClip + .01f || b.min.z < RoadEnd - .01f) Object.DestroyImmediate(c);   // would hang off the road
+    }
+
+    // The original junction's markings and signals are the templates for every new junction. At the origin itself the
+    // crosswalks across Shennong, its stop lines, arrows and signals are switched off (the median runs through, see
+    // Origin), so the templates may be inactive: GameObject.Find would miss them.
+    static GameObject FindTemplate(string path)
+    {
+        var parts = path.Trim('/').Split('/');
+        var root = EditorSceneManager.GetActiveScene().GetRootGameObjects().FirstOrDefault(g => g.name == parts[0]);
+        var t = root ? (parts.Length > 1 ? root.transform.Find(string.Join("/", parts.Skip(1))) : root.transform) : null;
+        return t ? t.gameObject : throw new Exception("找不到 " + path);
     }
 
     // ───────────────────────── helpers ─────────────────────────
