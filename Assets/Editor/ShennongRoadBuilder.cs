@@ -148,8 +148,11 @@ public static class ShennongRoadBuilder
     static IEnumerable<(float lo, float hi)> Gaps(F f, int side) =>
         Junctions.Where(j => j.Crossing ? GapHalf(f, j) > 0f : Applies(j, side)).Select(j => (j.Z - GapHalf(f, j), j.Z + GapHalf(f, j)));
 
-    // the original junction at the origin (神農一街/二街) is not in Junctions but its lane lines follow the same rule
-    static readonly Junction Origin = new Junction { Name = "Origin", Z = 0f, Hw = 4f, West = true, East = true };
+    // The original junction at the origin (神農一街/二街) is not in Junctions. Like the real road, the median runs through it
+    // (side streets right-in / right-out only): no crosswalks across Shennong, no stop lines or signals on Shennong, so the
+    // lane dashes run straight through it (Minor = not a break, see MainLaneDashes). The median itself and the switched-off
+    // markings are in the scene (Road/Median/Median_Origin and the original Road/Markings).
+    static readonly Junction Origin = new Junction { Name = "Origin", Z = 0f, Hw = 4f, West = true, East = true, Minor = true };
 
     // Main-road lane dashes for one direction, over the whole road (RoadEnd .. NorthClip).
     // dir +1 = northbound lanes (x > 0, travelling +z), -1 = southbound lanes (x < 0, travelling -z).
@@ -995,9 +998,10 @@ public static class ShennongRoadBuilder
         Copy("/Road/Markings/Arrows/Southbound_Outer_StraightRight", g, z + d);
         if (j.Lights)
         {
-            var src = GameObject.Find("/StreetFurniture/TrafficLights") ?? throw new Exception("找不到原本的紅綠燈");
+            var src = FindTemplate("/StreetFurniture/TrafficLights");
             var tl = Object.Instantiate(src, g);
             tl.name = "TrafficLights";
+            tl.SetActive(true);
             tl.transform.position = new Vector3(0f, 0f, z);
             void Pole(string n, float x, float dz) => tl.transform.Find(n).localPosition = new Vector3(x, .15f, dz);
             Pole("Signal_Northbound", 10.9f, hw + 4.75f);
@@ -1009,13 +1013,25 @@ public static class ShennongRoadBuilder
 
     static void Copy(string path, Transform parent, float dz, bool clipToRoad = true)
     {
-        var src = GameObject.Find(path) ?? throw new Exception("找不到 " + path);
+        var src = FindTemplate(path);
         var c = Object.Instantiate(src, parent);
         c.name = src.name;
+        c.SetActive(true);
         c.transform.position = src.transform.position + new Vector3(0f, 0f, dz);
         if (!clipToRoad) return;
         var b = WorldBounds(c.transform);
         if (b.max.z > NorthClip + .01f || b.min.z < RoadEnd - .01f) Object.DestroyImmediate(c);   // would hang off the road
+    }
+
+    // The original junction's markings and signals are the templates for every new junction. At the origin itself the
+    // crosswalks across Shennong, its stop lines, arrows and signals are switched off (the median runs through, see
+    // Origin), so the templates may be inactive: GameObject.Find would miss them.
+    static GameObject FindTemplate(string path)
+    {
+        var parts = path.Trim('/').Split('/');
+        var root = EditorSceneManager.GetActiveScene().GetRootGameObjects().FirstOrDefault(g => g.name == parts[0]);
+        var t = root ? (parts.Length > 1 ? root.transform.Find(string.Join("/", parts.Skip(1))) : root.transform) : null;
+        return t ? t.gameObject : throw new Exception("找不到 " + path);
     }
 
     // ───────────────────────── helpers ─────────────────────────
