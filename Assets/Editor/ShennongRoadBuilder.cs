@@ -15,12 +15,12 @@ using Object = UnityEngine.Object;
 ///    被切到的機車停車格整格移除，空出來的地方鋪成人行道、補上路緣石。
 /// 2. 新的路口與往南延伸的主幹道全部放在 Assets/Prefabs/ShennongRoad.prefab，場景裡只放一個實例。
 ///
-/// 路口位置（z，+z = 北）：圓環中心約 +184、大學路口 +152（組員的校門區整區往北移 36 m，見 GateShift）、
-/// A 停車場路口 +87.5、神農路186巷 +64（窄巷，不設斑馬線）、神農一街/二街 0（原有）、
-/// B 公園路北（蝦皮/DHL）-80、T 公園旁小巷 -135.25、C 公園路南（韓食館）-211、
-/// S 三興路（Hi-Life）-262、神農五街 -320、三豐路 -384。
-/// 相鄰路口的間距依 Google 地圖實測，量的是「斑馬線外緣到斑馬線外緣」（斑馬線外緣 = 路口中心 ± (Hw + 4.5)；
-/// T 小巷沒有橫越主幹道的斑馬線，用巷口路緣 ± (Hw + 0.25)）：
+/// 路口位置（z，+z = 北）：圓環中心約 +166.5、大學路口 +134.5（組員的校門區整區往北移 18.5 m，見 GateShift）、
+/// A 停車場路口 +78.5、神農路186巷 +64（窄巷，不設斑馬線）、神農一街/二街 0（原有）、
+/// B 公園路北（蝦皮/DHL）-71、T 公園旁小巷 -121.5、C 公園路南（韓食館）-192.5、
+/// S 三興路（Hi-Life）-234.5、神農五街 -320、三豐路 -384。
+/// 相鄰路口之間的道路長度依 Google 地圖實測，量的是「支線道路邊緣到下一條支線道路邊緣」（路口中心 ± Hw；
+/// 大學路口的支線寬 14 m，半寬 7）：
 /// 大學路口–A 45 m、A–原點 70.5 m、原點–B 60 m、B–T 40 m、T–C 60.5 m、C–S 30 m。
 /// 重新執行會重建 Prefab（Prefab 內的手動修改會被蓋掉），原本道路的切口不會重複切。
 /// </summary>
@@ -35,9 +35,9 @@ public static class ShennongRoadBuilder
     const float OldEnd = -100f;     // south end of the original road
     const float RoadEnd = -410f;    // south end of the extension (about 20 m past Sanfeng Rd)
     const float OldNorth = 100f;    // north end of the original road
-    // The gate area (teammate's CCU_Gate_Additions) is moved this far north so that the stretch between
-    // junction A's north crosswalk and the university junction's south crosswalk is 45 m (Google Maps).
-    const float GateShift = 36f;
+    // The gate area (teammate's CCU_Gate_Additions) is moved this far north so that the road between
+    // junction A's side street and the university junction's side street (14 m wide) is 45 m long (Google Maps).
+    const float GateShift = 18.5f;
     const float GateRootZ = 32f + GateShift;          // the teammate's root sat at z = 32 before the move
     const float NorthClip = OldNorth + GateShift;     // north end of the main road = where the gate area's own road starts
     const float DashLen = 4f;       // lane line dash length (m)
@@ -55,12 +55,12 @@ public static class ShennongRoadBuilder
 
     static readonly Junction[] Junctions =
     {
-        new Junction { Name = "A_ParkingLot", Z = 87.5f, Hw = 4f, West = true, East = true, InOldRoad = true },
+        new Junction { Name = "A_ParkingLot", Z = 78.5f, Hw = 4f, West = true, East = true, InOldRoad = true },
         new Junction { Name = "Lane186", Z = 64f, Hw = 3.5f, West = true, East = true, Minor = true, InOldRoad = true },
-        new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -80f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true },
-        new Junction { Name = "T_ParkAlley", Z = -135.25f, Hw = 3.5f, West = true },
-        new Junction { Name = "C_ParkRdSouth_Korean", Z = -211f, Hw = 7f, West = true, East = true, Lights = true },
-        new Junction { Name = "S_Sanxing_HiLife", Z = -262f, Hw = 5f, West = true, East = true },
+        new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -71f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true },
+        new Junction { Name = "T_ParkAlley", Z = -121.5f, Hw = 3.5f, West = true },
+        new Junction { Name = "C_ParkRdSouth_Korean", Z = -192.5f, Hw = 7f, West = true, East = true, Lights = true },
+        new Junction { Name = "S_Sanxing_HiLife", Z = -234.5f, Hw = 5f, West = true, East = true },
         new Junction { Name = "F_Shennong5th", Z = -320f, Hw = 4f, West = true, East = true },
         new Junction { Name = "G_Sanfeng", Z = -384f, Hw = 6f, West = true, East = true, Lights = true },
     };
