@@ -490,7 +490,9 @@ public static class ShennongRoadBuilder
     {
         var rng = new System.Random(2026);
         // south: below the original road; north: between the original road and the (moved) gate area, if there is a gap
-        BuildSegment(Group("MainRoad_South", root), RoadEnd, OldEnd, rng);
+        var south = Group("MainRoad_South", root);
+        BuildSegment(south, RoadEnd, OldEnd, rng);
+        BuildParkParkingBays(south);
         if (NorthClip > OldNorth + .01f) BuildSegment(Group("MainRoad_North", root), OldNorth, NorthClip, rng);
         BuildGateConnection(Group("Gate_Connection", root));
         BuildRoundaboutApproach(Group("MainRoad_RoundaboutApproach", root), rng);
@@ -912,6 +914,55 @@ public static class ShennongRoadBuilder
             if (MedianFree(z)) Place(treePf, g, new Vector3(0f, .2f, z), Rand(0f, 360f), Rand(.8f, 1.05f));
         foreach (float z in Every(20f, 30f))
             if (MedianFree(z)) Place(medianLightPf, g, new Vector3(0f, .2f, z), 0f, 1f);
+    }
+
+    static void BuildParkParkingBays(Transform south)
+    {
+        // Fit 7 m bays between the existing tree pits, leaving the mid-block crossing clear.
+        var centers = new[] { -169f, -159f, -149f, -139f, -129f, -109f };
+        var gaps = centers.Select(z => (lo: z - 3.5f, hi: z + 3.5f)).ToArray();
+        var strips = south.Cast<Transform>()
+            .Where(t => t.name == "Gutter" || t.name == "Curb_Road" || t.name == "Sidewalk_Inner")
+            .ToArray();
+        foreach (var strip in strips)
+        {
+            var bounds = WorldBounds(strip);
+            var parts = Subtract(bounds.min.z, bounds.max.z, gaps);
+            if (parts.Count == 1 && parts[0] == (bounds.min.z, bounds.max.z)) continue;
+
+            bool slab = strip.name == "Sidewalk_Inner";
+            var originalMesh = strip.GetComponent<MeshFilter>().sharedMesh;
+            for (int i = parts.Count - 1; i >= 0; i--)
+            {
+                var piece = i == 0 ? strip : Object.Instantiate(strip.gameObject, south).transform;
+                piece.name = strip.name;
+                Resize(piece, bounds, parts[i], !slab);
+                if (slab) meshes.Add(piece.GetComponent<MeshFilter>().sharedMesh);
+            }
+            if (parts.Count == 0) Object.DestroyImmediate(strip.gameObject);
+            if (slab && meshes.Remove(originalMesh)) Object.DestroyImmediate(originalMesh);
+        }
+
+        foreach (var lamp in south.Cast<Transform>().Where(t => t.name == planterLampPf.name))
+        {
+            var position = lamp.localPosition;
+            if (gaps.Any(gap => position.z >= gap.lo && position.z <= gap.hi))
+                lamp.localPosition = position + Vector3.back * 4f;
+        }
+
+        var parking = Group("Park_ParkingBays", south);
+        foreach (int s in new[] { -1, 1 })
+        foreach (var (lo, hi) in gaps)
+        {
+            Box("ParkingPad", parking, s * 9.8f, s * 12.5f, 0f, .02f, lo, hi, asphalt);
+            Slab("Sidewalk_Back", parking, s * 12.5f, s * 12.75f, 0f, .15f, lo, hi, sidewalk);
+            Box("Curb_Back", parking, s * 12.25f, s * 12.5f, 0f, .16f, lo, hi, curb);
+            Box("Curb_Return", parking, s * 10.25f, s * 12.25f, 0f, .16f, lo, lo + .25f, curb);
+            Box("Curb_Return", parking, s * 10.25f, s * 12.25f, 0f, .16f, hi - .25f, hi, curb);
+            Box("Parking_Line", parking, s * 10.05f, s * 10.15f, .025f, .035f, lo + .4f, hi - .4f, white, false);
+            Box("Parking_Line", parking, s * 10.15f, s * 12.2f, .025f, .035f, lo + .4f, lo + .5f, white, false);
+            Box("Parking_Line", parking, s * 10.15f, s * 12.2f, .025f, .035f, hi - .5f, hi - .4f, white, false);
+        }
     }
 
     static void Strip(F f, int side, string name, Transform parent, float xa, float xb, float y0, float y1, Material m, bool slab, bool collider, float z0, float z1)
