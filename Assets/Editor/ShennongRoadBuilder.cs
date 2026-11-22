@@ -7,21 +7,21 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 
 /// <summary>
-/// 神農路街廓：圓環 → 三豐路，路口位置依 Google 地圖（比例尺 100 m）量測。
+/// 神農路街廓：圓環 → 三興路，路口位置依 Google 地圖量測。
 /// 選單：Tools → 神農路 → 建立圓環到三興路的街廓
 ///
 /// 做的事：
 /// 1. 在原本的道路（z -100 ~ 100）上，只在落在其中的路口處，把擋到的人行道、分隔島、標線、樹、燈截短或移除；
 ///    被切到的機車停車格整格移除，空出來的地方鋪成人行道、補上路緣石。
+///    校門區往南移到原本道路的範圍內時，原本道路超過校門區起點（NorthClip）的部分會被截掉。
 /// 2. 新的路口與往南延伸的主幹道全部放在 Assets/Prefabs/ShennongRoad.prefab，場景裡只放一個實例。
 ///
-/// 路口位置（z，+z = 北）：圓環中心約 +166.5、大學路口 +134.5（組員的校門區整區往北移 18.5 m，見 GateShift）、
-/// A 停車場路口 +78.5、神農路186巷 +64（窄巷，不設斑馬線）、神農一街/二街 0（原有）、
-/// B 公園路北（蝦皮/DHL）-71、T 公園旁小巷 -121.5、C 公園路南（韓食館）-192.5、
-/// S 三興路（Hi-Life）-234.5、神農五街 -320、三豐路 -384。
+/// 路口位置（z，+z = 北）：圓環中心約 +113.5、大學路口 +81.5（組員的校門區整區往南移 34.5 m，見 GateShift）、
+/// 神農一街/二街 0（原有）、B 公園路北（蝦皮/DHL）-71、T 公園旁的路中斑馬線 -120（沒有支線）、
+/// C 公園路南（韓食館）-189.5、S 三興路（Hi-Life）-231.5；主幹道南端 -260。
 /// 相鄰路口之間的道路長度依 Google 地圖實測，量的是「支線道路邊緣到下一條支線道路邊緣」（路口中心 ± Hw；
-/// 大學路口的支線寬 14 m，半寬 7）：
-/// 大學路口–A 45 m、A–原點 70.5 m、原點–B 60 m、B–T 40 m、T–C 60.5 m、C–S 30 m。
+/// 大學路口的支線寬 14 m，半寬 7；路中斑馬線用斑馬線邊緣，寬 4 m）：
+/// 大學路口–原點 70.5 m、原點–B 60 m、B–T 40 m、T–C 60.5 m、C–S 30 m。
 /// 重新執行會重建 Prefab（Prefab 內的手動修改會被蓋掉），原本道路的切口不會重複切。
 /// </summary>
 public static class ShennongRoadBuilder
@@ -33,11 +33,12 @@ public static class ShennongRoadBuilder
     const float Tile = 1.2f;        // sidewalk texture tile size, same as the original road
     const float CrossLen = 40f;     // side streets run this far beyond the main curb
     const float OldEnd = -100f;     // south end of the original road
-    const float RoadEnd = -410f;    // south end of the extension (about 20 m past Sanfeng Rd)
+    const float RoadEnd = -260f;    // south end of the extension (about 20 m past Sanxing Rd)
     const float OldNorth = 100f;    // north end of the original road
-    // The gate area (teammate's CCU_Gate_Additions) is moved this far north so that the road between
-    // junction A's side street and the university junction's side street (14 m wide) is 45 m long (Google Maps).
-    const float GateShift = 18.5f;
+    // The gate area (teammate's CCU_Gate_Additions) is moved this far (negative = south) so that the road between
+    // the university junction's side street (14 m wide) and the origin's side street is 70.5 m long (Google Maps).
+    // When NorthClip < OldNorth, the original road north of NorthClip is cut away (see ClipOldRoadNorth).
+    const float GateShift = -34.5f;
     const float GateRootZ = 32f + GateShift;          // the teammate's root sat at z = 32 before the move
     const float NorthClip = OldNorth + GateShift;     // north end of the main road = where the gate area's own road starts
     const float DashLen = 4f;       // lane line dash length (m)
@@ -50,42 +51,50 @@ public static class ShennongRoadBuilder
         public float Z, Hw;          // centre and half width of the side street
         public bool West, East, Lights, InOldRoad;
         public bool Minor;           // narrow lane: no crosswalk or median opening on the main road
+        public bool Crossing;        // mid-block crosswalk only (no side street); Hw = half the crosswalk width
         public bool Full => West && East && !Minor;
+        // far edge of the crosswalk across the main road, measured from the centre
+        public float CrossOuter => Crossing ? Hw : Hw + 4.5f;
     }
 
     static readonly Junction[] Junctions =
     {
-        new Junction { Name = "A_ParkingLot", Z = 78.5f, Hw = 4f, West = true, East = true, InOldRoad = true },
-        new Junction { Name = "Lane186", Z = 64f, Hw = 3.5f, West = true, East = true, Minor = true, InOldRoad = true },
         new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -71f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true },
-        new Junction { Name = "T_ParkAlley", Z = -121.5f, Hw = 3.5f, West = true },
-        new Junction { Name = "C_ParkRdSouth_Korean", Z = -192.5f, Hw = 7f, West = true, East = true, Lights = true },
-        new Junction { Name = "S_Sanxing_HiLife", Z = -234.5f, Hw = 5f, West = true, East = true },
-        new Junction { Name = "F_Shennong5th", Z = -320f, Hw = 4f, West = true, East = true },
-        new Junction { Name = "G_Sanfeng", Z = -384f, Hw = 6f, West = true, East = true, Lights = true },
+        new Junction { Name = "T_ParkCrosswalk", Z = -120f, Hw = 2f, Crossing = true },
+        new Junction { Name = "C_ParkRdSouth_Korean", Z = -189.5f, Hw = 7f, West = true, East = true, Lights = true },
+        new Junction { Name = "S_Sanxing_HiLife", Z = -231.5f, Hw = 5f, West = true, East = true },
     };
 
     enum F { Gutter, Curb, Inner, Walk, Edge, MedianCurb, MedianGrass, MedianYellow }
 
     // how far each kind of strip stays open on either side of a junction centre
-    static float GapHalf(F f, Junction j) => f switch
-    {
-        F.Gutter => j.Hw,
-        F.Curb => j.Hw,
-        F.Walk => j.Hw + .25f,
-        F.Inner => j.Hw + 5f,              // corner landing fills the rest
-        F.Edge => j.Full ? j.Hw + 4.5f : j.Hw,
-        F.MedianCurb => j.Hw + 5.5f,
-        F.MedianGrass => j.Hw + 5.7f,
-        F.MedianYellow => j.Hw + 7f,
-        _ => 0f,
-    };
+    static float GapHalf(F f, Junction j) => j.Crossing
+        ? f switch   // mid-block crosswalk: only the white edge line and the median open, ending in a median nose
+        {
+            F.Edge => j.Hw,
+            F.MedianCurb => j.Hw + .5f,
+            F.MedianGrass => j.Hw + .7f,
+            F.MedianYellow => j.Hw + .5f,
+            _ => 0f,
+        }
+        : f switch
+        {
+            F.Gutter => j.Hw,
+            F.Curb => j.Hw,
+            F.Walk => j.Hw + .25f,
+            F.Inner => j.Hw + 5f,              // corner landing fills the rest
+            F.Edge => j.Full ? j.Hw + 4.5f : j.Hw,
+            F.MedianCurb => j.Hw + 5.5f,
+            F.MedianGrass => j.Hw + 5.7f,
+            F.MedianYellow => j.Hw + 7f,
+            _ => 0f,
+        };
 
     // side: -1 west, +1 east, 0 median
     static bool Applies(Junction j, int side) => side < 0 ? j.West : side > 0 ? j.East : j.Full;
 
     static IEnumerable<(float lo, float hi)> Gaps(F f, int side) =>
-        Junctions.Where(j => Applies(j, side)).Select(j => (j.Z - GapHalf(f, j), j.Z + GapHalf(f, j)));
+        Junctions.Where(j => j.Crossing ? GapHalf(f, j) > 0f : Applies(j, side)).Select(j => (j.Z - GapHalf(f, j), j.Z + GapHalf(f, j)));
 
     // the original junction at the origin (神農一街/二街) is not in Junctions but its lane lines follow the same rule
     static readonly Junction Origin = new Junction { Name = "Origin", Z = 0f, Hw = 4f, West = true, East = true };
@@ -97,9 +106,10 @@ public static class ShennongRoadBuilder
     // (only that one gap can be 2–6 m, where the two ends of the rhythm meet).
     static List<(float lo, float hi)> MainLaneDashes(int dir)
     {
-        var breaks = Junctions.Append(Origin).Where(j => j.Full).Select(j => dir > 0
-            ? (lo: j.Z - (j.Hw + 6.9f), hi: j.Z + j.Hw + 4.5f + ExitMargin)     // stop line to the south, crosswalk to the north
-            : (lo: j.Z - (j.Hw + 4.5f + ExitMargin), hi: j.Z + j.Hw + 6.9f));
+        // the stop line sits 2 m before the crosswalk and is 0.4 m deep
+        var breaks = Junctions.Append(Origin).Where(j => j.Full || j.Crossing).Select(j => dir > 0
+            ? (lo: j.Z - (j.CrossOuter + 2.4f), hi: j.Z + j.CrossOuter + ExitMargin)     // stop line to the south, crosswalk to the north
+            : (lo: j.Z - (j.CrossOuter + ExitMargin), hi: j.Z + j.CrossOuter + 2.4f));
         var dashes = new List<(float lo, float hi)>();
         float step = DashLen + DashGap;
         foreach (var (a, b) in Subtract(RoadEnd, NorthClip, breaks))
@@ -164,6 +174,7 @@ public static class ShennongRoadBuilder
             log.Add($"校門區（CCU_Gate_Additions）往北移 {GateRootZ - from:F1} m");
         }
 
+        ClipOldRoadNorth(log);
         foreach (var j in Junctions.Where(j => j.InOldRoad)) CutOldRoad(j, log);
         ClearOldLaneLines(log);
 
@@ -176,15 +187,10 @@ public static class ShennongRoadBuilder
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground_South";
             ground.transform.SetParent(root.transform, false);
-            ground.transform.localPosition = new Vector3(0f, 0f, -320f);   // original Ground ends at z = -200; this covers -200 .. -440
-            ground.transform.localScale = new Vector3(40f, 1f, 24f);
+            ground.transform.localPosition = new Vector3(0f, 0f, -240f);   // original Ground ends at z = -200; this covers -200 .. -280
+            ground.transform.localScale = new Vector3(40f, 1f, 8f);
             ground.GetComponent<Renderer>().sharedMaterial = grass;
-            var groundN = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            groundN.name = "Ground_North";
-            groundN.transform.SetParent(root.transform, false);
-            groundN.transform.localPosition = new Vector3(0f, 0f, 260f);   // covers 200 .. 320 (the gate area now reaches ~275)
-            groundN.transform.localScale = new Vector3(40f, 1f, 12f);
-            groundN.GetComponent<Renderer>().sharedMaterial = grass;
+            // north: the original Ground reaches z = 200 and the gate area's own ground (now ~165 .. 205) covers the rest
             SavePrefab(root);
         }
         finally { Object.DestroyImmediate(root); }
@@ -318,6 +324,35 @@ public static class ShennongRoadBuilder
         if (removed > 0) log.Add($"原本道路的車道線物件 {removed} 個已移除（改由 Prefab 統一畫）");
     }
 
+    // The gate area now starts inside the original road: cut the original road back to NorthClip.
+    // Straight strips are shortened; trees, lamps and other small pieces past (or within 1 m of) the cut are removed.
+    static void ClipOldRoadNorth(List<string> log)
+    {
+        if (NorthClip >= OldNorth - .01f) return;
+        var items = new List<Transform>();
+        foreach (var n in new[] { "Road", "Sidewalks", "StreetFurniture" })
+        {
+            var r = GameObject.Find("/" + n);
+            if (r) Collect(r.transform, items);
+        }
+        int trimmed = 0, removed = 0;
+        foreach (var t in items)
+        {
+            if (!t || t.parent && t.parent.name == "LaneLines") continue;   // all lane lines are removed anyway
+            bool instance = PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject);
+            if (instance)
+            {
+                if (t.position.z > NorthClip - 1f) { Undo.DestroyObjectImmediate(t.gameObject); removed++; }
+                continue;
+            }
+            var b = WorldBounds(t);
+            if (b.size == Vector3.zero || b.max.z <= NorthClip + .01f) continue;
+            if (b.min.z >= NorthClip - 1f || b.size.z < 3f) { Undo.DestroyObjectImmediate(t.gameObject); removed++; }
+            else if (Trim(t, b, NorthClip, b.max.z + 1f)) trimmed++;
+        }
+        log.Add($"原本道路在 z = {NorthClip} 以北的部分：截短 {trimmed} 個、移除 {removed} 個物件（校門區從這裡開始）");
+    }
+
     static void Collect(Transform t, List<Transform> list)
     {
         foreach (Transform c in t)
@@ -388,9 +423,9 @@ public static class ShennongRoadBuilder
     static void BuildMainRoad(Transform root)
     {
         var rng = new System.Random(2026);
-        // south: below the original road; north: between the original road and the (moved) gate area
+        // south: below the original road; north: between the original road and the (moved) gate area, if there is a gap
         BuildSegment(Group("MainRoad_South", root), RoadEnd, OldEnd, rng);
-        BuildSegment(Group("MainRoad_North", root), OldNorth, NorthClip, rng);
+        if (NorthClip > OldNorth + .01f) BuildSegment(Group("MainRoad_North", root), OldNorth, NorthClip, rng);
         BuildGateConnection(Group("Gate_Connection", root));
 
         // lane lines for the whole main road (old part and extensions), see MainLaneDashes
@@ -445,7 +480,7 @@ public static class ShennongRoadBuilder
         }
         foreach (int s in new[] { -1, 1 })
         {
-            var busy = Junctions.Where(j => Applies(j, s)).Select(j => (lo: j.Z - j.Hw - 6f, hi: j.Z + j.Hw + 6f)).ToList();
+            var busy = Junctions.Where(j => Applies(j, s) || j.Crossing).Select(j => (lo: j.Z - j.Hw - 6f, hi: j.Z + j.Hw + 6f)).ToList();
             bool Free(float z) => !busy.Any(b => z > b.lo && z < b.hi);
             foreach (float z in Every(6f, 10f))      // ... -106, -96 ... 106, 116 ... like the original south stretch
             {
@@ -456,7 +491,7 @@ public static class ShennongRoadBuilder
             foreach (float z in Every(1f, 10f))
                 if (Free(z)) Place(planterLampPf, g, new Vector3(s * 11.6f, .15f, z), 0f, 1f);
         }
-        var medianBusy = Junctions.Where(j => j.Full).Select(j => (lo: j.Z - j.Hw - 7f, hi: j.Z + j.Hw + 7f)).ToList();
+        var medianBusy = Junctions.Where(j => j.Full || j.Crossing).Select(j => (lo: j.Z - j.Hw - 7f, hi: j.Z + j.Hw + 7f)).ToList();
         bool MedianFree(float z) => !medianBusy.Any(b => z > b.lo && z < b.hi);
         foreach (float z in Every(5f, 10f))
             if (MedianFree(z)) Place(treePf, g, new Vector3(0f, .2f, z), Rand(0f, 360f), Rand(.8f, 1.05f));
@@ -520,6 +555,19 @@ public static class ShennongRoadBuilder
             for (int i = 0; i < bars; i++)
                 Box("Crosswalk_Bar", g, s * 11f, s * 15f, .025f, .035f, first + i * .85f - .225f, first + i * .85f + .225f, white, false);
             Place(streetLightPf, g, new Vector3(s * 34f, .15f, z - (hw + 1.05f)), 0f, 1f);
+        }
+        if (j.Crossing)
+        {
+            // mid-block crosswalk (like the one beside the park): one 4 m crosswalk across the whole road, the median
+            // opened with a nose on each side (see GapHalf), a stop line 2 m before it in each direction,
+            // and tactile paving on both sidewalks where people step off the curb
+            float dc = j.CrossOuter - 8.5f;   // the original crosswalks/stop lines sit at |z| 4.5–8.5 / 10.5–10.9
+            Copy("/Road/Markings/Crosswalks/Crosswalk_North", g, z - (8.5f - hw));
+            Copy("/Road/Markings/StopLines/Stop_Northbound", g, z - dc);
+            Copy("/Road/Markings/StopLines/Stop_Southbound", g, z + dc);
+            foreach (int s in new[] { -1, 1 })
+                Box("Tactile", g, s * 10.6f, s * 11.2f, .15f, .16f, z - hw, z + hw, tactile, false);
+            return;
         }
         if (!j.Full) return;
 
