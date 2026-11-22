@@ -16,9 +16,9 @@ using Object = UnityEngine.Object;
 ///    校門區往南移到原本道路的範圍內時，原本道路超過校門區起點（NorthClip）的部分會被截掉。
 /// 2. 新的路口與往南延伸的主幹道全部放在 Assets/Prefabs/ShennongRoad.prefab，場景裡只放一個實例。
 ///
-/// 路口位置（z，+z = 北）：大學路一段（斜向，往東偏南 20°）南側路緣在神農路中線上 +133.5，
+/// 路口位置（z，+z = 北）：大學路一段（斜向，往東偏南 20°）南側路緣在神農路中線上 +150，
 /// 圓環在大學路北側（校區整批轉 20° 面向大學路，見 PlaceCampus）、
-/// 校門區的十字路口 +81.5（組員的校門區整區往南移 34.5 m，見 GateShift），十字路口到大學路之間是 45 m 神農路、
+/// 校門區的十字路口 +81.5（組員的校門區整區往南移 34.5 m，見 GateShift），十字路口到大學路之間的神農路斑馬線到斑馬線 45 m、
 /// 神農一街/二街 0（原有）、B 公園路北（蝦皮/DHL）-71、T 公園旁的路中斑馬線 -120（沒有支線）、
 /// C 公園路南（韓食館）-189.5、S 三興路（Hi-Life）-231.5；主幹道南端 -260。
 /// 相鄰路口之間的道路長度依 Google 地圖實測，量的是「支線道路邊緣到下一條支線道路邊緣」（路口中心 ± Hw；
@@ -44,17 +44,21 @@ public static class ShennongRoadBuilder
     const float GateRootZ = 32f + GateShift;          // the teammate's root sat at z = 32 before the move
     const float NorthClip = OldNorth + GateShift;     // north end of the main road = where the gate area's own road starts
     // In the gate area as built, the roundabout sits right behind the cross street. On the real road (Google Maps aerial)
-    // there are 45 m of Shennong Rd north of the cross street, then Shennong Rd ends at Daxue Rd Sec. 1 (大學路一段, a T
+    // Shennong Rd runs on north of the cross street (45 m from crosswalk to crosswalk), then ends at Daxue Rd Sec. 1 (大學路一段, a T
     // junction), and the roundabout lies on the far (north) side of Daxue Rd, with the campus facing it squarely.
     // So everything of the gate area north of the cross street is turned and moved onto the north side of Daxue Rd
     // (see PlaceCampus), Shennong Rd is filled in up to Daxue Rd (BuildRoundaboutApproach), and Daxue Rd is built
     // (BuildDaxueRoad).
     // Gate-area design coordinates (before any move): cross street 109..123, kerbs 108.2..108.4 / 123.6..123.8,
-    // sidewalks 104.2..108.2 / 123.8..127.8, southbound stop line ends at 128.15, the plazas begin at 124.2,
-    // the roundabout's own road begins at 132 and the roundabout centre is at 148.
-    const float RoundaboutRoad = 45f;          // Google Maps: cross street edge to Daxue Rd edge, on Shennong's centre line
+    // sidewalks 104.2..108.2 / 123.8..127.8, north crosswalk 124..127, southbound stop line ends at 128.15,
+    // the plazas begin at 124.2, the roundabout's own road begins at 132 and the roundabout centre is at 148.
+    // This stretch is measured (Google Maps) from crosswalk to crosswalk: the cross street's north crosswalk (outer edge)
+    // to the crosswalk across Shennong at Daxue Rd (near edge).
+    const float CrosswalkGap = 45f;
+    const float MouthDepth = 12.5f;            // Shennong's crosswalk at Daxue Rd starts this far short of Daxue's kerb (centre line)
     const float CrossNorth = 123f + GateShift;                         // north edge of the cross street
-    const float ApproachEnd = CrossNorth + RoundaboutRoad;             // 133.5: Daxue Rd's south kerb on Shennong's centre line
+    const float CrossCwNorth = 127f + GateShift;                       // outer edge of the cross street's north crosswalk (92.5)
+    const float ApproachEnd = CrossCwNorth + CrosswalkGap + MouthDepth;  // 150: Daxue Rd's south kerb on Shennong's centre line
     const float ApproachDashStart = 128.15f + GateShift;               // lane dashes start past the gate junction's stop line
     const string LiftMarker = "_ShennongRoad_RoundaboutLift";         // remembers how the campus part was already moved
 
@@ -71,7 +75,7 @@ public static class ShennongRoadBuilder
     static readonly float DaxueSin = Mathf.Sin(DaxueAngle * Mathf.Deg2Rad), DaxueCos = Mathf.Cos(DaxueAngle * Mathf.Deg2Rad);
     static Quaternion DaxueRot => Quaternion.Euler(0f, DaxueAngle, 0f);
     // Shennong's mouth: crosswalk across Shennong just short of the corners, northbound stop line 2 m before it
-    const float MouthCw0 = DaxueSouth - 12.5f, MouthCw1 = DaxueSouth - 8.5f;   // the east corner's sidewalk ends ~8.3 m short of DaxueSouth (x = 10.5)
+    const float MouthCw0 = DaxueSouth - MouthDepth, MouthCw1 = MouthCw0 + 4f;   // the east corner's sidewalk ends ~8.3 m short of DaxueSouth (x = 10.5)
     const float MouthAsphalt = DaxueSouth - 5f;         // the gate area's Main_Road_Extension ends here, the rest is cut to fit
     // The campus is placed so that the gate-area design point (0, CampusKerb) — where the roundabout's own road leaves the
     // plazas — sits on Daxue Rd's north kerb face, straight across from Shennong's centre line. Gate-area pieces are cut
@@ -247,8 +251,8 @@ public static class ShennongRoadBuilder
             var groundN = GameObject.CreatePrimitive(PrimitiveType.Plane);
             groundN.name = "Ground_North";
             groundN.transform.SetParent(root.transform, false);
-            groundN.transform.localPosition = new Vector3(0f, 0f, 250f);    // original Ground ends at z = 200; this covers 200 .. 300
-            groundN.transform.localScale = new Vector3(40f, 1f, 10f);        // (the turned campus's own ground now reaches ~278)
+            groundN.transform.localPosition = new Vector3(0f, 0f, 260f);    // original Ground ends at z = 200; this covers 200 .. 320
+            groundN.transform.localScale = new Vector3(40f, 1f, 12f);        // (the turned campus's own ground now reaches ~295)
             groundN.GetComponent<Renderer>().sharedMaterial = grass;
             SavePrefab(root);
         }
@@ -712,7 +716,7 @@ public static class ShennongRoadBuilder
         return m;
     }
 
-    // The 45 m of Shennong Rd between the gate area's cross street and Daxue Rd, with the original cross-section.
+    // Shennong Rd between the gate area's cross street and Daxue Rd (45 m crosswalk to crosswalk), with the original cross-section.
     // The asphalt is the gate area's Main_Road_Extension (up to MouthAsphalt) plus a piece cut to Daxue's slanted edge;
     // at the south end the cross street's north kerb and sidewalk (x > 13) are the gate area's own, so only the corner
     // (x 10.5 .. 13) is paved here, like BuildGateConnection. At the north end every strip is cut along Daxue Rd:
