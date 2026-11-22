@@ -918,9 +918,9 @@ public static class ShennongRoadBuilder
 
     static void BuildParkParkingBays(Transform south)
     {
-        // Fit 7 m bays between the existing tree pits, leaving the mid-block crossing clear.
-        var centers = new[] { -169f, -159f, -149f, -139f, -129f, -109f };
-        var gaps = centers.Select(z => (lo: z - 3.5f, hi: z + 3.5f)).ToArray();
+        // Each recess holds two parallel spaces. The mid-block crossing separates the
+        // northern pair from the two southern pairs, which have a planting island between them.
+        var gaps = new[] { (lo: -172.5f, hi: -158.5f), (lo: -152.5f, hi: -138.5f), (lo: -116f, hi: -102f) };
         var strips = south.Cast<Transform>()
             .Where(t => t.name == "Gutter" || t.name == "Curb_Road" || t.name == "Sidewalk_Inner")
             .ToArray();
@@ -943,11 +943,16 @@ public static class ShennongRoadBuilder
             if (slab && meshes.Remove(originalMesh)) Object.DestroyImmediate(originalMesh);
         }
 
-        foreach (var lamp in south.Cast<Transform>().Where(t => t.name == planterLampPf.name))
+        foreach (var fixture in south.Cast<Transform>()
+                     .Where(t => t.name == treePf.name || t.name == "TreePit" || t.name == planterLampPf.name))
         {
-            var position = lamp.localPosition;
-            if (gaps.Any(gap => position.z >= gap.lo && position.z <= gap.hi))
-                lamp.localPosition = position + Vector3.back * 4f;
+            var position = fixture.localPosition;
+            if (Mathf.Abs(position.x - Mathf.Sign(position.x) * 11.6f) < .01f &&
+                gaps.Any(gap => position.z + .6f > gap.lo && position.z - .6f < gap.hi))
+            {
+                position.x = Mathf.Sign(position.x) * 13.45f;
+                fixture.localPosition = position;
+            }
         }
 
         var parking = Group("Park_ParkingBays", south);
@@ -961,6 +966,8 @@ public static class ShennongRoadBuilder
             Box("Curb_Return", parking, s * 10.25f, s * 12.25f, 0f, .16f, hi - .25f, hi, curb);
             Box("Parking_Line", parking, s * 10.05f, s * 10.15f, .025f, .035f, lo + .4f, hi - .4f, white, false);
             Box("Parking_Line", parking, s * 10.15f, s * 12.2f, .025f, .035f, lo + .4f, lo + .5f, white, false);
+            float middle = (lo + hi) * .5f;
+            Box("Parking_Line", parking, s * 10.15f, s * 12.2f, .025f, .035f, middle - .05f, middle + .05f, white, false);
             Box("Parking_Line", parking, s * 10.15f, s * 12.2f, .025f, .035f, hi - .5f, hi - .4f, white, false);
         }
     }
