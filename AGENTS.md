@@ -39,18 +39,17 @@
 - 主要場景：`Assets/Scenes/FirstPerson.unity`（`SampleScene` 是範本留下的，沒在用）
 - `Assets/Scripts/`
   - `MotorcycleController.cs`：機車操控（Rigidbody，前進、轉向、壓車、騎士視角）
-  - `TurnSignals.cs`：方向燈（Q/E，轉完會自動取消）
-  - `EngineAudio.cs`：程式合成的引擎聲與方向燈滴答聲
-  - `MotorcycleHUD.cs`：畫面上的時速表與方向燈箭頭
+  - `EngineAudio.cs`：程式合成的引擎聲
+  - `MotorcycleHUD.cs`：畫面上的時速表
   - `TrafficLightController.cs`：紅綠燈週期（綠 30 → 黃 3 → 全紅 2 → 橫向綠 15 → 黃 3 → 全紅 2 秒）
   - `FirstPersonController.cs`：走路用的玩家控制（Player 物件目前停用，之後做「下車送餐」）
 - `Assets/Prefabs/`：PlayerMotorcycle、Scooter（路邊停的機車）、Tree、StreetLight、PlanterLamp、MedianLight、StoneBench
 - `Assets/Materials/`：所有材質；`Assets/Road/Textures/`：人行道地磚貼圖；`Assets/UI/HUD/`：HUD 圖示
 
 ## 操作方式
-- W/S：油門／煞車（停住後按住 S 會倒退）　A/D：轉向　Q/E：左右方向燈
+- W/S：油門／煞車（停住後按住 S 會倒退）　A/D：轉向
 - 滑鼠：轉頭看　C：視角回正　Esc：放開滑鼠游標
-- 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭、LB/RB 方向燈
+- 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭
 
 ## 團隊合作規則（GitHub）
 - **兩個人不要同時修改同一個場景檔**；要改 `FirstPerson.unity` 前先在群組說一聲
