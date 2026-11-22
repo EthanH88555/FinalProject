@@ -16,7 +16,8 @@ using Object = UnityEngine.Object;
 ///    校門區往南移到原本道路的範圍內時，原本道路超過校門區起點（NorthClip）的部分會被截掉。
 /// 2. 新的路口與往南延伸的主幹道全部放在 Assets/Prefabs/ShennongRoad.prefab，場景裡只放一個實例。
 ///
-/// 路口位置（z，+z = 北）：圓環中心約 +113.5、大學路口 +81.5（組員的校門區整區往南移 34.5 m，見 GateShift）、
+/// 路口位置（z，+z = 北）：圓環中心約 +152.8（十字路口往北 40.5 m 道路後才到圓環，見 LiftRoundabout）、
+/// 校門區的十字路口 +81.5（組員的校門區整區往南移 34.5 m，見 GateShift）、
 /// 神農一街/二街 0（原有）、B 公園路北（蝦皮/DHL）-71、T 公園旁的路中斑馬線 -120（沒有支線）、
 /// C 公園路南（韓食館）-189.5、S 三興路（Hi-Life）-231.5；主幹道南端 -260。
 /// 相鄰路口之間的道路長度依 Google 地圖實測，量的是「支線道路邊緣到下一條支線道路邊緣」（路口中心 ± Hw；
@@ -41,6 +42,24 @@ public static class ShennongRoadBuilder
     const float GateShift = -34.5f;
     const float GateRootZ = 32f + GateShift;          // the teammate's root sat at z = 32 before the move
     const float NorthClip = OldNorth + GateShift;     // north end of the main road = where the gate area's own road starts
+    // In the gate area as built, the roundabout sits right behind the cross street. On the real road there are 40.5 m of
+    // Shennong Rd between them (Google Maps), so the roundabout part of the gate area (everything north of the cross
+    // street) is lifted north and the gap is filled with a normal stretch of main road (see LiftRoundabout).
+    // Gate-area design coordinates (before any move): cross street 109..123, kerbs 108.2..108.4 / 123.6..123.8,
+    // sidewalks 104.2..108.2 / 123.8..127.8, southbound stop line ends at 128.15, the plazas begin at 124.2.
+    const float RoundaboutRoad = 40.5f;
+    const float CrossNorth = 123f + GateShift;                         // north edge of the cross street
+    const float ApproachEnd = CrossNorth + RoundaboutRoad;             // where the roundabout's plazas now begin
+    const float RoundaboutLift = ApproachEnd - (124.2f + GateShift);   // how far the roundabout part moves north
+    const float ApproachDashStart = 128.15f + GateShift;               // lane dashes start past the gate junction's stop line
+    const string LiftMarker = "_ShennongRoad_RoundaboutLift";         // remembers how far it was already moved
+    // the gate area's cross-street junction (CCUGateGardenJunction): these stay where they are
+    static readonly HashSet<string> CrossStreetParts = new HashSet<string>
+    {
+        "Main_Road_Extension", "New_Left_Right_Cross_Street", "Cross_Street_Sidewalk", "Cross_Street_Kerb",
+        "Crosswalk_Main", "Crosswalk_Side", "Main_Stop_Line", "Cross_Stop_Line", "Cross_Centre_Dash",
+        "New_Junction_Operating_TrafficLights",
+    };
     const float DashLen = 4f;       // lane line dash length (m)
     const float DashGap = 6f;       // gap between dashes (m)
     const float ExitMargin = 1f;    // leaving a junction, the first dash starts this far past the crosswalk
@@ -112,7 +131,9 @@ public static class ShennongRoadBuilder
             : (lo: j.Z - (j.CrossOuter + ExitMargin), hi: j.Z + j.CrossOuter + 2.4f));
         var dashes = new List<(float lo, float hi)>();
         float step = DashLen + DashGap;
-        foreach (var (a, b) in Subtract(RoadEnd, NorthClip, breaks))
+        // the main road runs on north of the gate junction up to the roundabout; skip the gate junction itself
+        breaks = breaks.Append((lo: NorthClip, hi: ApproachDashStart));
+        foreach (var (a, b) in Subtract(RoadEnd, ApproachEnd, breaks))
         {
             var seg = new List<(float lo, float hi)>();
             if (dir > 0)
@@ -173,6 +194,7 @@ public static class ShennongRoadBuilder
             gate.transform.position = new Vector3(gate.transform.position.x, gate.transform.position.y, GateRootZ);
             log.Add($"校門區（CCU_Gate_Additions）往北移 {GateRootZ - from:F1} m");
         }
+        if (gate) LiftRoundabout(gate.transform, log);
 
         ClipOldRoadNorth(log);
         foreach (var j in Junctions.Where(j => j.InOldRoad)) CutOldRoad(j, log);
@@ -190,7 +212,12 @@ public static class ShennongRoadBuilder
             ground.transform.localPosition = new Vector3(0f, 0f, -240f);   // original Ground ends at z = -200; this covers -200 .. -280
             ground.transform.localScale = new Vector3(40f, 1f, 8f);
             ground.GetComponent<Renderer>().sharedMaterial = grass;
-            // north: the original Ground reaches z = 200 and the gate area's own ground (now ~165 .. 205) covers the rest
+            var groundN = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            groundN.name = "Ground_North";
+            groundN.transform.SetParent(root.transform, false);
+            groundN.transform.localPosition = new Vector3(0f, 0f, 225f);    // original Ground ends at z = 200; this covers 200 .. 250
+            groundN.transform.localScale = new Vector3(40f, 1f, 5f);         // (the campus's own ground now reaches ~245)
+            groundN.GetComponent<Renderer>().sharedMaterial = grass;
             SavePrefab(root);
         }
         finally { Object.DestroyImmediate(root); }
@@ -427,6 +454,7 @@ public static class ShennongRoadBuilder
         BuildSegment(Group("MainRoad_South", root), RoadEnd, OldEnd, rng);
         if (NorthClip > OldNorth + .01f) BuildSegment(Group("MainRoad_North", root), OldNorth, NorthClip, rng);
         BuildGateConnection(Group("Gate_Connection", root));
+        BuildRoundaboutApproach(Group("MainRoad_RoundaboutApproach", root), rng);
 
         // lane lines for the whole main road (old part and extensions), see MainLaneDashes
         var lanes = Group("MainRoad_LaneLines", root);
@@ -450,6 +478,97 @@ public static class ShennongRoadBuilder
             Slab("CornerLanding", g, s * 10.5f, s * 13f, 0f, .15f, sidewalkStart, kerb0, sidewalk);
             Box("Curb_Cross", g, s * 10.5f, s * 13f, 0f, .16f, kerb0, kerb1, curb);
         }
+    }
+
+    // Moves the roundabout part of the gate area north by RoundaboutLift: every direct child of the gate area's (active)
+    // groups whose geometry starts north of the cross street's north kerb. The cross street, its signals, crosswalks and
+    // sidewalks stay. Main_Road_Extension (the asphalt from the old road through the junction to the roundabout's own road)
+    // is stretched instead. The marker child remembers the lift already applied, so running the builder again is safe.
+    static void LiftRoundabout(Transform gate, List<string> log)
+    {
+        var marker = gate.Find(LiftMarker);
+        float applied = marker ? marker.localPosition.z : 0f, delta = RoundaboutLift - applied;
+        float threshold = 124f + GateShift;   // design z 124: just past the cross street's north kerb (123.8)
+        int moved = 0;
+        foreach (Transform group in gate)
+        {
+            if (!group.gameObject.activeSelf || group.name == LiftMarker) continue;
+            foreach (Transform u in group)
+            {
+                // the cross street's own pieces always stay, including its north crosswalk and southbound stop line
+                if (CrossStreetParts.Contains(u.name)) continue;
+                var rs = u.GetComponentsInChildren<Renderer>(false);
+                if (rs.Length == 0) continue;
+                if (rs.Min(r => r.bounds.min.z) - applied < threshold - .01f) continue;
+                if (Mathf.Abs(delta) > .001f)
+                {
+                    Undo.RecordObject(u, "lift roundabout");
+                    u.position += new Vector3(0f, 0f, delta);
+                }
+                moved++;
+            }
+        }
+        var ext = gate.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Main_Road_Extension");
+        if (ext)
+        {
+            float lo = 100f + GateShift, hi = 132f + GateShift + RoundaboutLift;
+            Undo.RecordObject(ext, "stretch asphalt");
+            ext.position = new Vector3(ext.position.x, ext.position.y, (lo + hi) * .5f);
+            var s = ext.localScale;
+            s.z = (hi - lo) / ext.parent.lossyScale.z;
+            ext.localScale = s;
+        }
+        if (!marker)
+        {
+            marker = new GameObject(LiftMarker).transform;
+            marker.SetParent(gate, false);
+            Undo.RegisterCreatedObjectUndo(marker.gameObject, "lift marker");
+        }
+        Undo.RecordObject(marker, "lift marker");
+        marker.localPosition = new Vector3(0f, 0f, RoundaboutLift);
+        log.Add($"校門區圓環以北的 {moved} 組物件往北移到 {RoundaboutLift:F1} m（這次移動 {delta:F1} m），中間補上 {RoundaboutRoad} m 道路");
+    }
+
+    // The 40.5 m of Shennong Rd between the gate area's cross street and the roundabout, with the original cross-section.
+    // The asphalt is the gate area's stretched Main_Road_Extension; at the south end the cross street's north kerb and
+    // sidewalk (x > 13) are the gate area's own, so only the corner (x 10.5 .. 13) is paved here, like BuildGateConnection.
+    static void BuildRoundaboutApproach(Transform g, System.Random rng)
+    {
+        float kerb0 = 123.6f + GateShift, kerb1 = 123.8f + GateShift, sidewalkEnd = 127.8f + GateShift;
+        float z0 = kerb0, z1 = ApproachEnd;
+        float medianStart = CrossNorth + 5.5f, yellowStart = CrossNorth + 7f;   // like a junction with Hw = 7 centred on 116
+        foreach (int s in new[] { -1, 1 })
+        {
+            Box("Gutter", g, s * 9.75f, s * 10.25f, 0f, .02f, z0, z1, gutter);
+            Box("Curb_Road", g, s * 10.25f, s * 10.5f, 0f, .16f, z0, z1, curb);
+            Box("Curb_Cross", g, s * 10.5f, s * 13f, 0f, .16f, kerb0, kerb1, curb);
+            Slab("CornerLanding", g, s * 10.5f, s * 13f, 0f, .15f, kerb1, sidewalkEnd, sidewalk);
+            Slab("Sidewalk_Inner", g, s * 10.5f, s * 12.75f, 0f, .15f, sidewalkEnd, z1, sidewalk);
+            Slab("Walkway", g, s * 12.75f, s * 15f, 0f, .15f, sidewalkEnd, z1, sidewalk);
+            Slab("StorefrontBand", g, s * 15f, s * 16.5f, 0f, .15f, sidewalkEnd, z1, storefront);
+            Box("Main_Edge", g, s * 8.75f, s * 8.9f, .025f, .035f, ApproachDashStart, z1, white, false);
+            Box("Median_Yellow", g, s * 1.58f, s * 1.73f, .025f, .035f, yellowStart, z1, yellow, false);
+        }
+        Box("MedianCurb", g, -1.5f, 1.5f, 0f, .2f, medianStart, z1, curb);
+        Box("MedianGrass", g, -1.3f, 1.3f, .2f, .21f, medianStart + .2f, z1 - .2f, grass, false);
+
+        float Rand(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+        IEnumerable<float> Every(float phase, float period, float lo, float hi)
+        {
+            for (float z = phase + Mathf.Ceil((lo - phase) / period) * period; z < hi; z += period) yield return z;
+        }
+        foreach (int s in new[] { -1, 1 })
+        {
+            foreach (float z in Every(6f, 10f, sidewalkEnd + 2f, z1 - 2f))
+            {
+                Place(treePf, g, new Vector3(s * 11.6f, .15f, z), Rand(0f, 360f), Rand(.95f, 1.1f));
+                Box("TreePit", g, s * 11f, s * 12.2f, .15f, .16f, z - .6f, z + .6f, soil, false);
+            }
+            foreach (float z in Every(1f, 10f, sidewalkEnd + 2f, z1 - 2f))
+                Place(planterLampPf, g, new Vector3(s * 11.6f, .15f, z), 0f, 1f);
+        }
+        foreach (float z in Every(5f, 10f, medianStart + 2f, z1 - 2f))
+            Place(treePf, g, new Vector3(0f, .2f, z), Rand(0f, 360f), Rand(.8f, 1.05f));
     }
 
     // one stretch of main road with the original cross-section; street furniture keeps the original 10 m rhythm
