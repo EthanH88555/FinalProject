@@ -1,0 +1,643 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+/// <summary>
+/// 神農路街廓：圓環 → 三豐路，路口位置依 Google 地圖（比例尺 100 m）量測。
+/// 選單：Tools → 神農路 → 建立圓環到三興路的街廓
+///
+/// 做的事：
+/// 1. 在原本的道路（z -100 ~ 100）上，只在落在其中的路口處，把擋到的人行道、分隔島、標線、樹、燈截短或移除；
+///    被切到的機車停車格整格移除，空出來的地方鋪成人行道、補上路緣石。
+/// 2. 新的路口與往南延伸的主幹道全部放在 Assets/Prefabs/ShennongRoad.prefab，場景裡只放一個實例。
+///
+/// 路口位置（z，+z = 北）：圓環中心約 +181.5、大學路口 +149.5（組員的校門區整區往北移 33.5 m，見 GateShift）、
+/// A 停車場路口 +85、神農路186巷 +64（窄巷，不設斑馬線）、神農一街/二街 0（原有）、
+/// B 公園路北（蝦皮/DHL）-71（A 與 B 的斑馬線之間 140 m）、T 公園旁小巷 -126.5、C 公園路南（韓食館）-199、
+/// S 三興路（Hi-Life）-260、神農五街 -320、三豐路 -384。
+/// 重新執行會重建 Prefab（Prefab 內的手動修改會被蓋掉），原本道路的切口不會重複切。
+/// </summary>
+public static class ShennongRoadBuilder
+{
+    const string ScenePath = "Assets/Scenes/FirstPerson_CCU_Gate.unity";
+    const string PrefabPath = "Assets/Prefabs/ShennongRoad.prefab";
+    const string MeshPath = "Assets/Road/Meshes/ShennongRoad_Meshes.asset";
+    const string InstanceName = "ShennongRoad";
+    const float Tile = 1.2f;        // sidewalk texture tile size, same as the original road
+    const float CrossLen = 40f;     // side streets run this far beyond the main curb
+    const float OldEnd = -100f;     // south end of the original road
+    const float RoadEnd = -410f;    // south end of the extension (about 20 m past Sanfeng Rd)
+    const float OldNorth = 100f;    // north end of the original road
+    // The gate area (teammate's CCU_Gate_Additions) is moved this far north so that the stretch between
+    // junction A's north crosswalk and the university junction's south crosswalk is 45 m (Google Maps).
+    const float GateShift = 33.5f;
+    const float GateRootZ = 32f + GateShift;          // the teammate's root sat at z = 32 before the move
+    const float NorthClip = OldNorth + GateShift;     // north end of the main road = where the gate area's own road starts
+    const float DashLen = 4f;       // lane line dash length (m)
+    const float DashGap = 6f;       // gap between dashes (m)
+    const float ExitMargin = 1f;    // leaving a junction, the first dash starts this far past the crosswalk
+
+    sealed class Junction
+    {
+        public string Name;
+        public float Z, Hw;          // centre and half width of the side street
+        public bool West, East, Lights, InOldRoad;
+        public bool Minor;           // narrow lane: no crosswalk or median opening on the main road
+        public bool Full => West && East && !Minor;
+    }
+
+    static readonly Junction[] Junctions =
+    {
+        new Junction { Name = "A_ParkingLot", Z = 85f, Hw = 4f, West = true, East = true, InOldRoad = true },
+        new Junction { Name = "Lane186", Z = 64f, Hw = 3.5f, West = true, East = true, Minor = true, InOldRoad = true },
+        new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -71f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true },
+        new Junction { Name = "T_ParkAlley", Z = -126.5f, Hw = 3.5f, West = true },
+        new Junction { Name = "C_ParkRdSouth_Korean", Z = -199f, Hw = 7f, West = true, East = true, Lights = true },
+        new Junction { Name = "S_Sanxing_HiLife", Z = -260f, Hw = 5f, West = true, East = true },
+        new Junction { Name = "F_Shennong5th", Z = -320f, Hw = 4f, West = true, East = true },
+        new Junction { Name = "G_Sanfeng", Z = -384f, Hw = 6f, West = true, East = true, Lights = true },
+    };
+
+    enum F { Gutter, Curb, Inner, Walk, Edge, MedianCurb, MedianGrass, MedianYellow }
+
+    // how far each kind of strip stays open on either side of a junction centre
+    static float GapHalf(F f, Junction j) => f switch
+    {
+        F.Gutter => j.Hw,
+        F.Curb => j.Hw,
+        F.Walk => j.Hw + .25f,
+        F.Inner => j.Hw + 5f,              // corner landing fills the rest
+        F.Edge => j.Full ? j.Hw + 4.5f : j.Hw,
+        F.MedianCurb => j.Hw + 5.5f,
+        F.MedianGrass => j.Hw + 5.7f,
+        F.MedianYellow => j.Hw + 7f,
+        _ => 0f,
+    };
+
+    // side: -1 west, +1 east, 0 median
+    static bool Applies(Junction j, int side) => side < 0 ? j.West : side > 0 ? j.East : j.Full;
+
+    static IEnumerable<(float lo, float hi)> Gaps(F f, int side) =>
+        Junctions.Where(j => Applies(j, side)).Select(j => (j.Z - GapHalf(f, j), j.Z + GapHalf(f, j)));
+
+    // the original junction at the origin (神農一街/二街) is not in Junctions but its lane lines follow the same rule
+    static readonly Junction Origin = new Junction { Name = "Origin", Z = 0f, Hw = 4f, West = true, East = true };
+
+    // Main-road lane dashes for one direction, over the whole road (RoadEnd .. NorthClip).
+    // dir +1 = northbound lanes (x > 0, travelling +z), -1 = southbound lanes (x < 0, travelling -z).
+    // Like the real road: each stretch is laid out from its stop line backwards in exact 4 m / 6 m steps,
+    // so the last dash ends at the stop line; leaving a junction, the first dash starts 1 m past the crosswalk
+    // (only that one gap can be 2–6 m, where the two ends of the rhythm meet).
+    static List<(float lo, float hi)> MainLaneDashes(int dir)
+    {
+        var breaks = Junctions.Append(Origin).Where(j => j.Full).Select(j => dir > 0
+            ? (lo: j.Z - (j.Hw + 6.9f), hi: j.Z + j.Hw + 4.5f + ExitMargin)     // stop line to the south, crosswalk to the north
+            : (lo: j.Z - (j.Hw + 4.5f + ExitMargin), hi: j.Z + j.Hw + 6.9f));
+        var dashes = new List<(float lo, float hi)>();
+        float step = DashLen + DashGap;
+        foreach (var (a, b) in Subtract(RoadEnd, NorthClip, breaks))
+        {
+            var seg = new List<(float lo, float hi)>();
+            if (dir > 0)
+            {
+                for (float hi = b; hi - DashLen >= a - .01f; hi -= step) seg.Add((hi - DashLen, hi));
+                float first = seg.Count > 0 ? seg.Min(s => s.lo) : b;
+                if (first - a >= DashGap - .01f) seg.Add((a, a + DashLen));
+            }
+            else
+            {
+                for (float lo = a; lo + DashLen <= b + .01f; lo += step) seg.Add((lo, lo + DashLen));
+                float last = seg.Count > 0 ? seg.Max(s => s.hi) : a;
+                if (b - last >= DashGap - .01f) seg.Add((b - DashLen, b));
+            }
+            dashes.AddRange(seg);
+        }
+        return dashes;
+    }
+
+    static readonly Dictionary<string, F> Linear = new Dictionary<string, F>
+    {
+        { "Gutter", F.Gutter }, { "Curb_Road", F.Curb }, { "Walkway", F.Walk }, { "StorefrontBand", F.Walk },
+        { "Sidewalk_Inner", F.Inner }, { "Main_Edge", F.Edge }, { "MedianCurb", F.MedianCurb },
+        { "MedianGrass", F.MedianGrass }, { "Median_Yellow", F.MedianYellow },
+    };
+
+    static Material asphalt, curb, sidewalk, storefront, gutter, white, yellow, grass, tactile, soil;
+    static GameObject treePf, planterLampPf, medianLightPf, streetLightPf;
+    static readonly List<Mesh> meshes = new List<Mesh>();
+
+    [MenuItem("Tools/神農路/建立圓環到三興路的街廓")]
+    static void Menu()
+    {
+        try { Debug.Log(Build()); }
+        catch (Exception e) { EditorUtility.DisplayDialog("神農路街廓", e.Message, "OK"); throw; }
+    }
+
+    public static string Build()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        var scene = EditorSceneManager.GetActiveScene();
+        if (scene.path != ScenePath) throw new Exception("請先打開 " + ScenePath + " 再執行。");
+        LoadAssets();
+        var log = new List<string>();
+
+        Undo.IncrementCurrentGroup();
+        Undo.SetCurrentGroupName("建立神農路街廓");
+        int group = Undo.GetCurrentGroup();
+
+        var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == InstanceName);
+        if (old) Undo.DestroyObjectImmediate(old);
+
+        var gate = GameObject.Find("/CCU_Gate_Additions");
+        if (gate && Mathf.Abs(gate.transform.position.z - GateRootZ) > .001f)
+        {
+            Undo.RecordObject(gate.transform, "move gate area");
+            float from = gate.transform.position.z;
+            gate.transform.position = new Vector3(gate.transform.position.x, gate.transform.position.y, GateRootZ);
+            log.Add($"校門區（CCU_Gate_Additions）往北移 {GateRootZ - from:F1} m");
+        }
+
+        foreach (var j in Junctions.Where(j => j.InOldRoad)) CutOldRoad(j, log);
+        ClearOldLaneLines(log);
+
+        meshes.Clear();
+        var root = new GameObject(InstanceName);
+        try
+        {
+            BuildMainRoad(root.transform);
+            foreach (var j in Junctions) BuildJunction(j, root.transform);
+            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.name = "Ground_South";
+            ground.transform.SetParent(root.transform, false);
+            ground.transform.localPosition = new Vector3(0f, 0f, -320f);   // original Ground ends at z = -200; this covers -200 .. -440
+            ground.transform.localScale = new Vector3(40f, 1f, 24f);
+            ground.GetComponent<Renderer>().sharedMaterial = grass;
+            var groundN = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            groundN.name = "Ground_North";
+            groundN.transform.SetParent(root.transform, false);
+            groundN.transform.localPosition = new Vector3(0f, 0f, 260f);   // covers 200 .. 320 (the gate area now reaches ~275)
+            groundN.transform.localScale = new Vector3(40f, 1f, 12f);
+            groundN.GetComponent<Renderer>().sharedMaterial = grass;
+            SavePrefab(root);
+        }
+        finally { Object.DestroyImmediate(root); }
+
+        var inst = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath), scene);
+        Undo.RegisterCreatedObjectUndo(inst, "建立神農路街廓");
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(scene);
+
+        log.Add($"Prefab: {PrefabPath}（{meshes.Count} 個網格存在 {MeshPath}）");
+        return "神農路街廓完成\n" + string.Join("\n", log);
+    }
+
+    static void LoadAssets()
+    {
+        Material M(string n) => AssetDatabase.LoadAssetAtPath<Material>($"Assets/Materials/{n}.mat") ?? throw new Exception("找不到材質 " + n);
+        GameObject P(string n) => AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Prefabs/{n}.prefab") ?? throw new Exception("找不到 Prefab " + n);
+        asphalt = M("Asphalt"); curb = M("Curb"); sidewalk = M("Sidewalk"); storefront = M("StorefrontTiles");
+        gutter = M("Gutter"); white = M("LineWhite"); yellow = M("LineYellow"); grass = M("Grass");
+        tactile = M("TactileYellow"); soil = M("Soil");
+        treePf = P("Tree"); planterLampPf = P("PlanterLamp"); medianLightPf = P("MedianLight"); streetLightPf = P("StreetLight");
+    }
+
+    // ───────────────────────── 1. cut openings into the original road ─────────────────────────
+
+    static void CutOldRoad(Junction j, List<string> log)
+    {
+        var items = new List<Transform>();
+        foreach (var n in new[] { "Road", "Sidewalks", "StreetFurniture" })
+        {
+            var r = GameObject.Find("/" + n);
+            if (r) Collect(r.transform, items);
+        }
+        int trimmed = 0, removed = 0, filled = 0;
+
+        // Inner strip (parking bays, planters, inner sidewalk): a scooter bay that reaches into the opening is
+        // removed as a whole unit (pad, curbs, lines, parked scooters); the freed strip is paved afterwards.
+        float innerHalf = j.Hw + 5f;
+        var inner = new Dictionary<int, (float lo, float hi)>();
+        foreach (int s in new[] { -1, 1 })
+        {
+            if (!Applies(j, s)) continue;
+            float lo = j.Z - innerHalf, hi = j.Z + innerHalf;
+            foreach (var pad in items.Where(t => t && t.name == "ParkingPad"))
+            {
+                var pb = WorldBounds(pad);
+                if (Mathf.Sign(pb.center.x) != s || pb.min.z >= j.Z + innerHalf - .01f || pb.max.z <= j.Z - innerHalf + .01f) continue;
+                lo = Mathf.Min(lo, pb.min.z - .25f);
+                hi = Mathf.Max(hi, pb.max.z + .25f);
+            }
+            inner[s] = (lo, hi);
+        }
+
+        foreach (var t in items)
+        {
+            if (!t || t.name.StartsWith("Asphalt")) continue;
+            var b = WorldBounds(t);
+            if (b.size == Vector3.zero) continue;
+            float cx = PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject) ? t.position.x : b.center.x;
+            int side = cx < -2.8f ? -1 : cx > 2.8f ? 1 : 0;
+
+            if (Linear.TryGetValue(t.name, out var f))
+            {
+                if (!Applies(j, side)) continue;
+                float h = GapHalf(f, j);
+                if (Trim(t, b, j.Z - h, j.Z + h)) trimmed++;
+                continue;
+            }
+            if (t.parent && t.parent.name == "LaneLines") continue;   // all lane lines are redrawn by the prefab
+            if (!Applies(j, side)) continue;
+
+            bool instance = PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject);
+            float ax = Mathf.Abs(cx), lo, hi;
+            if (ax < 2.8f) { lo = j.Z - (j.Hw + 6.5f); hi = j.Z + j.Hw + 6.5f; }   // median trees and lights near the opening
+            else if (ax < 9.75f) continue;                                         // lanes: only the lane lines above
+            else if (ax < 12.75f) (lo, hi) = inner[side];                          // inner strip: trees, lamps, planters, parking
+            else if (ax < 16.6f) { lo = j.Z - (j.Hw + .25f); hi = j.Z + j.Hw + .25f; } // walkway
+            else continue;
+            if (!instance && b.size.z > 20f) { log.Add("略過長條物件 " + t.name); continue; }
+            float zMin = instance ? t.position.z - .6f : b.min.z, zMax = instance ? t.position.z + .6f : b.max.z;
+            if (zMin < hi - .01f && zMax > lo + .01f)
+            {
+                Undo.DestroyObjectImmediate(t.gameObject);
+                removed++;
+            }
+        }
+        // pave what the removed parking bays left behind, and close the curb line where the bays had none
+        var sidewalks = GameObject.Find("/Sidewalks").transform;
+        foreach (var kv in inner)
+        {
+            int s = kv.Key;
+            var (lo, hi) = kv.Value;
+            float zl = j.Z - innerHalf, zh = j.Z + innerHalf;
+            if (lo < zl - .01f) { FillStrip(sidewalks, s, lo, zl); filled++; }
+            if (hi > zh + .01f) { FillStrip(sidewalks, s, zh, hi); filled++; }
+            var curbs = Object.FindObjectsByType<Transform>().Where(t => t.name == "Curb_Road" && Mathf.Sign(t.position.x) == s && Mathf.Abs(Mathf.Abs(t.position.x) - 10.375f) < .05f)
+                .Select(t => WorldBounds(t)).Select(b => (lo: b.min.z, hi: b.max.z)).ToList();
+            foreach (var (a, c) in Subtract(lo, j.Z - j.Hw, curbs).Concat(Subtract(j.Z + j.Hw, hi, curbs)))
+                if (c - a > .05f)
+                {
+                    var g = Box("Curb_Road", sidewalks, s * 10.25f, s * 10.5f, 0f, .16f, a, c, curb);
+                    Undo.RegisterCreatedObjectUndo(g, "curb");
+                    filled++;
+                }
+        }
+        log.Add($"{j.Name}（z={j.Z}）：截短 {trimmed} 個、移除 {removed} 個原有物件" + (filled > 0 ? $"、補上人行道／路緣石 {filled} 塊" : ""));
+    }
+
+    // inner-strip sidewalk (x 10.5 .. 12.75) where parking bays used to be; lives in the scene like the original strips
+    static void FillStrip(Transform parent, int side, float z0, float z1)
+    {
+        Vector3 min = new Vector3(Mathf.Min(side * 10.5f, side * 12.75f), 0f, z0), max = new Vector3(Mathf.Max(side * 10.5f, side * 12.75f), .15f, z1);
+        var c = (min + max) * .5f;
+        var g = new GameObject("Sidewalk_Inner");
+        g.transform.SetParent(parent, false);
+        g.transform.position = c;
+        g.AddComponent<MeshFilter>().sharedMesh = BoxMesh("Sidewalk_Inner", c, max - min);
+        g.AddComponent<MeshRenderer>().sharedMaterial = sidewalk;
+        g.AddComponent<BoxCollider>().size = max - min;
+        Undo.RegisterCreatedObjectUndo(g, "sidewalk fill");
+    }
+
+    // The main road's lane lines are all drawn by the prefab (MainRoad_LaneLines), so the original
+    // road's own lane-line objects are removed; running again finds nothing left to remove.
+    static void ClearOldLaneLines(List<string> log)
+    {
+        var group = GameObject.Find("/Road/Markings/LaneLines");
+        if (!group) return;
+        int removed = 0;
+        foreach (var t in group.transform.Cast<Transform>().ToList()) { Undo.DestroyObjectImmediate(t.gameObject); removed++; }
+        if (removed > 0) log.Add($"原本道路的車道線物件 {removed} 個已移除（改由 Prefab 統一畫）");
+    }
+
+    static void Collect(Transform t, List<Transform> list)
+    {
+        foreach (Transform c in t)
+        {
+            if (PrefabUtility.IsAnyPrefabInstanceRoot(c.gameObject) || c.childCount == 0) list.Add(c);
+            else Collect(c, list);
+        }
+    }
+
+    static Bounds WorldBounds(Transform t)
+    {
+        var rs = t.GetComponentsInChildren<Renderer>(true);
+        if (rs.Length == 0) return new Bounds();
+        var b = rs[0].bounds;
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        return b;
+    }
+
+    // Keeps the parts of a straight strip outside [lo, hi]; returns true if anything changed.
+    static bool Trim(Transform t, Bounds b, float lo, float hi)
+    {
+        if (b.max.z <= lo + .01f || b.min.z >= hi - .01f) return false;
+        var parts = new List<(float lo, float hi)>();
+        if (b.min.z < lo - .01f) parts.Add((b.min.z, lo));
+        if (b.max.z > hi + .01f) parts.Add((hi, b.max.z));
+        if (parts.Count == 0) { Undo.DestroyObjectImmediate(t.gameObject); return true; }
+        if (Quaternion.Angle(t.rotation, Quaternion.identity) > .01f) throw new Exception(t.name + " 有旋轉，無法自動截短");
+
+        var mf = t.GetComponent<MeshFilter>();
+        bool cube = mf && mf.sharedMesh && mf.sharedMesh.name == "Cube" && AssetDatabase.GetAssetPath(mf.sharedMesh).StartsWith("Library");
+        if (parts.Count == 2)
+        {
+            var dup = Object.Instantiate(t.gameObject, t.parent);
+            dup.name = t.name;
+            dup.transform.SetSiblingIndex(t.GetSiblingIndex() + 1);
+            Undo.RegisterCreatedObjectUndo(dup, "trim");
+            Resize(dup.transform, b, parts[1], cube);
+        }
+        Resize(t, b, parts[0], cube);
+        return true;
+    }
+
+    static void Resize(Transform t, Bounds b, (float lo, float hi) p, bool cube)
+    {
+        float len = p.hi - p.lo, cz = (p.lo + p.hi) * .5f;
+        Undo.RecordObject(t, "trim");
+        if (cube)
+        {
+            var s = t.localScale;
+            s.z *= len / b.size.z;
+            t.position = new Vector3(t.position.x, t.position.y, cz);
+            t.localScale = s;
+            return;
+        }
+        // the original sidewalk strips are box meshes centred on their pivot, textured in world space
+        var mf = t.GetComponent<MeshFilter>();
+        var c = new Vector3(b.center.x, b.center.y, cz);
+        var size = new Vector3(b.size.x, b.size.y, len);
+        Undo.RecordObject(mf, "trim");
+        t.position = c;
+        mf.sharedMesh = BoxMesh(mf.sharedMesh.name, c, size);
+        var col = t.GetComponent<BoxCollider>();
+        if (col) { Undo.RecordObject(col, "trim"); col.center = Vector3.zero; col.size = size; }
+    }
+
+    // ───────────────────────── 2. main road south of z = -100 ─────────────────────────
+
+    static void BuildMainRoad(Transform root)
+    {
+        var rng = new System.Random(2026);
+        // south: below the original road; north: between the original road and the (moved) gate area
+        BuildSegment(Group("MainRoad_South", root), RoadEnd, OldEnd, rng);
+        BuildSegment(Group("MainRoad_North", root), OldNorth, NorthClip, rng);
+        BuildGateConnection(Group("Gate_Connection", root));
+
+        // lane lines for the whole main road (old part and extensions), see MainLaneDashes
+        var lanes = Group("MainRoad_LaneLines", root);
+        foreach (int dir in new[] { -1, 1 })
+            foreach (var (lo, hi) in MainLaneDashes(dir))
+                Box("Dash", lanes, dir * 5.175f, dir * 5.325f, .025f, .035f, lo, hi, white, false);
+    }
+
+    // The gate area's own road starts at NorthClip, but its south sidewalk only starts 4.2 m later (z 104.2 before the
+    // move) and stops 13 m from the road centre: pave the corner so the sidewalks and curbs run on without a gap.
+    static void BuildGateConnection(Transform g)
+    {
+        float sidewalkStart = 104.2f + GateShift, kerb0 = 108.2f + GateShift, kerb1 = 108.4f + GateShift;
+        foreach (int s in new[] { -1, 1 })
+        {
+            Box("Gutter", g, s * 9.75f, s * 10.25f, 0f, .02f, NorthClip, kerb1, gutter);
+            Box("Curb_Road", g, s * 10.25f, s * 10.5f, 0f, .16f, NorthClip, kerb1, curb);
+            Slab("Sidewalk_Inner", g, s * 10.5f, s * 12.75f, 0f, .15f, NorthClip, sidewalkStart, sidewalk);
+            Slab("Walkway", g, s * 12.75f, s * 15f, 0f, .15f, NorthClip, sidewalkStart, sidewalk);
+            Slab("StorefrontBand", g, s * 15f, s * 16.5f, 0f, .15f, NorthClip, sidewalkStart, storefront);
+            Slab("CornerLanding", g, s * 10.5f, s * 13f, 0f, .15f, sidewalkStart, kerb0, sidewalk);
+            Box("Curb_Cross", g, s * 10.5f, s * 13f, 0f, .16f, kerb0, kerb1, curb);
+        }
+    }
+
+    // one stretch of main road with the original cross-section; street furniture keeps the original 10 m rhythm
+    static void BuildSegment(Transform g, float z0, float z1, System.Random rng)
+    {
+        Box("Asphalt", g, -9.8f, 9.8f, 0f, .02f, z0, z1, asphalt);
+        foreach (int s in new[] { -1, 1 })
+        {
+            Strip(F.Gutter, s, "Gutter", g, 9.75f, 10.25f, 0f, .02f, gutter, false, true, z0, z1);
+            Strip(F.Curb, s, "Curb_Road", g, 10.25f, 10.5f, 0f, .16f, curb, false, true, z0, z1);
+            Strip(F.Inner, s, "Sidewalk_Inner", g, 10.5f, 12.75f, 0f, .15f, sidewalk, true, true, z0, z1);
+            Strip(F.Walk, s, "Walkway", g, 12.75f, 15f, 0f, .15f, sidewalk, true, true, z0, z1);
+            Strip(F.Walk, s, "StorefrontBand", g, 15f, 16.5f, 0f, .15f, storefront, true, true, z0, z1);
+            Strip(F.Edge, s, "Main_Edge", g, 8.75f, 8.9f, .025f, .035f, white, false, false, z0, z1);
+            foreach (var (lo, hi) in Subtract(z0, z1, Gaps(F.MedianYellow, 0)))
+                Box("Median_Yellow", g, s * 1.58f, s * 1.73f, .025f, .035f, lo, hi, yellow, false);
+        }
+        foreach (var (lo, hi) in Subtract(z0, z1, Gaps(F.MedianCurb, 0)))
+            Box("MedianCurb", g, -1.5f, 1.5f, 0f, .2f, lo, hi, curb);
+        foreach (var (lo, hi) in Subtract(z0, z1, Gaps(F.MedianGrass, 0)))
+            Box("MedianGrass", g, -1.3f, 1.3f, .2f, .21f, lo, hi, grass, false);
+
+        float Rand(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+        // positions z = phase + period * k that fall inside (z0 + 2, z1 - 2)
+        IEnumerable<float> Every(float phase, float period)
+        {
+            for (float z = phase + Mathf.Ceil((z0 + 2f - phase) / period) * period; z < z1 - 2f; z += period) yield return z;
+        }
+        foreach (int s in new[] { -1, 1 })
+        {
+            var busy = Junctions.Where(j => Applies(j, s)).Select(j => (lo: j.Z - j.Hw - 6f, hi: j.Z + j.Hw + 6f)).ToList();
+            bool Free(float z) => !busy.Any(b => z > b.lo && z < b.hi);
+            foreach (float z in Every(6f, 10f))      // ... -106, -96 ... 106, 116 ... like the original south stretch
+            {
+                if (!Free(z)) continue;
+                Place(treePf, g, new Vector3(s * 11.6f, .15f, z), Rand(0f, 360f), Rand(.95f, 1.1f));
+                Box("TreePit", g, s * 11f, s * 12.2f, .15f, .16f, z - .6f, z + .6f, soil, false);
+            }
+            foreach (float z in Every(1f, 10f))
+                if (Free(z)) Place(planterLampPf, g, new Vector3(s * 11.6f, .15f, z), 0f, 1f);
+        }
+        var medianBusy = Junctions.Where(j => j.Full).Select(j => (lo: j.Z - j.Hw - 7f, hi: j.Z + j.Hw + 7f)).ToList();
+        bool MedianFree(float z) => !medianBusy.Any(b => z > b.lo && z < b.hi);
+        foreach (float z in Every(5f, 10f))
+            if (MedianFree(z)) Place(treePf, g, new Vector3(0f, .2f, z), Rand(0f, 360f), Rand(.8f, 1.05f));
+        foreach (float z in Every(20f, 30f))
+            if (MedianFree(z)) Place(medianLightPf, g, new Vector3(0f, .2f, z), 0f, 1f);
+    }
+
+    static void Strip(F f, int side, string name, Transform parent, float xa, float xb, float y0, float y1, Material m, bool slab, bool collider, float z0, float z1)
+    {
+        foreach (var (lo, hi) in Subtract(z0, z1, Gaps(f, side)))
+        {
+            if (slab) Slab(name, parent, side * xa, side * xb, y0, y1, lo, hi, m);
+            else Box(name, parent, side * xa, side * xb, y0, y1, lo, hi, m, collider);
+        }
+    }
+
+    static List<(float lo, float hi)> Subtract(float lo, float hi, IEnumerable<(float lo, float hi)> gaps)
+    {
+        var parts = new List<(float lo, float hi)> { (lo, hi) };
+        foreach (var g in gaps)
+        {
+            var next = new List<(float lo, float hi)>();
+            foreach (var p in parts)
+            {
+                if (g.hi <= p.lo || g.lo >= p.hi) { next.Add(p); continue; }
+                if (g.lo > p.lo + .01f) next.Add((p.lo, g.lo));
+                if (g.hi < p.hi - .01f) next.Add((g.hi, p.hi));
+            }
+            parts = next;
+        }
+        return parts;
+    }
+
+    // ───────────────────────── 3. junctions ─────────────────────────
+
+    static void BuildJunction(Junction j, Transform root)
+    {
+        var g = Group("Junction_" + j.Name, root);
+        float z = j.Z, hw = j.Hw, end = 10.25f + CrossLen;
+        foreach (int s in new[] { -1, 1 })
+        {
+            if (!Applies(j, s)) continue;
+            Box("Asphalt_Cross", g, s * 9.8f, s * end, 0f, .02f, z - hw, z + hw, asphalt);
+            foreach (int n in new[] { -1, 1 })   // n = +1 north edge of the side street, -1 south edge
+            {
+                Box("Curb_Cross", g, s * 10.5f, s * end, 0f, .16f, z + n * hw, z + n * (hw + .25f), curb);
+                Slab("Sidewalk_Cross", g, s * 16.5f, s * end, 0f, .15f, z + n * (hw + .25f), z + n * (hw + 3.25f), sidewalk);
+                Slab("CornerLanding", g, s * 10.5f, s * 12.75f, 0f, .15f, z + n * (hw + .25f), z + n * (hw + 5f), sidewalk);
+                Box("Tactile", g, s * 11.3f, s * 15f, .15f, .16f, z + n * (hw + .3f), z + n * (hw + .9f), tactile, false);
+                if (j.Full) Box("Tactile", g, s * 10.6f, s * 11.2f, .15f, .16f, z + n * (hw + .5f), z + n * (hw + 4.5f), tactile, false);
+                Box("Cross_Edge", g, s * 15.3f, s * end, .025f, .035f, z + n * (hw - .375f), z + n * (hw - .225f), white, false);
+                Box("Cross_Center", g, s * 16.6f, s * end, .025f, .035f, z + n * .08f, z + n * .23f, yellow, false);
+                if (hw >= 6f)   // lane lines: 4 m dash, 6 m gap (Taiwan standard, same as the main road)
+                    for (float x = 16.4f; x + DashLen <= end; x += DashLen + DashGap)
+                        Box("Cross_Dash", g, s * x, s * (x + DashLen), .025f, .035f, z + n * (hw / 2f - .075f), z + n * (hw / 2f + .075f), white, false);
+            }
+            // traffic keeps right: the east arm's inbound (westbound) half is the north half, and vice versa
+            Box("Stop_Cross", g, s * 16f, s * 16.4f, .025f, .035f, z + s * .15f, z + s * (hw - .22f), white, false);
+            int bars = Mathf.FloorToInt(2f * (hw - .6f) / .85f) + 1;
+            float first = z - (bars - 1) * .85f / 2f;
+            for (int i = 0; i < bars; i++)
+                Box("Crosswalk_Bar", g, s * 11f, s * 15f, .025f, .035f, first + i * .85f - .225f, first + i * .85f + .225f, white, false);
+            Place(streetLightPf, g, new Vector3(s * 34f, .15f, z - (hw + 1.05f)), 0f, 1f);
+        }
+        if (!j.Full) return;
+
+        // markings across the main road: copies of the original junction's, moved to this one
+        float d = hw - 4f;
+        Copy("/Road/Markings/Crosswalks/Crosswalk_North", g, z + d);
+        Copy("/Road/Markings/Crosswalks/Crosswalk_South", g, z - d);
+        Copy("/Road/Markings/StopLines/Stop_Northbound", g, z - d);
+        Copy("/Road/Markings/StopLines/Stop_Southbound", g, z + d);
+        Copy("/Road/Markings/Arrows/Northbound_Inner_StraightLeft", g, z - d);
+        Copy("/Road/Markings/Arrows/Northbound_Outer_StraightRight", g, z - d);
+        Copy("/Road/Markings/Arrows/Southbound_Inner_StraightLeft", g, z + d);
+        Copy("/Road/Markings/Arrows/Southbound_Outer_StraightRight", g, z + d);
+        if (j.Lights)
+        {
+            var src = GameObject.Find("/StreetFurniture/TrafficLights") ?? throw new Exception("找不到原本的紅綠燈");
+            var tl = Object.Instantiate(src, g);
+            tl.name = "TrafficLights";
+            tl.transform.position = new Vector3(0f, 0f, z);
+            void Pole(string n, float x, float dz) => tl.transform.Find(n).localPosition = new Vector3(x, .15f, dz);
+            Pole("Signal_Northbound", 10.9f, hw + 4.75f);
+            Pole("Signal_Southbound", -10.9f, -(hw + 4.75f));
+            Pole("Signal_Eastbound", 17.3f, -(hw + 1.5f));
+            Pole("Signal_Westbound", -17.3f, hw + 1.5f);
+        }
+    }
+
+    static void Copy(string path, Transform parent, float dz)
+    {
+        var src = GameObject.Find(path) ?? throw new Exception("找不到 " + path);
+        var c = Object.Instantiate(src, parent);
+        c.name = src.name;
+        c.transform.position = src.transform.position + new Vector3(0f, 0f, dz);
+        var b = WorldBounds(c.transform);
+        if (b.max.z > NorthClip + .01f || b.min.z < RoadEnd - .01f) Object.DestroyImmediate(c);   // would hang off the road
+    }
+
+    // ───────────────────────── helpers ─────────────────────────
+
+    static Transform Group(string name, Transform parent)
+    {
+        var g = new GameObject(name).transform;
+        g.SetParent(parent, false);
+        return g;
+    }
+
+    static GameObject Box(string name, Transform parent, float x0, float x1, float y0, float y1, float z0, float z1, Material m, bool collider = true)
+    {
+        Vector3 min = new Vector3(Mathf.Min(x0, x1), y0, Mathf.Min(z0, z1)), max = new Vector3(Mathf.Max(x0, x1), y1, Mathf.Max(z0, z1));
+        var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        g.name = name;
+        g.transform.SetParent(parent, false);
+        g.transform.localPosition = (min + max) * .5f;
+        g.transform.localScale = max - min;
+        g.GetComponent<Renderer>().sharedMaterial = m;
+        if (!collider) Object.DestroyImmediate(g.GetComponent<Collider>());
+        return g;
+    }
+
+    // a box with world-space tiled UVs, like the original sidewalks
+    static GameObject Slab(string name, Transform parent, float x0, float x1, float y0, float y1, float z0, float z1, Material m)
+    {
+        Vector3 min = new Vector3(Mathf.Min(x0, x1), y0, Mathf.Min(z0, z1)), max = new Vector3(Mathf.Max(x0, x1), y1, Mathf.Max(z0, z1));
+        var c = (min + max) * .5f;
+        var g = new GameObject(name);
+        g.transform.SetParent(parent, false);
+        g.transform.localPosition = c;
+        var mesh = BoxMesh(name, c, max - min);
+        meshes.Add(mesh);
+        g.AddComponent<MeshFilter>().sharedMesh = mesh;
+        g.AddComponent<MeshRenderer>().sharedMaterial = m;
+        g.AddComponent<BoxCollider>().size = max - min;
+        return g;
+    }
+
+    static GameObject Place(GameObject prefab, Transform parent, Vector3 pos, float rotY, float scale)
+    {
+        var g = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+        g.transform.localPosition = pos;
+        g.transform.localRotation = Quaternion.Euler(0f, rotY, 0f);
+        g.transform.localScale = Vector3.one * scale;
+        return g;
+    }
+
+    // UVs follow the original strips: top uses world x/z, sides use the long axis and height, 1 tile = 1.2 m
+    static Mesh BoxMesh(string name, Vector3 center, Vector3 size)
+    {
+        var h = size * .5f;
+        var verts = new List<Vector3>(); var norms = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>();
+        void Face(Vector3 n, Vector3 u, Vector3 v, Func<Vector3, Vector2> uv)
+        {
+            Vector3 o = Vector3.Scale(n, h), du = Vector3.Scale(u, h), dv = Vector3.Scale(v, h);
+            var c = new[] { o - du - dv, o - du + dv, o + du + dv, o + du - dv };
+            int i0 = verts.Count;
+            foreach (var p in c) { verts.Add(p); norms.Add(n); uvs.Add(uv(center + p)); }
+            bool front = Vector3.Dot(Vector3.Cross(c[1] - c[0], c[2] - c[0]), n) > 0f;
+            tris.AddRange(front ? new[] { i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3 } : new[] { i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2 });
+        }
+        Vector2 Top(Vector3 w) => new Vector2(w.x / Tile, w.z / Tile);
+        Vector2 SideX(Vector3 w) => new Vector2(w.z / Tile, w.y / Tile);
+        Vector2 SideZ(Vector3 w) => new Vector2(w.x / Tile, w.y / Tile);
+        Face(Vector3.up, Vector3.right, Vector3.forward, Top);
+        Face(Vector3.down, Vector3.right, Vector3.forward, Top);
+        Face(Vector3.right, Vector3.forward, Vector3.up, SideX);
+        Face(Vector3.left, Vector3.forward, Vector3.up, SideX);
+        Face(Vector3.forward, Vector3.right, Vector3.up, SideZ);
+        Face(Vector3.back, Vector3.right, Vector3.up, SideZ);
+        var m = new Mesh { name = name };
+        m.SetVertices(verts); m.SetNormals(norms); m.SetUVs(0, uvs); m.SetTriangles(tris, 0);
+        m.RecalculateBounds(); m.RecalculateTangents();
+        return m;
+    }
+
+    static void SavePrefab(GameObject root)
+    {
+        if (AssetDatabase.LoadAssetAtPath<Object>(PrefabPath)) AssetDatabase.DeleteAsset(PrefabPath);
+        if (AssetDatabase.LoadAssetAtPath<Object>(MeshPath)) AssetDatabase.DeleteAsset(MeshPath);
+        AssetDatabase.CreateAsset(meshes[0], MeshPath);
+        for (int i = 1; i < meshes.Count; i++) AssetDatabase.AddObjectToAsset(meshes[i], MeshPath);
+        AssetDatabase.SaveAssets();
+        PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+        if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+    }
+}
