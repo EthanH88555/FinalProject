@@ -1,0 +1,5 @@
+COMPLETE
+Main-building chamfer joined with a matching solid brick infill and continuous flat roof/parapet.
+Open roof seam probes: 0
+Original roots/components unchanged: True
+Original FirstPerson.unity unchanged: True

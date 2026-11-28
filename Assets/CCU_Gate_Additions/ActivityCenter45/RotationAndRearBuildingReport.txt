@@ -1,0 +1,22 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Backup includes current in-memory user edits.
+Original objects/components unchanged: True
+Original FirstPerson.unity unchanged: True
+Existing asset/settings/package files modified: 0
+
+PASS activity center rotation delta: 45.00001 degrees
+PASS rotated main/plaza eastern edge clear of avenue: x=-18.39999
+PASS independent sunshade gap retained: 2.807988 m
+PASS new rear block separated from main building (local x): 40.80002 vs 35.85001
+PASS road/cycle samples: obstacles=0, holes=0
+PASS missing materials: 0
+PASS rotated building base intrusions into protected lake bank: 0
+PASS missing scripts: 0
+
+Activity center, freestanding canopy and front plaza rotated together by +45 degrees toward the supplied screenshot's viewpoint.
+Previous world yaw: 180; current yaw: 225
+Position adjusted only to keep the rotated complex clear of road and lake: (-19.97, 0.00, 16.00)
+Rear four-storey campus building and covered connection added from visible reference massing. Its identity and precise elevations are not inferred from the low-resolution photo.
+Bus shelter retained beside avenue; a paved pedestrian connection rebuilt. No additional vehicle road added.
+Original gate, bridge, cameras, gameplay, lighting, input and packages unchanged. All new files under Assets/CCU_Gate_Additions/ActivityCenter45. No external downloads.

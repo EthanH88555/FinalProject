@@ -1,0 +1,273 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Original objects/components: unchanged
+Original FirstPerson.unity SHA256 unchanged: True
+Existing asset/settings/package files modified: 0
+
+PASS missing script count: 0
+PASS missing/invalid new material count: 0
+PASS sampled car/cycle corridors: obstacles=0, missing road=0
+PASS continuous front-plaza coverage gaps: 0
+PASS construction performed outside Play mode; original camera, lighting, input, scripts and packages unchanged.
+
+Previously generated objects intentionally adjusted/disabled:
+Disabled Central_Garden_Between_Towers
+Disabled Right_Side_Tree_Reserve
+Disabled Garden_Outer_Pedestrian_Ring
+Disabled Abundant_Garden_Flowers
+Disabled Curved_Pedestrian_Link_-1
+Disabled Curved_Pedestrian_Link_-1_Kerb
+Disabled Curved_Pedestrian_Link_1
+Disabled Curved_Pedestrian_Link_1_Kerb
+Disabled Central_Lush_Grass_Lawn
+Disabled Central_Grass_Tufts
+Disabled Annotated_Left_Right_Full_Pedestrian_Plazas
+Replaced covered-exit piece Outer_Pedestrian_Pavement
+Replaced covered-exit piece Guardhouse_Extended_Roof
+Replaced covered-exit piece Roof_To_Ground_Column
+Replaced covered-exit piece Roof_To_Ground_Column
+Replaced covered-exit piece Roof_To_Ground_Column
+Replaced covered-exit piece Roof_To_Ground_Column
+Replaced covered-exit piece Exit_Sidewalk_To_Front
+Replaced covered-exit piece Exit_Sidewalk_Kerb
+Replaced covered-exit piece Pedestrian_Exit_Bollard
+Replaced covered-exit piece Pedestrian_Exit_Bollard
+Replaced covered-exit piece Pedestrian_Exit_Bollard
+Replaced covered-exit piece Pedestrian_Exit_Bollard
+Replaced covered-exit piece Pedestrian_Exit_Bollard
+Replaced covered-exit piece Pedestrian_Exit_Bollard
+Replaced covered-exit piece Outer_Pedestrian_Pavement
+Replaced covered-exit piece Exit_Sidewalk_To_Front
+Replaced covered-exit piece Exit_Sidewalk_Kerb
+Disabled Left_Raised_Sidewalk_Support
+Disabled Bridge_Left_Tiled_Walkway
+Disabled South_Approach_Left_Walk
+Disabled North_Exit_Left_Walk
+Disabled Continuation_Left_Walk
+Widened Continuous_Reinforced_Deck
+Moved bridge left edge Bridge_Edge_Stringcourse outward 3.4 m
+Moved bridge left edge Stone_Parapet_Lower_Rail outward 3.4 m
+Moved bridge left edge Stone_Parapet_Top_Rail outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Stone_Parapet_Post outward 3.4 m
+Moved bridge left edge Parapet_Post_Cap outward 3.4 m
+Moved bridge left edge Main_Concrete_Arch outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Main_Concrete_Arch outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Main_Concrete_Arch outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Moved bridge left edge Open_Spandrel_Vertical_Column outward 3.4 m
+Widened Pier_Submerged_Footing
+Moved bridge left edge Bridge_Pier outward 3.4 m
+Widened Pier_Crossbeam
+Widened Pier_Submerged_Footing
+Moved bridge left edge Bridge_Pier outward 3.4 m
+Widened Pier_Crossbeam
+Widened Pier_Submerged_Footing
+Moved bridge left edge Bridge_Pier outward 3.4 m
+Widened Pier_Crossbeam
+Widened Pier_Submerged_Footing
+Moved bridge left edge Bridge_Pier outward 3.4 m
+Widened Pier_Crossbeam
+Moved bridge left edge Lamp_Stone_Base outward 3.4 m
+Moved bridge left edge Tall_Avenue_Lamp outward 3.4 m
+Moved bridge left edge Lamp_Inward_Arm outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Head outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Diffuser outward 3.4 m
+Moved bridge left edge CCU_Blue_Avenue_Banner outward 3.4 m
+Moved bridge left edge CCU_Banner_Reverse outward 3.4 m
+Moved bridge left edge Lamp_Stone_Base outward 3.4 m
+Moved bridge left edge Tall_Avenue_Lamp outward 3.4 m
+Moved bridge left edge Lamp_Inward_Arm outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Head outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Diffuser outward 3.4 m
+Moved bridge left edge CCU_Blue_Avenue_Banner outward 3.4 m
+Moved bridge left edge CCU_Banner_Reverse outward 3.4 m
+Moved bridge left edge Lamp_Stone_Base outward 3.4 m
+Moved bridge left edge Tall_Avenue_Lamp outward 3.4 m
+Moved bridge left edge Lamp_Inward_Arm outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Head outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Diffuser outward 3.4 m
+Moved bridge left edge CCU_Blue_Avenue_Banner outward 3.4 m
+Moved bridge left edge CCU_Banner_Reverse outward 3.4 m
+Moved bridge left edge Lamp_Stone_Base outward 3.4 m
+Moved bridge left edge Tall_Avenue_Lamp outward 3.4 m
+Moved bridge left edge Lamp_Inward_Arm outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Head outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Diffuser outward 3.4 m
+Moved bridge left edge CCU_Blue_Avenue_Banner outward 3.4 m
+Moved bridge left edge CCU_Banner_Reverse outward 3.4 m
+Moved bridge left edge Lamp_Stone_Base outward 3.4 m
+Moved bridge left edge Tall_Avenue_Lamp outward 3.4 m
+Moved bridge left edge Lamp_Inward_Arm outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Head outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Diffuser outward 3.4 m
+Moved bridge left edge CCU_Blue_Avenue_Banner outward 3.4 m
+Moved bridge left edge CCU_Banner_Reverse outward 3.4 m
+Moved bridge left edge Lamp_Stone_Base outward 3.4 m
+Moved bridge left edge Tall_Avenue_Lamp outward 3.4 m
+Moved bridge left edge Lamp_Inward_Arm outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Head outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Diffuser outward 3.4 m
+Moved bridge left edge CCU_Blue_Avenue_Banner outward 3.4 m
+Moved bridge left edge CCU_Banner_Reverse outward 3.4 m
+Moved bridge left edge Lamp_Stone_Base outward 3.4 m
+Moved bridge left edge Tall_Avenue_Lamp outward 3.4 m
+Moved bridge left edge Lamp_Inward_Arm outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Head outward 3.4 m
+Moved bridge left edge Avenue_Lamp_Diffuser outward 3.4 m
+Moved bridge left edge CCU_Blue_Avenue_Banner outward 3.4 m
+Moved bridge left edge CCU_Banner_Reverse outward 3.4 m
+Cleared generated planting for parking: Lakeside_Broadleaf_Tree
+Cleared generated planting for parking: Lakeside_Broadleaf_Tree
+Cleared generated planting for parking: Lakeside_Broadleaf_Tree
+Cleared generated planting for parking: Lakeside_Broadleaf_Tree
+Moved approach planting outside new cycle lane: Lakeside_Broadleaf_Tree
+Cleared generated planting for parking: Lakeside_Broadleaf_Tree
+Moved approach planting outside new cycle lane: Lakeside_Broadleaf_Tree
+Cleared generated planting for parking: Lakeside_Broadleaf_Tree
+Moved approach planting outside new cycle lane: Lakeside_Broadleaf_Tree
+Cleared generated planting for parking: Lakeside_Broadleaf_Tree
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Moved approach planting outside new cycle lane: Bank_Hedge
+Cleared generated planting for parking: Bank_Hedge
+Bicycle lanes symmetric at x=-11.5..-7.5 and x=7.5..11.5, z=162..404; left bridge parapet and lamps moved outwards.
+Replaced overlapping outer rings, strips and old plaza meshes with two continuous, world-aligned paving meshes.
+Replaced left entrance grass reserve with gray stone, red brick pedestrian bands, defined tree pits and hedge boundary; preserved left-turn road.
+Replaced generated right tree reserve with two rows of car bays, circulation aisle and 42 parked bicycles; existing gameplay vehicles unchanged.
+Replaced horizontal garden name slab and central grass with flat white/blue crest, low hedge and 2,100 purple/lilac/white flower heads.
+Old generated left gatehouse children replaced; centre moved from -10.6 to -14.2 to clear left bicycle lane.
+Left gate tower rebuilt to 9.05 m overall height with open upper columns, arched stone lintel, two-storey windows and outward pedestrian colonnade.
+
+New hierarchy:
+Symmetric_Bicycle_Lanes_And_Bridge_Walkways (105 objects)
+Continuous_Entrance_Stone_Paving (61 objects)
+Inside_Left_Pedestrian_Entrance_And_Hedges (170 objects)
+Inside_Right_Car_And_Bicycle_Parking (1388 objects)
+Roundabout_CCU_Emblem_And_Purple_Flower_Garden (118 objects)
+Left_Stone_Gatehouse_Tower_And_Colonnade (153 objects)
+No external assets were downloaded. Crest is a geometric approximation based on the supplied photo, not the official artwork. Parking vehicles/bicycles are static scenery.
+
+POLISH COMPLETE
+Unified generated pavement renderers: 9
+Roundabout junction seams closed; parking pedestrian crossing ramped; obsolete asymmetric bridge edge line disabled.
+PASS missing script count: 0
+PASS missing/invalid new material count: 0
+PASS sampled car/cycle corridors: obstacles=0, missing road=0
+PASS continuous front-plaza coverage gaps: 0
+PASS construction performed outside Play mode; original camera, lighting, input, scripts and packages unchanged.
+
+POLISH COMPLETE
+Unified generated pavement renderers: 0
+Roundabout junction seams closed; parking pedestrian crossing ramped; obsolete asymmetric bridge edge line disabled.
+PASS missing script count: 0
+PASS missing/invalid new material count: 0
+PASS sampled car/cycle corridors: obstacles=0, missing road=0
+PASS continuous front-plaza coverage gaps: 0
+PASS construction performed outside Play mode; original camera, lighting, input, scripts and packages unchanged.

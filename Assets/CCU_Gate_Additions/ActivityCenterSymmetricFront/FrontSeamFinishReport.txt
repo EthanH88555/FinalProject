@@ -1,0 +1,8 @@
+COMPLETE
+Removed protruding obsolete window/frame pieces: 24
+Mirrored front wall raycast maximum difference: 6.103516E-05 m
+Missing mirrored wall probes: 0
+Original roots/components unchanged: True
+Entrance door world poses unchanged: True
+Original FirstPerson.unity unchanged: True
+Old staircase render meshes and colliders remain inactive.

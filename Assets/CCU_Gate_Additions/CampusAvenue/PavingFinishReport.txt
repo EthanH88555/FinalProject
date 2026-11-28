@@ -1,0 +1,6 @@
+COMPLETE
+New plaza paving uses the same Activity_Plaza_Stone material and the same local UV orientation as the existing activity-center plaza.
+Remaining grass corner closed; academic entry plazas connected to both the avenue and crossroad sidewalks.
+Floor probe gaps: 0
+Original roots/components unchanged: True
+Original FirstPerson.unity unchanged: True
