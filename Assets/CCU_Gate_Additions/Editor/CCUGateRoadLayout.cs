@@ -59,7 +59,7 @@ public static class CCUGateRoadLayout
         Box("EV_Entry_Connection",roads,13,.01f,130,7,.02f,8,asphalt);
         Box("EV_Separator_Island",roads,8.25f,.18f,149,1,.36f,29,stone);
         Box("EV_Separator_Green",roads,8.25f,.39f,149,.7f,.06f,28,green);
-        for(int z=139;z<185;z+=6)Box("Two_Way_Centre_Line",roads,0,.035f,z,.14f,.01f,3,white,false);
+        for(float z=139.5f;z+2f<=182.5f;z+=10)Box("Two_Way_Centre_Line",roads,0,.035f,z,.14f,.01f,4,white,false); // 4 m dash, 6 m gap
         for(int z=136;z<163;z+=6)Arrow(roads,11,z);
         for(int z=145;z<182;z+=12){Arrow(roads,4,z);Arrow(roads,-4,z,180);}
         Box("Gate_Stop_Line",roads,4,.035f,134,6,.01f,.3f,white,false);

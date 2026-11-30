@@ -697,7 +697,6 @@ GameObject:
   - component: {fileID: 2164419614089063208}
   - component: {fileID: 6620881111846510910}
   - component: {fileID: 139114247185113941}
-  - component: {fileID: 2869692920766085711}
   - component: {fileID: 8297194904704674824}
   - component: {fileID: 1288896256431300961}
   m_Layer: 0
@@ -808,36 +807,6 @@ MonoBehaviour:
   maxLookPitch: 60
   defaultPitch: 6
   cameraLeanFollow: 0.6
---- !u!114 &2869692920766085711
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2102897653940903733}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bb66adc81725c48cba12dbdb4888d3b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TurnSignals
-  leftLamps:
-  - {fileID: 2593076621005305976}
-  - {fileID: 5435039678110190082}
-  rightLamps:
-  - {fileID: 2064366275927896874}
-  - {fileID: 3221805569089316563}
-  lampOn: {fileID: 2100000, guid: d5536765f8acb4722b7c34826ba7261b, type: 2}
-  lampOff: {fileID: 2100000, guid: 4ad982aa405954252b2cc8e548c8f5f1, type: 2}
-  leftIndicators:
-  - {fileID: 6410265368746711632}
-  rightIndicators:
-  - {fileID: 3365894446866596032}
-  indicatorOn: {fileID: 2100000, guid: cd59bcf600c0248659787167322724a4, type: 2}
-  indicatorOff: {fileID: 2100000, guid: 39461b9efc85648b0adf22ee3da10de8, type: 2}
-  flashesPerMinute: 90
-  autoCancel: 1
-  autoCancelTurnAngle: 60
-  bike: {fileID: 139114247185113941}
 --- !u!82 &8297194904704674824
 AudioSource:
   m_ObjectHideFlags: 0
@@ -948,7 +917,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EngineAudio
   bike: {fileID: 139114247185113941}
-  signals: {fileID: 2869692920766085711}
+  signals: {fileID: 0}
   idleRpm: 1600
   maxRpm: 7800
   rpmRiseRate: 9000

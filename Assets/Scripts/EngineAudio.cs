@@ -1,14 +1,13 @@
 using UnityEngine;
 
 /// <summary>
-/// Procedural single-cylinder scooter engine (no audio files needed) plus the turn-signal relay click.
+/// Procedural single-cylinder scooter engine (no audio files needed).
 /// Each power stroke makes a short decaying "putt"; RPM follows throttle and speed like a CVT scooter.
 /// </summary>
 [RequireComponent(typeof(AudioSource))]
 public class EngineAudio : MonoBehaviour
 {
     [SerializeField] MotorcycleController bike;
-    [SerializeField] TurnSignals signals;
 
     [Header("Engine")]
     [SerializeField] float idleRpm = 1600f;
@@ -18,17 +17,13 @@ public class EngineAudio : MonoBehaviour
     [SerializeField, Range(0f, 1f)] float volume = 0.5f;
     [SerializeField] float exhaustResonanceHz = 110f;
 
-    [Header("Turn signal click")]
-    [SerializeField, Range(0f, 1f)] float clickVolume = 0.35f;
-
     // written on the main thread, read on the audio thread
     float rpm, load, speed01;
-    volatile int clickRequest;   // 0 = none, 1 = tick (on), 2 = tock (off)
 
     // audio-thread state
     int sampleRate;
     double cyclePhase, whinePhase;
-    float pulseGain = 1f, cycleStretch = 1f, lowpass, clickT = 1f, clickFreq;
+    float pulseGain = 1f, cycleStretch = 1f, lowpass;
     uint rng = 22222u;
 
     public float Rpm => rpm;
@@ -47,11 +42,6 @@ public class EngineAudio : MonoBehaviour
         src.volume = 1f;
         if (!src.isPlaying) src.Play();
     }
-
-    void OnEnable() { if (signals != null) signals.Ticked += OnTick; }
-    void OnDisable() { if (signals != null) signals.Ticked -= OnTick; }
-
-    void OnTick(bool on) => clickRequest = on ? 1 : 2;
 
     void Update()
     {
@@ -81,9 +71,6 @@ public class EngineAudio : MonoBehaviour
         float lpCoef = 1f - Mathf.Exp(-2f * Mathf.PI * (1400f + r * 0.15f) / sampleRate);
         double dt = 1.0 / sampleRate;
 
-        int req = clickRequest;
-        if (req != 0) { clickRequest = 0; clickT = 0f; clickFreq = req == 1 ? 2400f : 1700f; }
-
         for (int i = 0; i < data.Length; i += channels)
         {
             cyclePhase += dt * fireHz / cycleStretch;
@@ -106,15 +93,7 @@ public class EngineAudio : MonoBehaviour
             lowpass += (s - lowpass) * lpCoef;
             float engine = (float)System.Math.Tanh(1.6f * lowpass) * gain + whine * gain;
 
-            float click = 0f;
-            if (clickT < 0.03f)
-            {
-                click = (Noise() * 0.5f + Mathf.Sin(2f * Mathf.PI * clickFreq * clickT)) * Mathf.Exp(-clickT / 0.0025f) * clickVolume;
-                clickT += (float)dt;
-            }
-
-            float o = engine + click;
-            for (int c = 0; c < channels; c++) data[i + c] = o;
+            for (int c = 0; c < channels; c++) data[i + c] = engine;
         }
     }
 }
