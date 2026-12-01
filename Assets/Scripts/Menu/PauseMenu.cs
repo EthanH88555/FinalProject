@@ -1,0 +1,146 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+/// <summary>
+/// Esc / gamepad Start pauses the game (time, audio and input stop) and shows
+/// Resume / Controls / Settings / Back to title.
+///
+/// It does not need to be placed in the game scene: when any scene without a MainMenu loads,
+/// the prefab Assets/Resources/PauseMenu.prefab is spawned automatically.
+///
+/// On the web build the browser itself uses Esc to release the mouse, so the game may never see
+/// the key press; losing the mouse lock (or the window focus) while riding also opens the menu.
+/// </summary>
+public class PauseMenu : MonoBehaviour
+{
+    public static bool IsPaused { get; private set; }
+
+    [SerializeField] string titleScene = "MainMenu";
+    [SerializeField] GameObject overlay;          // everything visible; hidden while riding
+
+    [Header("Pages")]
+    [SerializeField] GameObject pausePage;
+    [SerializeField] GameObject controlsPage;
+    [SerializeField] GameObject settingsPage;
+
+    [Header("First button of each page (keyboard / gamepad)")]
+    [SerializeField] Selectable pauseFirst;
+    [SerializeField] Selectable controlsFirst;
+    [SerializeField] Selectable settingsFirst;
+
+    GameObject currentPage;
+    Selectable currentFirst;
+    bool wasLocked;
+    int pausedFrame = -1;
+
+    // ───────── automatic spawning ─────────
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void InstallSpawner()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        SpawnIfNeeded(); // the first scene finished loading before this ran
+    }
+
+    static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (mode == LoadSceneMode.Single) SpawnIfNeeded();
+    }
+
+    static void SpawnIfNeeded()
+    {
+        if (FindAnyObjectByType<MainMenu>() != null || FindAnyObjectByType<PauseMenu>() != null) return;
+        var prefab = Resources.Load<PauseMenu>("PauseMenu");
+        if (prefab != null) Instantiate(prefab).name = "PauseMenu";
+    }
+
+    // ───────── behaviour ─────────
+
+    void Awake()
+    {
+        MenuInput.EnsureEventSystem();
+        SetPaused(false);
+        if (overlay != null) overlay.SetActive(false);
+    }
+
+    void OnDestroy()
+    {
+        if (IsPaused) SetPaused(false);
+    }
+
+    void Update()
+    {
+        if (IsPaused)
+        {
+            if (Time.frameCount == pausedFrame) return; // the key that opened the menu must not close it
+            if (MenuInput.BackPressed())
+            {
+                if (currentPage != pausePage) ShowPause();
+                else Resume();
+            }
+            else if (UnityEngine.InputSystem.Gamepad.current?.startButton.wasPressedThisFrame == true) Resume();
+            else MenuInput.KeepSelection(currentFirst);
+        }
+        else
+        {
+            bool lostLock = wasLocked && Cursor.lockState != CursorLockMode.Locked;
+            if (MenuInput.PausePressed() || lostLock) Pause();
+        }
+        wasLocked = Cursor.lockState == CursorLockMode.Locked;
+    }
+
+    void OnApplicationFocus(bool focused)
+    {
+        if (!focused && !IsPaused && wasLocked) Pause();
+    }
+
+    public void Pause()
+    {
+        if (IsPaused) return;
+        pausedFrame = Time.frameCount;
+        SetPaused(true);
+        CursorLock.Set(false); // also puts the cursor back where it was before riding
+        if (overlay != null) overlay.SetActive(true);
+        ShowPause();
+    }
+
+    public void Resume()
+    {
+        if (!IsPaused) return;
+        SetPaused(false);
+        if (overlay != null) overlay.SetActive(false);
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es != null) es.SetSelectedGameObject(null);
+        CursorLock.Set(true); // the web build may refuse this until the next click; the bike re-locks on click
+        wasLocked = false; // don't treat a refused lock as "lost" next frame
+    }
+
+    public void BackToTitle()
+    {
+        SetPaused(false);
+        GameSettings.Save();
+        SceneManager.LoadScene(titleScene);
+    }
+
+    public void ShowPause() => Show(pausePage, pauseFirst);
+    public void ShowControls() => Show(controlsPage, controlsFirst);
+    public void ShowSettings() => Show(settingsPage, settingsFirst);
+
+    void Show(GameObject page, Selectable first)
+    {
+        foreach (var p in new[] { pausePage, controlsPage, settingsPage })
+            if (p != null) p.SetActive(p == page);
+        currentPage = page;
+        currentFirst = first;
+        MenuInput.SelectFirst(first);
+    }
+
+    static void SetPaused(bool paused)
+    {
+        IsPaused = paused;
+        Time.timeScale = paused ? 0f : 1f;
+        AudioListener.pause = paused;
+    }
+}

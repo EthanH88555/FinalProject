@@ -56,24 +56,39 @@
 - 位置（依街景：從圓環出來、過大學路是廣場，過校門路口的斑馬線才到豆漿店）：西側 校門十字路口→大學路（種樹的大廣場，沒有店）、原點→校門十字路口（一長排鐵皮屋頂小吃街，北端豆漿店旁小公園）、B→原點（轉角 5 樓超商大樓＋一層樓店面，照片寬度縮成 0.85 倍才放得下；原點西南角的 `StreetFurniture/PlazaTrees_SW` 因此停用，沒有刪除）；東側同理往南移一格：B→原點（轉角 4 樓超商大樓＋店面，同樣縮成 0.85 倍）、原點→校門十字路口（果汁、滷味、帳棚、雞排、鹽水雞、素食、條紋小亭，從原點這端排起，北端約 18 m 空著）、校門十字路口→大學路目前是空地；西側 C 往北 66 m 的 4 層紅磚拱廊大樓；東側公園旁兩層樓小吃店＋後方 6 樓大樓、鳳梨田；C–S 之間西側 6 樓公寓＋空地、東側轉角塔樓＋捲餅店＋草地；S 東南角 5 樓超商大樓。東側校門十字路口→大學路還沒有照片，還沒做
 - 店面前到人行道外緣（|x| 16.5）之間鋪了與人行道同高（0.15 m）的前庭；建築有 BoxCollider，雨棚、招牌沒有
 - 招牌文字用 TextMeshPro，字型是開源的 Noto Sans TC Bold（`Assets/Fonts`，SIL OFL 授權，檔案只保留招牌用到的字）。新增店名用到新的字時，要從完整的 Noto Sans TC 重新擷取字型子集（例如 `pyftsubset`），否則新字會顯示成方框
+- 首頁與暫停選單用另一個子集 `Assets/Fonts/NotoSansTC-Bold-UI.otf`，收錄的字列在 `NotoSansTC-Bold-UI-chars.txt`。選單文字用到新字時：把字加進這個 txt → 用 `pyftsubset NotoSansTC-Bold.otf --text-file=NotoSansTC-Bold-UI-chars.txt --text="<ASCII 可見字元>" --output-file=Assets/Fonts/NotoSansTC-Bold-UI.otf --layout-features='*'` 重新擷取 → 再執行 Tools → 首頁 → 建立首頁與暫停選單（缺字會在 Console 出現警告）
 
 ## 場景與資料夾
 - 主要場景（整張地圖只有這一個）：`Assets/Scenes/FirstPerson_CCU_Gate.unity`，包含十字路口與中正大學校門；`SampleScene` 是範本留下的，沒在用
+- 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲 → 選關（第 1～3 關，選的關卡存在 `GameSettings.SelectedLevel`，關卡內容還沒做）→ 載入條 → 主要場景；另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
+  - 由 `Assets/Editor/MainMenuBuilder.cs`（選單 Tools → 首頁 → 建立首頁與暫停選單）產生首頁場景和暫停選單 Prefab；重新執行會蓋掉手動修改，標題、關卡說明、操作說明等文字都改在腳本最上面
+  - 背景是 `Reference/homePage.jpg`（複製到 `Assets/UI/MainMenu/`）：這是首頁背景，不受「店家不貼照片」規則限制。版面刻意避開照片裡的 CCU 字母：白色漸層只蓋右上角天空，按鈕在 U 右邊的草地上
+  - 暫停選單 `Assets/Resources/PauseMenu.prefab`：**不用放進場景**，載入任何沒有 `MainMenu` 的場景時自動產生（`PauseMenu.cs`）。暫停時 `Time.timeScale = 0`、`AudioListener.pause = true`，`PauseMenu.IsPaused` 為 true 時機車／走路控制不讀輸入；新的操控腳本也要檢查 `PauseMenu.IsPaused`，滑鼠靈敏度要乘上 `GameSettings.MouseSensitivity`
+  - 網頁版瀏覽器會自己吃掉 Esc 來放開滑鼠，所以騎車中「滑鼠鎖定被解除」或「視窗失去焦點」也會打開暫停選單
 - 三個關卡共用同一張地圖，不要為了新區域或新關卡複製整個場景；新區域做成 Prefab 再放進主場景
 - `Assets/Scripts/`
   - `MotorcycleController.cs`：機車操控（Rigidbody，前進、轉向、壓車、騎士視角）
   - `EngineAudio.cs`：程式合成的引擎聲
   - `MotorcycleHUD.cs`：畫面上的時速表
+  - `Menu/`：首頁與暫停選單（`MainMenu`、`PauseMenu`、`SettingsPanel`、`GameSettings`、`MenuInput`、`MenuButtonFx`）
+  - `RiderArms.cs`：騎士的手臂（雙骨 IK）：肩膀固定在車身（跟著壓車），手握在把手上（跟著轉向），手肘自動彎曲；轉向轉到底時騎士會往前傾，手不會離開把手；催油門時右手會轉
+  - `Minimap.cs`：左上角的圓形小地圖（行進方向永遠朝上，外圈的 N 指向北方）。地圖是事先從正上方拍好的一張圖，遊戲中只移動、旋轉這張圖，幾乎不耗效能
+  - `CursorLock.cs`：鎖定／放開滑鼠一律用 `CursorLock.Set(true/false)`，不要直接寫 `Cursor.lockState`：鎖定時游標會被移到畫面中央，它會在放開時把游標放回鎖定前的位置
   - `TrafficLightController.cs`：紅綠燈週期（綠 30 → 黃 3 → 全紅 2 → 橫向綠 15 → 黃 3 → 全紅 2 秒）
   - `FirstPersonController.cs`：走路用的玩家控制（Player 物件目前停用，之後做「下車送餐」）
+- `PlayerMotorcycle.prefab` 裡由工具產生的部分（重新執行只會換掉這些物件，Prefab 其他地方不受影響）：
+  - Tools → 機車 → 建立騎士手臂（`Assets/Editor/RiderArmsBuilder.cs`）：`Lean/RiderArms`、`Lean/Steering/HandL`、`HandR`；外套是橘色（配合保冰箱，虛構，不用真實外送平台的配色），材質在 `Assets/Materials/Rider*.mat`
+  - Tools → 小地圖 → 重新產生小地圖（`Assets/Editor/MinimapBuilder.cs`）：重新畫地圖圖片 `Assets/UI/Minimap/MinimapMap.png`，並換掉 `MinimapHUD`。**地圖（道路、建築）有改動後要重新執行**，否則小地圖還是舊的
+    - 畫法是導航地圖風格（扁平色塊）：依**材質名稱**分類（Asphalt／Line → 道路、Sidewalk／Curb／Slab → 人行道、Grass／Lawn／Hedge → 綠地、Water → 水），其他材質中高於 2.5 m 的算建築（會加外框），矮而寬的算鋪面，細小的（路燈、招牌、機車）和樹冠不畫。新做的東西若顏色分錯，改腳本最上面的 `MaterialKinds`
+    - 名稱是 `Ground` 或 `Ground_…` 的大地面墊在最底層；範圍是 x -210～290、z -290～710，新區域超出範圍要改 `WorldRect`
 - `Assets/Prefabs/`：PlayerMotorcycle、Scooter（路邊停的機車）、Tree、StreetLight、PlanterLamp、MedianLight、StoneBench、ShennongRoad、ShennongShops
-- `Assets/Materials/`：所有材質（店家的在 `Shops/`）；`Assets/Fonts/`：招牌字型；`Assets/Road/Textures/`：人行道地磚貼圖；`Assets/UI/HUD/`：HUD 圖示
+- `Assets/Materials/`：所有材質（店家的在 `Shops/`）；`Assets/Fonts/`：招牌字型與選單字型；`Assets/UI/MainMenu/`：首頁背景與漸層；`Assets/Road/Textures/`：人行道地磚貼圖；`Assets/UI/HUD/`：HUD 圖示
 - `Assets/CCU_Gate_Additions/`：中正大學校門的材質、網格、貼圖與產生用的編輯器腳本
 
 ## 操作方式
 - W/S：油門／煞車（停住後按住 S 會倒退）　A/D：轉向
-- 滑鼠：轉頭看　C：視角回正　Esc：放開滑鼠游標
-- 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭
+- 滑鼠：轉頭看　C：視角回正　Esc：暫停選單（選單裡 Esc 返回上一頁）
+- 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭、Start 暫停、B 返回
 
 ## 團隊合作規則（GitHub）
 - **兩個人不要同時修改同一個場景檔**；要改 `FirstPerson_CCU_Gate.unity` 前先在群組說一聲

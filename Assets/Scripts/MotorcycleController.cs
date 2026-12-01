@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 /// Arcade scooter for the delivery rider, seen from the rider's eyes.
 /// W / Up / right trigger = throttle, S / Down / Space / left trigger = brake (hold when stopped to roll back),
 /// A D / Left Right / left stick = steer, mouse / right stick = look around, C = look straight ahead.
-/// Esc releases the cursor, left click locks it again.
+/// Esc opens the pause menu (or just releases the cursor without one), left click locks it again.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class MotorcycleController : MonoBehaviour
@@ -74,6 +74,7 @@ public class MotorcycleController : MonoBehaviour
 
     void Update()
     {
+        if (PauseMenu.IsPaused) return; // pause menu owns the cursor and input
         HandleCursor();
         ReadDriveInput();
         HandleLook();
@@ -146,7 +147,7 @@ public class MotorcycleController : MonoBehaviour
     {
         Vector2 look = Vector2.zero;
         if (Mouse.current != null && Cursor.lockState == CursorLockMode.Locked)
-            look += Mouse.current.delta.ReadValue() * mouseSensitivity;
+            look += Mouse.current.delta.ReadValue() * mouseSensitivity * GameSettings.MouseSensitivity;
         if (Gamepad.current != null)
             look += Gamepad.current.rightStick.ReadValue() * gamepadLookSpeed * Time.deltaTime;
 
@@ -182,9 +183,5 @@ public class MotorcycleController : MonoBehaviour
         else if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked) LockCursor(true);
     }
 
-    static void LockCursor(bool locked)
-    {
-        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !locked;
-    }
+    static void LockCursor(bool locked) => CursorLock.Set(locked);
 }
