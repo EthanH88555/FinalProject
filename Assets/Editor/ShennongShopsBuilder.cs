@@ -20,7 +20,7 @@ using Object = UnityEngine.Object;
 /// 位置（照片小地圖上的定位點換算成 z；|x| 從神農路中線算，人行道外緣 16.5）：
 ///   西側 B（公園路北）→ 原點：轉角 5 樓便利商店大樓＋一層樓店面（照片寬度縮成 0.85 倍） z -60 ~ -8
 ///   西側 原點（神農一街/二街）→ 校門十字路口：一長排一層樓小吃街（鐵皮屋頂），北端小公園  z 8 ~ 69
-///   西側 校門十字路口 → 大學路：種樹的大廣場（從圓環出來、過大學路就是這裡）            z 94 ~ 160
+///   西側 校門十字路口 → 大學路：廣場公園＋停車場（依空拍圖；只重建這區：Tools → 神農路 → 重建大學路口西南角廣場與停車場） z 93 ~ 大學路
 ///   東側 B → 原點：轉角 4 樓便利商店大樓＋一層樓店面（照片寬度縮成 0.85 倍）          z -60 ~ -8
 ///   東側 原點 → 校門十字路口：果汁店、滷味、帳棚、雞排、鹽水雞、素食、條紋小亭        z 8 ~ 51
 ///   東側 校門十字路口 → 大學路：空地（還沒有照片）
@@ -125,6 +125,7 @@ public static class ShennongShopsBuilder
         teal = Mat("Shop_BalconyGlass", C(0x6FB8B0), .8f);
         grassLot = Mat("Shop_WeedLot", C(0x7E8F4E));
 
+        LoadW4Materials();
         treePf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Tree.prefab");
         benchPf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/StoneBench.prefab");
     }
@@ -165,6 +166,42 @@ public static class ShennongShopsBuilder
     {
         try { Debug.Log(Build()); }
         catch (Exception e) { EditorUtility.DisplayDialog("神農路店家", e.Message, "OK"); throw; }
+    }
+
+    // Rebuilds only the W4 group (park, plaza, grove, car park) inside the existing prefab; nothing else in it changes.
+    [MenuItem("Tools/神農路/重建大學路口西南角廣場與停車場")]
+    static void W4Menu()
+    {
+        try
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+            LoadAssets();
+            rng = new System.Random(20261130);
+            meshes.Clear();
+            const string name = "W4_校門路口到大學路_西側廣場";
+            var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            try
+            {
+                var old = root.transform.Find(name) ?? throw new Exception(PrefabPath + " 裡找不到 " + name + "，請先執行「建立路邊店家」。");
+                int index = old.GetSiblingIndex();
+                var oldMeshes = old.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh)
+                    .Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath).Distinct().ToList();
+                Object.DestroyImmediate(old.gameObject);
+                var g = Group(name, root.transform);
+                g.SetSiblingIndex(index);
+                BuildWestGatePlaza(g);
+                var container = AssetDatabase.LoadMainAssetAtPath(MeshPath);
+                foreach (var m in oldMeshes) if (m != container) Object.DestroyImmediate(m, true);
+                foreach (var m in meshes) AssetDatabase.AddObjectToAsset(m, container);
+                AssetDatabase.SaveAssets();
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+                if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+            Debug.Log($"大學路口西南角廣場與停車場完成：{meshes.Count} 個網格（{PrefabPath} → {name}）");
+            meshes.Clear();
+        }
+        catch (Exception e) { EditorUtility.DisplayDialog("西南角廣場與停車場", e.Message, "OK"); throw; }
     }
 
     public static string Build()
@@ -1002,62 +1039,242 @@ public static class ShennongShopsBuilder
         }
     }
 
-    // ───────────────────────── W4: west, gate junction → Daxue Rd: the big plaza ─────────────────────────
-    // Coming out of the roundabout and across Daxue Rd, the west corner is a wide paved plaza ringed with trees
-    // (street view), no shops. Its north edge follows Daxue Rd's south sidewalk, which runs 20° off square.
+    // ───────────────────────── W4: west, gate junction → Daxue Rd: 廣場公園 and the car park ─────────────────────────
+    // After the Google Maps aerial (scale bar 10 m), measured from Shennong's west sidewalk (x -16.5), the gate cross
+    // street's north sidewalk (z 93.3) and Daxue Rd's south sidewalk (20° off square). The whole block west of Shennong:
+    //   NE corner: paved plaza with a round paved circle (x -38 .. -16.5, z 120 .. Daxue Rd), Youbike side
+    //   north: the park (廣場公園) — lawn and trees up to Daxue Rd, a dirt path across it, a hedge along its south edge
+    //   middle: a dirt strip between the hedge and the car park wall
+    //   south-west: walled car park (x -104.7 .. -50.3, z 93.3 .. 123.2): asphalt aisles, stall rows, gravel at the back
+    //   south-east: a grove of trees between the car park and Shennong Rd
+    // The aerial's car park opens onto the cross street at its west aisle, but the cross street here (the gate area's)
+    // only reaches x -65, so its way in is the east aisle, over a ramp across the cross street's north sidewalk.
+    // West of x -110 (more park, farm plots, Yunong Rd) lies past the end of Daxue Rd and is not built.
+
+    const float W4West = -110f;                                    // west edge of what is built
+    const float LotW = -104.7f, LotE = -50.3f, LotS = 93.3f, LotN = 123.2f;
+    const float HedgeS = 130.4f, HedgeN = 131.3f;
+    static readonly Vector2 Circle = new(-28.6f, 129.8f);         // the round paved circle in the plaza
+    const float CircleR = 6.8f;
+
+    static Material parkLawn, parkSoil, plazaPaving, lotGravel, hedge, lotAsphalt, lineWhite;
 
     static void BuildWestGatePlaza(Transform g)
     {
+        // keep the random numbers the later groups draw the same as before this block was rebuilt (it used to draw 84)
+        for (int i = 0; i < 84; i++) rng.NextDouble();
+        var saved = rng;
+        rng = new System.Random(2026120);
+        try { BuildW4(g); }
+        finally { rng = saved; }
+    }
+
+    static void LoadW4Materials()
+    {
+        parkLawn = Mat("Shop_ParkLawn", C(0x7A8A4C));
+        parkSoil = Mat("Shop_ParkSoil", C(0x9C7F5E));
+        plazaPaving = Mat("Shop_PlazaPaving", C(0xB79C8C), .15f);
+        lotGravel = Mat("Shop_LotGravel", C(0xA79C88));
+        hedge = Mat("Shop_Hedge", C(0x2F5427), .1f);
+        lotAsphalt = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Asphalt.mat") ?? throw new Exception("找不到 Assets/Materials/Asphalt.mat");
+        lineWhite = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/LineWhite.mat") ?? throw new Exception("找不到 Assets/Materials/LineWhite.mat");
+    }
+
+    // Daxue Rd's south sidewalk, outer edge (kerb face through (0, 150), kerb .25 + sidewalk 4 m, see ShennongRoadBuilder)
+    static float DaxueBack(float x)
+    {
         float sin = Mathf.Sin(20f * Mathf.Deg2Rad), cos = Mathf.Cos(20f * Mathf.Deg2Rad);
-        // Daxue Rd: south kerb face through (0, 150), kerb .25 + sidewalk 4 m (see ShennongRoadBuilder)
-        float North(float x) => 150f + (-4.25f - x * sin) / cos - .02f;
-        const float zS = 93.8f, xIn = -WalkEdge, xOut = -40f;
+        return 150f + (-4.25f - x * sin) / cos - .02f;
+    }
 
-        var go = new GameObject("校門路口大廣場");
-        go.transform.SetParent(g, false);
+    // one flat piece of ground as its own object (so the minimap can tell lawn from paving): a convex polygon in x–z,
+    // from y 0 up to y1, with a mesh collider
+    static GameObject Ground(Transform g, string name, Material m, float y1, params Vector2[] poly)
+    {
         var mb = new MB();
-        Vector3 A = new(xIn, 0f, zS), B = new(xOut, 0f, zS), Cn = new(xOut, 0f, North(xOut)), Dn = new(xIn, 0f, North(xIn));
-        Vector3 up = Vector3.up * Walk;
-        mb.QuadFacing(concrete, A + up, B + up, Cn + up, Dn + up, Vector3.up);
-        mb.QuadFacing(concrete, A, A + up, B + up, B, Vector3.back);
-        mb.QuadFacing(concrete, B, B + up, Cn + up, Cn, Vector3.left);
-        mb.QuadFacing(concrete, Cn, Cn + up, Dn + up, Dn, new Vector3(-sin, 0f, cos));
-        mb.QuadFacing(concrete, Dn, Dn + up, A + up, A, Vector3.right);
-
-        // the paved circle in the middle (seen on the photo)
-        var c = new Vector3(-28f, Walk + .01f, 120f);
-        const int seg = 32;
-        for (int i = 0; i < seg; i++)
+        Vector3 P(Vector2 p, float y) => new(p.x, y, p.y);
+        for (int i = 1; i + 1 < poly.Length; i++) mb.TriFacing(m, P(poly[0], y1), P(poly[i], y1), P(poly[i + 1], y1), Vector3.up);
+        var c = poly.Aggregate(Vector2.zero, (a, b) => a + b) / poly.Length;
+        for (int i = 0; i < poly.Length; i++)
         {
-            float a0 = Mathf.PI * 2f * i / seg, a1 = Mathf.PI * 2f * (i + 1) / seg;
-            Vector3 P(float a, float r) => c + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
-            mb.QuadFacing(stone, P(a0, 4.6f), P(a0, 6f), P(a1, 6f), P(a1, 4.6f), Vector3.up);
-            mb.TriFacing(concrete, c + Vector3.up * .002f, P(a0, 4.6f) + Vector3.up * .002f, P(a1, 4.6f) + Vector3.up * .002f, Vector3.up);
+            Vector2 a = poly[i], b = poly[(i + 1) % poly.Length], mid = (a + b) * .5f - c;
+            mb.QuadFacing(m, P(a, 0f), P(a, y1), P(b, y1), P(b, 0f), new Vector3(mid.x, 0f, mid.y));
         }
-        var mesh = mb.ToMesh(go.name, out var mats);
+        return Solid(g, name, mb);
+    }
+
+    static GameObject GroundRect(Transform g, string name, Material m, float x0, float x1, float z0, float z1, float y1 = Walk) =>
+        Ground(g, name, m, y1, new Vector2(x0, z0), new Vector2(x1, z0), new Vector2(x1, z1), new Vector2(x0, z1));
+
+    static GameObject Solid(Transform g, string name, MB mb, bool collider = true)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(g, false);
+        var mesh = mb.ToMesh(name, out var mats);
         meshes.Add(mesh);
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         go.AddComponent<MeshRenderer>().sharedMaterials = mats;
-        go.AddComponent<MeshCollider>().sharedMesh = mesh;
+        if (collider) go.AddComponent<MeshCollider>().sharedMesh = mesh;
+        return go;
+    }
 
-        if (treePf)
+    // a flat painted strip from a to b lying just on top of the ground
+    static void Paint(MB mb, Material m, Vector2 a, Vector2 b, float w, float y = Walk + .006f)
+    {
+        var d = (b - a).normalized;
+        var n = new Vector2(-d.y, d.x) * (w * .5f);
+        Vector3 P(Vector2 p) => new(p.x, y, p.y);
+        mb.QuadFacing(m, P(a - n), P(a + n), P(b + n), P(b - n), Vector3.up);
+    }
+
+    static void BuildW4(Transform g)
+    {
+        float nW = DaxueBack(W4West);
+
+        // ── ground ──
+        // plaza (NE corner): paving from z 120 up to Daxue Rd
+        Ground(g, "廣場鋪面", plazaPaving, Walk,
+            new Vector2(-16.5f, 120f), new Vector2(-38f, 120f), new Vector2(-38f, 152f), new Vector2(-33f, DaxueBack(-33f)), new Vector2(-16.5f, DaxueBack(-16.5f)));
+        // park: lawn north of the hedge, up to Daxue Rd
+        Ground(g, "公園草地", parkLawn, Walk,
+            new Vector2(W4West, HedgeN), new Vector2(-38f, HedgeN), new Vector2(-38f, 152f), new Vector2(-33f, DaxueBack(-33f)), new Vector2(W4West, nW));
+        // grove: south-east, between the car park and Shennong Rd, and on north to the hedge beside the plaza
+        GroundRect(g, "樹林草地", parkLawn, LotE, -16.5f, LotS, 120f);
+        GroundRect(g, "樹林草地", parkLawn, LotE, -38f, 120f, HedgeN);
+        // dirt strip between the hedge and the car park, and the strip west of the car park
+        GroundRect(g, "泥土路", parkSoil, W4West, LotE, LotN, HedgeN);
+        GroundRect(g, "泥土路", parkSoil, W4West, LotW, LotS, LotN);
+
+        // ── the round paved circle in the plaza, benches around it ──
         {
-            var trees = new List<(float x, float z)>();
-            for (float z = 97f; z < North(-37.5f) - 2f; z += 6.5f) trees.Add((-37.5f, z));       // dense row along the back
-            foreach (var z in new[] { 99f, 106f, 134f, 141f, 148f, 154f }) trees.Add((-31.5f, z));
-            foreach (var z in new[] { 97f, 104f, 133.5f, 140f, 147f }) trees.Add((-24.5f, z));
-            foreach (var (tx, tz) in trees)
-                Place(treePf, g, new Vector3(tx + R(-.7f, .7f), Walk, tz + R(-.7f, .7f)), R(0f, 360f), R(1f, 1.3f));
+            var mb = new MB();
+            var c = new Vector3(Circle.x, Walk + .008f, Circle.y);
+            const int seg = 40;
+            for (int i = 0; i < seg; i++)
+            {
+                float a0 = Mathf.PI * 2f * i / seg, a1 = Mathf.PI * 2f * (i + 1) / seg;
+                Vector3 P(float a, float r) => c + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                mb.QuadFacing(stone, P(a0, CircleR - 1.2f), P(a0, CircleR), P(a1, CircleR), P(a1, CircleR - 1.2f), Vector3.up);
+                mb.QuadFacing(stone, P(a0, 1.6f), P(a0, 2.2f), P(a1, 2.2f), P(a1, 1.6f), Vector3.up);
+                mb.TriFacing(concrete, c + Vector3.down * .002f, P(a0, CircleR - 1.2f) + Vector3.down * .002f, P(a1, CircleR - 1.2f) + Vector3.down * .002f, Vector3.up);
+            }
+            Solid(g, "圓形廣場", mb, false);
+            if (benchPf)
+                foreach (var (dx, dz, yaw) in new[] { (0f, -8.2f, 0f), (0f, 8.2f, 0f), (-8.2f, 0f, 90f), (8.2f, 0f, 90f) })
+                    Place(benchPf, g, new Vector3(Circle.x + dx, Walk, Circle.y + dz), yaw, 1f);
         }
-        if (benchPf)
+
+        // ── dirt path across the park (light trodden line on the aerial), from the plaza to the west edge ──
         {
-            Place(benchPf, g, new Vector3(-28f, Walk, 112.3f), 0f, 1f);
-            Place(benchPf, g, new Vector3(-28f, Walk, 127.7f), 0f, 1f);
-            Place(benchPf, g, new Vector3(-35.3f, Walk, 120f), 90f, 1f);
-            Place(benchPf, g, new Vector3(-20.7f, Walk, 120f), 90f, 1f);
-            Place(benchPf, g, new Vector3(-24.5f, Walk, 100.5f), 90f, 1f);
-            Place(benchPf, g, new Vector3(-24.5f, Walk, 143.5f), 90f, 1f);
+            var mb = new MB();
+            Paint(mb, parkSoil, new(-38f, 141f), new(-66f, 146.5f), 1.6f);
+            Paint(mb, parkSoil, new(-66f, 146.5f), new(W4West + .5f, 138f), 1.6f);
+            Solid(g, "公園步道", mb, false);
         }
+
+        // ── hedge along the park's south edge ──
+        {
+            var mb = new MB();
+            mb.Box(hedge, W4West, Walk, HedgeS, -42f, Walk + 1.1f, HedgeN);
+            var go = Solid(g, "綠籬", mb, false);
+            var bc = go.AddComponent<BoxCollider>();
+            bc.center = new Vector3((W4West - 42f) * .5f, Walk + .55f, (HedgeS + HedgeN) * .5f);
+            bc.size = new Vector3(-42f - W4West, 1.1f, HedgeN - HedgeS);
+        }
+
+        BuildW4CarPark(g);
+        BuildW4Trees(g);
+    }
+
+    static void BuildW4CarPark(Transform g)
+    {
+        var lot = new GameObject("停車場").transform;
+        lot.SetParent(g, false);
+        const float wallT = .2f, wallH = .9f;
+        const float aisleW = -97f, aisleE = -56f;          // west aisle x -97 .. -91, east aisle x -56 .. LotE
+        const float gravelS = 118.5f;                       // gravel at the back, z 118.5 .. LotN
+
+        // surfaces: asphalt for the aisles and stalls, gravel along the back and the west side (light on the aerial)
+        GroundRect(lot, "停車場_柏油", lotAsphalt, aisleW, LotE, LotS, gravelS);
+        GroundRect(lot, "停車場_碎石", lotGravel, LotW + wallT, LotE, gravelS, LotN - wallT);
+        GroundRect(lot, "停車場_碎石", lotGravel, LotW + wallT, aisleW, LotS + wallT, gravelS);
+
+        // stall lines (white, 0.1 m): stalls 2.5 m wide, 5 m deep
+        var mb = new MB();
+        float y = Walk + .006f;
+        void Line(float x0, float z0, float x1, float z1) => Paint(mb, lineWhite, new(x0, z0), new(x1, z1), .1f, y);
+        // double row facing the north aisle (z 108 .. 113) and the middle aisle (z 103 .. 108)
+        const float rowW = -91f, rowE = -63.5f;
+        for (float x = rowW; x <= rowE + .01f; x += 2.5f) Line(x, 103f, x, 113f);
+        Line(rowW, 108f, rowE, 108f);
+        // single row along the south wall, facing the middle aisle (z 93.5 .. 98)
+        for (float x = rowW; x <= rowE + .01f; x += 2.5f) Line(x, LotS + wallT, x, 98f);
+        // a row along the east aisle, facing east (x -61 .. -56), z 98 .. 113
+        for (float z = 98f; z <= 113.01f; z += 2.5f) Line(-61f, z, aisleE, z);
+        Line(-61f, 98f, -61f, 113f);
+        Solid(lot, "停車格線", mb, false);
+
+        // low walls: west, north, and south as far as the entrance (the east aisle opens onto the cross street)
+        var wm = new MB();
+        wm.Box(concrete, LotW, 0f, LotS, LotW + wallT, Walk + wallH, LotN);
+        wm.Box(concrete, LotW, 0f, LotN - wallT, LotE, Walk + wallH, LotN);
+        wm.Box(concrete, LotW, 0f, LotS, aisleE, Walk + wallH, LotS + wallT);
+        var walls = Solid(lot, "圍牆", wm, false);
+        foreach (var (c0, c1) in new[]
+                 {
+                     (new Vector3(LotW, Walk, LotS), new Vector3(LotW + wallT, Walk + wallH, LotN)),
+                     (new Vector3(LotW, Walk, LotN - wallT), new Vector3(LotE, Walk + wallH, LotN)),
+                     (new Vector3(LotW, Walk, LotS), new Vector3(aisleE, Walk + wallH, LotS + wallT)),
+                 })
+        {
+            var bc = walls.AddComponent<BoxCollider>();
+            bc.center = (c0 + c1) * .5f;
+            bc.size = c1 - c0;
+        }
+
+        // ramp from the cross street (asphalt z .. 88.5, y .02) over its kerb onto the sidewalk (z 89.3, y .15)
+        var rm = new MB();
+        Vector3 a0 = new(aisleE, .02f, 87.6f), a1 = new(LotE, .02f, 87.6f), b0 = new(aisleE, .165f, 89.35f), b1 = new(LotE, .165f, 89.35f);
+        rm.QuadFacing(concrete, a0, b0, b1, a1, Vector3.up);
+        rm.QuadFacing(concrete, b0, b1, new Vector3(LotE, 0f, 89.35f), new Vector3(aisleE, 0f, 89.35f), Vector3.forward);
+        rm.TriFacing(concrete, a0, b0, new Vector3(aisleE, 0f, 89.35f), Vector3.left);
+        rm.TriFacing(concrete, a1, b1, new Vector3(LotE, 0f, 89.35f), Vector3.right);
+        Solid(lot, "停車場入口坡道", rm);
+    }
+
+    // trees after the aerial: dense along Daxue Rd and in the park's west end, a big clump west of the plaza,
+    // the grove south-east of the car park, a few scattered over the open lawn
+    static void BuildW4Trees(Transform g)
+    {
+        if (!treePf) return;
+        var placed = new List<Vector2>();
+        bool Clear(Vector2 p, float gap)
+        {
+            if ((p - Circle).magnitude < CircleR + 2.5f) return false;                  // the round circle and its benches
+            if (p.x > -38.5f && p.y > 119f) return false;                                // the plaza paving
+            if (p.y > DaxueBack(p.x) - 1.2f || p.x < W4West + 1f || p.x > -17.5f) return false;
+            if (p.y > HedgeS - 1.2f && p.y < HedgeN + 1.2f) return false;              // the hedge
+            if (p.y > LotN - .5f && p.y < HedgeS && p.x < LotE) return false;           // the dirt strip
+            if (p.x < LotE + 1f && p.y < LotN + .5f) return false;                       // the car park
+            if (p.y < LotS + 1.2f) return false;
+            return placed.All(q => (q - p).magnitude >= gap);
+        }
+        void Zone(float x0, float x1, float z0, float z1, float step, float keep, Func<Vector2, bool> inside = null)
+        {
+            for (float z = z0; z <= z1; z += step)
+                for (float x = x0; x <= x1; x += step)
+                {
+                    var p = new Vector2(x + R(-.35f, .35f) * step, z + R(-.35f, .35f) * step);
+                    if (rng.NextDouble() > keep || (inside != null && !inside(p)) || !Clear(p, step * .7f)) continue;
+                    placed.Add(p);
+                    Place(treePf, g, new Vector3(p.x, Walk, p.y), R(0f, 360f), R(.95f, 1.35f));
+                }
+        }
+        Zone(W4West, -38f, 150f, 192f, 5f, .9f, p => p.y > DaxueBack(p.x) - 9f);       // band along Daxue Rd
+        Zone(W4West, -90f, 132f, 192f, 5f, .85f);                                        // the park's west end
+        Zone(-62f, -38f, 120f, 158f, 5f, .9f);                                           // clump west of the plaza
+        Zone(LotE, -18f, LotS, 119f, 5.5f, .85f);                                        // the grove
+        Zone(-90f, -62f, 132f, 175f, 11f, .55f);                                         // scattered over the lawn
     }
 
     static void Place(GameObject pf, Transform parent, Vector3 pos, float yaw, float scale)

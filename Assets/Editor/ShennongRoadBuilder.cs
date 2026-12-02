@@ -209,6 +209,48 @@ public static class ShennongRoadBuilder
         catch (Exception e) { EditorUtility.DisplayDialog("神農路街廓", e.Message, "OK"); throw; }
     }
 
+    // Redraws only DaxueRoad_Sec1/GuideLines and DaxueRoad_Sec1/RoundaboutMarkings inside the existing prefab;
+    // nothing else in the prefab or the scene changes.
+    [MenuItem("Tools/神農路/重畫大學路口導引線與圓環標線")]
+    static void MarkingsMenu()
+    {
+        try
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+            LoadAssets();
+            var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            int guide, ring;
+            try
+            {
+                var daxue = root.transform.Find("DaxueRoad_Sec1") ?? throw new Exception(PrefabPath + " 裡找不到 DaxueRoad_Sec1，請先執行「建立圓環到三興路的街廓」。");
+                var oldMeshes = new List<Mesh>();
+                foreach (var name in new[] { GuideGroup, RoundaboutGroup })
+                {
+                    var old = daxue.Find(name);
+                    if (!old) continue;
+                    oldMeshes.AddRange(old.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh)
+                        .Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath));
+                    Object.DestroyImmediate(old.gameObject);
+                }
+                meshes.Clear();
+                guide = BuildDaxueGuideLines(daxue);
+                ring = BuildRoundaboutMarkings(daxue);
+                foreach (var m in oldMeshes.Distinct())
+                {
+                    AssetDatabase.RemoveObjectFromAsset(m);
+                    Object.DestroyImmediate(m, true);
+                }
+                foreach (var m in meshes) AssetDatabase.AddObjectToAsset(m, MeshPath);
+                AssetDatabase.SaveAssets();
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+                if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); meshes.Clear(); }
+            Debug.Log($"大學路口導引線 {guide} 段、圓環標線 {ring} 件完成（{PrefabPath} → DaxueRoad_Sec1/{GuideGroup}、{RoundaboutGroup}）");
+        }
+        catch (Exception e) { EditorUtility.DisplayDialog("大學路口與圓環標線", e.Message, "OK"); throw; }
+    }
+
     public static string Build()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
@@ -845,6 +887,8 @@ public static class ShennongRoadBuilder
         }
         BusBay(30f, 45f, .6f, 3.75f);
         BusBay(-45f, -30f, W - 3.75f, W - .6f);
+        BuildDaxueGuideLines(g);
+        BuildRoundaboutMarkings(g);
 
         // trees and planter lamps on the sidewalks, clear of the junction and its crosswalks
         float Rand(float a, float b) => a + (float)rng.NextDouble() * (b - a);
@@ -861,6 +905,173 @@ public static class ShennongRoadBuilder
                 }
             }
         }
+    }
+
+    // Guide lines through the Daxue junction (路口導引線), as on the aerial: short white dashes along three curves that
+    // carry the centre lines across the junction. West arm's centre line → the roundabout road's centre (left edge of the
+    // eastbound left turn into campus), west arm's centre line → Shennong's centre line (left edge of the eastbound right
+    // turn into Shennong), Shennong's centre line → east arm's centre line (left edge of the northbound right turn).
+    // They are not lane lines, so they don't use the 4 m / 6 m lane dash.
+    const string GuideGroup = "GuideLines";
+    const float GuideDash = .5f, GuideGap = .5f, GuideWidth = .15f;
+
+    static int BuildDaxueGuideLines(Transform daxue)
+    {
+        var g = Group(GuideGroup, daxue);
+        // Shennong's centre line just past the crosswalk at its mouth, in Daxue's frame, and the direction "north" there
+        float dz = MouthCw1 + .5f - DaxueSouth;
+        var s = new Vector2(-dz * DaxueSin, dz * DaxueCos);
+        var north = new Vector2(-DaxueSin, DaxueCos);
+        float mid = DaxueW / 2f, edge = DaxueCw0 - .5f;
+        Vector2 w = new Vector2(-edge, mid), e = new Vector2(edge, mid), r = new Vector2(0f, DaxueW);
+        var placed = new List<Vector2>();
+        GuideCurve(g, w, Vector2.right, r, Vector2.up, 8f, 8f, placed);
+        GuideCurve(g, w, Vector2.right, s, -north, 9f, 9f, placed);   // shares its start with the first one: drawn once
+        GuideCurve(g, s, north, e, Vector2.right, 9f, 7f, placed);
+        return placed.Count;
+    }
+
+    // a cubic Bézier from p0 (heading t0) to p3 (arriving heading t3) in the parent's x–z plane, dashed from p0;
+    // a dash whose middle lies on one already drawn is skipped
+    static void GuideCurve(Transform g, Vector2 p0, Vector2 t0, Vector2 p3, Vector2 t3, float k0, float k3, List<Vector2> placed)
+    {
+        Vector2 p1 = p0 + t0.normalized * k0, p2 = p3 - t3.normalized * k3;
+        const int N = 400;
+        var pts = new Vector2[N + 1];
+        var len = new float[N + 1];
+        for (int i = 0; i <= N; i++)
+        {
+            float t = i / (float)N, u = 1f - t;
+            pts[i] = u * u * u * p0 + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * p3;
+            if (i > 0) len[i] = len[i - 1] + Vector2.Distance(pts[i - 1], pts[i]);
+        }
+        Vector2 At(float d)
+        {
+            int i = Array.BinarySearch(len, d);
+            if (i >= 0) return pts[i];
+            i = ~i;
+            if (i <= 0) return pts[0];
+            if (i > N) return pts[N];
+            return Vector2.Lerp(pts[i - 1], pts[i], (d - len[i - 1]) / (len[i] - len[i - 1]));
+        }
+        for (float d = 0f; d + GuideDash <= len[N] + .01f; d += GuideDash + GuideGap)
+        {
+            Vector2 a = At(d), b = At(Mathf.Min(d + GuideDash, len[N])), m = (a + b) * .5f;
+            if (placed.Any(q => (q - m).sqrMagnitude < .3f * .3f)) continue;
+            placed.Add(m);
+            Stripe(g, "Guide_Dash", a, b, GuideWidth, white);
+        }
+    }
+
+    // a flat painted bar from a to b (parent's x–z plane), like the other markings: 1 cm thick at y .025–.035, no collider
+    static int Stripe(Transform g, string name, Vector2 a, Vector2 b, float width, Material m)
+    {
+        var d = b - a;
+        if (d.sqrMagnitude < .05f * .05f) return 0;
+        var bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        bar.name = name;
+        bar.transform.SetParent(g, false);
+        var mid = (a + b) * .5f;
+        bar.transform.localPosition = new Vector3(mid.x, .03f, mid.y);
+        bar.transform.localRotation = Quaternion.LookRotation(new Vector3(d.x, 0f, d.y));
+        bar.transform.localScale = new Vector3(width, .01f, d.magnitude);
+        bar.GetComponent<Renderer>().sharedMaterial = m;
+        Object.DestroyImmediate(bar.GetComponent<Collider>());
+        return 1;
+    }
+
+    // ── markings on the roundabout (圓環標線), after the aerial ──
+    // The roundabout runs one way, counter-clockwise: in on the east half of its road from Daxue Rd, round by the north,
+    // out on the west half. The south part of the ring, between the island and Daxue Rd, is closed off by a yellow
+    // channelising area (槽化線: outline + diagonal stripes) that splits the way in from the way out; its point faces the
+    // guide line coming across the junction. Arrows on the ring and on both halves of its road show the direction.
+    // Ring sizes are the gate area's (Garden_Loop_Road): the island's raised apron ends at r 11.55, the asphalt at r 16.52.
+    const string RoundaboutGroup = "RoundaboutMarkings";
+    const float RbApron = 11.55f, RbOuter = 16.52f;
+    const float RbSplitAngle = 50f;   // the yellow area meets the apron this far either side of due south
+    const float RbTip = .6f;          // its point stops this far past Daxue's north kerb (the guide line ends at the kerb)
+    const float ChannelEdge = .15f, ChannelHatch = .3f, ChannelHatchStep = 1.5f;
+    // the roundabout's centre in Daxue's frame: the gate-area design point (0, 148) after PlaceCampus (x' 0, z' ≈ 42.5)
+    static Vector2 RbCentre => new Vector2(0f, DaxueW + 148f + GateShift - CampusKerb);
+
+    static int BuildRoundaboutMarkings(Transform daxue)
+    {
+        var g = Group(RoundaboutGroup, daxue);
+        int n = 0;
+        Vector2 c = RbCentre;
+        float rLine = RbApron + .15f, a = RbSplitAngle * Mathf.Deg2Rad;
+        Vector2 OnRing(float t, float r) => c + new Vector2(Mathf.Sin(t), -Mathf.Cos(t)) * r;   // t from due south, + = east
+        Vector2 tip = new Vector2(0f, DaxueW + RbTip), east = OnRing(a, rLine), west = OnRing(-a, rLine);
+
+        // outline of the yellow area: two straight sides and an arc along the apron
+        n += Stripe(g, "Channel_Edge", tip, east, ChannelEdge, yellow);
+        n += Stripe(g, "Channel_Edge", tip, west, ChannelEdge, yellow);
+        const int arc = 24;
+        for (int i = 0; i < arc; i++)
+        {
+            float t0 = -a + 2f * a * i / arc, t1 = -a + 2f * a * (i + 1) / arc, over = .01f;   // overlap a little: no gaps
+            n += Stripe(g, "Channel_Edge", OnRing(t0 - over, rLine), OnRing(t1 + over, rLine), ChannelEdge, yellow);
+        }
+
+        // diagonal stripes inside: the triangle (tip, east, west) minus the island's disc, kept clear of the outline
+        var tri = new[] { tip, east, west };
+        Vector2 dir = new Vector2(1f, 1f).normalized, nrm = new Vector2(1f, -1f).normalized;
+        float oMin = tri.Min(p => Vector2.Dot(p, nrm)), oMax = tri.Max(p => Vector2.Dot(p, nrm));
+        for (float o = oMin + ChannelHatchStep * .5f; o < oMax; o += ChannelHatchStep)
+        {
+            Vector2 o2 = nrm * o;
+            float lo = float.NegativeInfinity, hi = float.PositiveInfinity;
+            for (int k = 0; k < 3; k++)
+            {
+                Vector2 p = tri[k], q = tri[(k + 1) % 3], r = tri[(k + 2) % 3], e = q - p;
+                float side = Mathf.Sign(Cross(e, r - p)), f0 = Cross(e, o2 - p) * side, f1 = Cross(e, dir) * side;
+                // inside where f0 + t f1 >= 0 (shrunk by the outline's half width plus a gap)
+                float need = (ChannelEdge * .5f + .1f) * e.magnitude;
+                if (Mathf.Abs(f1) < 1e-6f) { if (f0 < need) { lo = 1f; hi = 0f; } continue; }
+                float t = (need - f0) / f1;
+                if (f1 > 0f) lo = Mathf.Max(lo, t); else hi = Mathf.Min(hi, t);
+            }
+            if (hi - lo < .3f) continue;
+            // cut out the island's disc (plus the outline and a gap)
+            float rr = rLine + ChannelEdge * .5f + .1f;
+            Vector2 w = o2 - c;
+            float bq = Vector2.Dot(w, dir), cq = w.sqrMagnitude - rr * rr, disc = bq * bq - cq;
+            var pieces = new List<(float, float)>();
+            if (disc <= 0f) pieces.Add((lo, hi));
+            else
+            {
+                float s0 = -bq - Mathf.Sqrt(disc), s1 = -bq + Mathf.Sqrt(disc);
+                if (s0 > lo) pieces.Add((lo, Mathf.Min(hi, s0)));
+                if (s1 < hi) pieces.Add((Mathf.Max(lo, s1), hi));
+            }
+            foreach (var (p0, p1) in pieces)
+                if (p1 - p0 >= .3f) n += Stripe(g, "Channel_Hatch", o2 + dir * p0, o2 + dir * p1, ChannelHatch, yellow);
+        }
+
+        // direction arrows: on the ring east, north and west (counter-clockwise), and on the ways in and out
+        float rMid = (RbApron + RbOuter) * .5f;
+        foreach (float deg in new[] { 0f, 90f, 180f })
+        {
+            float t = deg * Mathf.Deg2Rad;   // from east, counter-clockwise
+            Arrow(g, c + new Vector2(Mathf.Cos(t), Mathf.Sin(t)) * rMid, new Vector2(-Mathf.Sin(t), Mathf.Cos(t)));
+            n++;
+        }
+        Arrow(g, new Vector2(7f, DaxueW + 4.5f), Vector2.up);
+        Arrow(g, new Vector2(-7f, DaxueW + 4.5f), Vector2.down);
+        return n + 2;
+    }
+
+    static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
+
+    // a straight-ahead arrow 3.1 m long (shaft 2 m, head 1.1 m, 0.9 m across) centred on p, pointing along dir
+    static void Arrow(Transform g, Vector2 p, Vector2 dir)
+    {
+        var t = Group("Arrow", g);
+        t.localPosition = new Vector3(p.x, 0f, p.y);
+        t.localRotation = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.y));
+        Stripe(t, "Shaft", new Vector2(0f, -1.55f), new Vector2(0f, .5f), .2f, white);
+        Prism("Head", t, new List<Vector2> { new Vector2(-.45f, .45f), new Vector2(.45f, .45f), new Vector2(0f, 1.55f) },
+              .025f, .035f, white, false);
     }
 
     // 4 m dashes with 6 m gaps from `near` (the junction end) out to `far`
