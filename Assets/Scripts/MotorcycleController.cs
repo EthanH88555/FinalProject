@@ -19,7 +19,7 @@ public class MotorcycleController : MonoBehaviour
 
     [Header("Engine")]
     [SerializeField] float maxSpeedKmh = 60f;
-    [SerializeField] float reverseSpeedKmh = 4f;
+    [SerializeField] float reverseSpeedKmh = 20f;
     [SerializeField] float acceleration = 4.5f;      // m/s² from standstill
     [SerializeField] float brakeDeceleration = 9f;   // m/s²
     [SerializeField] float coastDeceleration = 1.2f; // m/s² with no input
@@ -98,7 +98,7 @@ public class MotorcycleController : MonoBehaviour
         else if (brakeInput > 0.01f)
         {
             if (speed > 0.05f) speed = Mathf.MoveTowards(speed, 0f, brakeDeceleration * brakeInput * dt);
-            else speed = Mathf.MoveTowards(speed, -maxRev, 1.5f * brakeInput * dt);
+            else speed = Mathf.MoveTowards(speed, -maxRev, acceleration * brakeInput * (1f + 0.7f * speed / maxRev) * dt);
         }
         else speed = Mathf.MoveTowards(speed, 0f, coastDeceleration * dt);
 

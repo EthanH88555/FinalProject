@@ -1302,7 +1302,7 @@ MonoBehaviour:
   rearWheel: {fileID: 567651627779892097}
   cameraPivot: {fileID: 78076972258879709}
   maxSpeedKmh: 60
-  reverseSpeedKmh: 4
+  reverseSpeedKmh: 20
   acceleration: 4.5
   brakeDeceleration: 9
   coastDeceleration: 1.2
