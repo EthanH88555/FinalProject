@@ -19,11 +19,16 @@ public class EngineAudio : MonoBehaviour
 
     // written on the main thread, read on the audio thread
     float rpm, load, speed01;
+    // AudioListener.pause and AudioListener.volume do not reach sound written in OnAudioFilterRead,
+    // so the filter applies both itself (master volume = the settings slider, see GameSettings)
+    volatile bool paused;
+    volatile float master = 1f;
 
     // audio-thread state
     int sampleRate;
     double cyclePhase, whinePhase;
     float pulseGain = 1f, cycleStretch = 1f, lowpass;
+    float outGain;          // follows master, or 0 while paused (short ramp avoids clicks)
     uint rng = 22222u;
 
     public float Rpm => rpm;
@@ -45,6 +50,10 @@ public class EngineAudio : MonoBehaviour
 
     void Update()
     {
+        // Update still runs at timeScale 0, so the pause menu is seen here
+        paused = AudioListener.pause || PauseMenu.IsPaused;
+        master = AudioListener.volume;
+
         float throttle = bike != null ? bike.Throttle01 : 0f;
         float spd = bike != null ? Mathf.Clamp01(Mathf.Abs(bike.SpeedKmh) / Mathf.Max(1f, bike.MaxSpeedKmh)) : 0f;
 
@@ -62,6 +71,13 @@ public class EngineAudio : MonoBehaviour
 
     void OnAudioFilterRead(float[] data, int channels)
     {
+        float targetGain = paused ? 0f : master;
+        if (targetGain == 0f && outGain == 0f)
+        {
+            System.Array.Clear(data, 0, data.Length);
+            return;
+        }
+        float gainStep = 1f / (0.03f * sampleRate);   // full swing in 30 ms
         float r = rpm, ld = load, sp = speed01;
         float fireHz = r / 120f;                          // 4-stroke single: one firing every two revs
         float period = 1f / fireHz;
@@ -92,6 +108,9 @@ public class EngineAudio : MonoBehaviour
             float s = putt + rasp + body + Noise() * 0.02f;
             lowpass += (s - lowpass) * lpCoef;
             float engine = (float)System.Math.Tanh(1.6f * lowpass) * gain + whine * gain;
+
+            outGain = Mathf.MoveTowards(outGain, targetGain, gainStep);
+            engine *= outGain;
 
             for (int c = 0; c < channels; c++) data[i + c] = engine;
         }

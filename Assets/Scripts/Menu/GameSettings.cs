@@ -14,7 +14,7 @@ public static class GameSettings
     /// <summary>Level chosen on the title screen (1–3). Defaults to 1 when the game scene is played directly.</summary>
     public static int SelectedLevel = 1;
 
-    /// <summary>0–1, applied to AudioListener.volume.</summary>
+    /// <summary>0–1 as shown on the slider; AudioListener.volume gets it squared (see ListenerVolume).</summary>
     public static float MasterVolume { get; private set; } = 0.8f;
 
     /// <summary>Multiplier on the controllers' own mouse sensitivity (1 = unchanged).</summary>
@@ -25,15 +25,19 @@ public static class GameSettings
     {
         MasterVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 0.8f));
         MouseSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(SensitivityKey, 1f), MinSensitivity, MaxSensitivity);
-        AudioListener.volume = MasterVolume;
+        AudioListener.volume = ListenerVolume(MasterVolume);
     }
 
     public static void SetMasterVolume(float value)
     {
         MasterVolume = Mathf.Clamp01(value);
-        AudioListener.volume = MasterVolume;
+        AudioListener.volume = ListenerVolume(MasterVolume);
         PlayerPrefs.SetFloat(VolumeKey, MasterVolume);
     }
+
+    // Loudness is heard roughly logarithmically, so a linear slider barely changes anything until near 0
+    // (80% → 57% is only -3 dB). Squaring makes 50% sound about half as loud.
+    static float ListenerVolume(float slider) => slider * slider;
 
     public static void SetMouseSensitivity(float value)
     {
