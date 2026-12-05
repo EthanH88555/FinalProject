@@ -34,7 +34,7 @@ public static class MinimapBuilder
     const string FontAssetPath = "Assets/Fonts/NotoSansTC-Bold-UI SDF.asset";
 
     // area of the picture (metres): the whole of Shennong Road plus the campus north of Daxue Road, 1:2 like the texture
-    static readonly Rect WorldRect = new(-210f, -290f, 500f, 1000f);
+    static readonly Rect WorldRect = new(-335f, -290f, 625f, 1000f);
     const int MapWidth = 1024, MapHeight = 2048, Supersample = 2;
 
     const float Diameter = 300f, Margin = 36f;   // UI units at 1920 x 1080
@@ -67,8 +67,8 @@ public static class MinimapBuilder
         (new(@"water|ripple|lake_bed", RegexOptions.IgnoreCase), Kind.Water),
         (new(@"asphalt|^line|gutter|parkingpad|road", RegexOptions.IgnoreCase), Kind.Road),
         (new(@"sidewalk|slab|curb|kerb|paving|plaza_stone|pedestrian_brick|storefronttiles|bridge", RegexOptions.IgnoreCase), Kind.Walk),
-        (new(@"grass|lawn|hedge|soil|verbena|lilac|flower|weedlot|leaf|leaves|bank", RegexOptions.IgnoreCase), Kind.Ground),
-        (new(@"bark|lamp|tire|scooter|reflector|seat|blinker|indicator|mirror", RegexOptions.IgnoreCase), Kind.Skip),
+        (new(@"grass|lawn|hedge|soil|verbena|lilac|flower|weedlot|weedbush|crop|pineapple|leaf|leaves|bank", RegexOptions.IgnoreCase), Kind.Ground),
+        (new(@"bark|barrier|sdf|lamp|tire|scooter|reflector|seat|blinker|indicator|mirror", RegexOptions.IgnoreCase), Kind.Skip),
     };
 
     // the big flat ground planes ("Ground", "Ground_North" …) are the bottom layer of the map

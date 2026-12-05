@@ -66,7 +66,12 @@ public static class ShennongRoadBuilder
     // road (east-south-east), z' across it (north-north-east). Heading east the road drifts DaxueAngle to the south.
     const float DaxueAngle = 20f;
     const float DaxueSouth = ApproachEnd;
-    const float DaxueW = 22f;        // kerb face to kerb face: each way gutter .5 + slow lane 3.5 + two lanes 3.5, double yellow in the middle
+    const float DaxueW = 22f;        // kerb face to kerb face, 1+2+1 (see BuildDaxueIslands): each way gutter .5 + side lane 3.75,
+                                     // island 2.5, middle lane 4.25; double yellow in the middle
+    // the two islands (z' ranges); each starts again just past the crosswalk (|x'|), with a refuge nose on the junction
+    // side of the crosswalk (see BuildDaxueIslands)
+    static readonly (float z0, float z1)[] DaxueIslands = { (4.25f, 6.75f), (DaxueW - 6.75f, DaxueW - 4.25f) };
+    const float DaxueIslandStart = 17.7f, DaxueNoseTip = 10.8f;
     const float DaxueKerb = .25f;
     const float DaxueWalk = 4f;
     const float DaxueLen = 120f;     // each way from Shennong's centre line
@@ -822,8 +827,8 @@ public static class ShennongRoadBuilder
         Prism(name, g, BelowDaxue(Rect(Mathf.Min(xa, xb), Mathf.Max(xa, xb), z0, DaxueSouth + 12f), zLocal), y0, y1, m);
 
     // Daxue Rd Sec. 1 (大學路一段): a straight two-way road at DaxueAngle, Shennong Rd ending at its south side and the
-    // roundabout's own road leaving its north side. Each way from the kerb: gutter .5, slow lane 3.5 (solid white line),
-    // two lanes 3.5 (4 m / 6 m dashes), double yellow in the middle. Crosswalks on either side of the junction, stop lines
+    // roundabout's own road leaving its north side. A 1+2+1 road as on the aerial: each way a side lane by the kerb, an
+    // island, and one lane of the middle road; double yellow in the middle. Crosswalks on either side of the junction, stop lines
     // 2 m before them, a bus bay on each side like the aerial (eastbound east of the junction, westbound west of it).
     static void BuildDaxueRoad(Transform root, System.Random rng)
     {
@@ -863,21 +868,7 @@ public static class ShennongRoadBuilder
             Box("Tactile", g, s * DaxueCw0, s * DaxueCw1, .15f, .16f, -k - .9f, -k - .3f, tactile, false);
             Box("Tactile", g, s * DaxueCw0, s * DaxueCw1, .15f, .16f, W + k + .3f, W + k + .9f, tactile, false);
         }
-        Box("Stop_Eastbound", g, -stopOut, -DaxueStop, .025f, .035f, .5f, mid - .25f, white, false);
-        Box("Stop_Westbound", g, DaxueStop, stopOut, .025f, .035f, mid + .25f, W - .5f, white, false);
-        // (z' of the line, sign of its approach arm): the approach arm runs up to the stop line,
-        // the exit arm starts 1 m past the crosswalk
-        foreach (var (z, approach, solid) in new[] { (4f, -1, true), (7.5f, -1, false), (W - 7.5f, 1, false), (W - 4f, 1, true) })
-        {
-            foreach (int s in new[] { -1, 1 })
-            {
-                float near = s == approach ? stopOut : exit;
-                if (solid) Box("Lane_Solid", g, s * near, s * L, .025f, .035f, z - .075f, z + .075f, white, false);
-                else
-                    foreach (var (lo, hi) in DashRun(near, L))
-                        Box("Lane_Dash", g, s * lo, s * hi, .025f, .035f, z - .075f, z + .075f, white, false);
-            }
-        }
+        BuildDaxueIslands(g);
         void BusBay(float x0, float x1, float z0, float z1)
         {
             Box("BusBay", g, x0, x1, .025f, .035f, z0, z0 + .15f, yellow, false);
@@ -905,6 +896,138 @@ public static class ShennongRoadBuilder
                 }
             }
         }
+    }
+
+    // The two islands of the 1+2+1 road (Islands), as in the Street View photo: kerb 0.2 m high with grass and a row of
+    // trees on top, from just past each crosswalk out to the end of this part (DistrictRoads carries them on), a solid
+    // white edge line 0.3 m off each island on the middle road. The crosswalks cross at road level (pedestrian refuge),
+    // and on their junction side each island has a short yellow-and-black nose with a white line round it
+    // (RefugeIsland). The stop lines behind the crosswalks are split round the islands.
+    static int BuildDaxueIslands(Transform daxue)
+    {
+        var g = Group("Islands", daxue);
+        var noseYellow = RefugeIsland.Yellow(); var noseBlack = RefugeIsland.Black();
+        float W = DaxueW, mid = W / 2f, stopOut = DaxueStop + .4f;
+        int n = 0;
+        foreach (int s in new[] { -1, 1 })
+        {
+            foreach (var (z0, z1) in DaxueIslands)
+            {
+                float x0 = s * DaxueIslandStart, x1 = s * DaxueLen;
+                Box("IslandCurb", g, x0, x1, 0f, .2f, z0, z1, curb);
+                Box("IslandGrass", g, x0 + s * .2f, x1, .2f, .21f, z0 + .2f, z1 - .2f, grass, false);
+                float e = z0 < mid ? z1 + .3f : z0 - .45f;   // edge line on the middle road's side
+                Box("Island_Edge", g, x0, x1, .025f, .035f, e, e + .15f, white, false);
+                // trees every 10 m, halfway between the sidewalk trees
+                for (float x = 30f; x <= DaxueLen - 3f; x += 10f)
+                    Place(treePf, g, new Vector3(s * x, .21f, (z0 + z1) / 2f), (x * 53f + z0 * 17f) % 360f, 1f);
+                // the refuge nose on the junction side of the crosswalk
+                float tip = s * DaxueNoseTip, flat = s * (DaxueCw0 - .2f);
+                var nose = RefugeIsland.Nose(tip, flat, z0, z1);
+                foreach (var (poly, yellowBand) in RefugeIsland.Stripes(nose, tip, flat))
+                    Prism("RefugeNose", g, poly, 0f, RefugeIsland.NoseH, yellowBand ? noseYellow : noseBlack);
+                foreach (var q in RefugeIsland.Outline(nose)) Prism("RefugeNose_Line", g, q, .025f, .035f, white, false);
+                n++;
+            }
+        }
+        // stop lines 2 m behind the crosswalks across the half coming in (eastbound = south half, from the west arm),
+        // split round the island
+        var (i0, i1) = DaxueIslands[0]; var (j0, j1) = DaxueIslands[1];
+        foreach (var (a, b) in new[] { (.5f, i0 - .3f), (i1 + .3f, mid - .25f) })
+            Box("Stop_Eastbound", g, -stopOut, -DaxueStop, .025f, .035f, a, b, white, false);
+        foreach (var (a, b) in new[] { (mid + .25f, j0 - .3f), (j1 + .3f, W - .5f) })
+            Box("Stop_Westbound", g, DaxueStop, stopOut, .025f, .035f, a, b, white, false);
+        // turn arrows 2 m behind the stop lines, as in the Street View photo (eastbound): the middle lane straight on or
+        // left (into the roundabout's road / Shennong Rd), the side lane right only; westbound the same, mirrored
+        float u = stopOut + 2f + 3.1f;
+        LaneArrow(g, new Vector2(-u, (i1 + .45f + mid - .25f) / 2f), Vector2.right, true, true, false);
+        LaneArrow(g, new Vector2(-u, (.5f + i0) / 2f), Vector2.right, false, false, true);
+        LaneArrow(g, new Vector2(u, (mid + .25f + j0 - .45f) / 2f), Vector2.left, true, true, false);
+        LaneArrow(g, new Vector2(u, (j1 + W - .5f) / 2f), Vector2.left, false, false, true);
+        return n;
+    }
+
+    // A lane arrow in Daxue's frame, like the district roads' (DistrictRoadsBuilder.ArrowShape): shaft 3 m × 0.22 m and a
+    // head 1.1 m long, 0.9 m across; a turn is a 45° branch off the shaft, or with no straight ahead the shaft bends 90°.
+    // p is the arrow's base, d the way the traffic goes (x', z').
+    static void LaneArrow(Transform g, Vector2 p, Vector2 d, bool S, bool L, bool R)
+    {
+        var t = Group("Arrow", g);
+        var left = new Vector2(-d.y, d.x);
+        Vector2 P(float side, float fwd) => p - left * side + d * fwd;   // side + = right
+        void Bar(Vector2 a, Vector2 b)
+        {
+            var u = (b - a).normalized; var v = new Vector2(-u.y, u.x) * .11f;
+            Prism("Arrow_Shaft", t, new List<Vector2> { a - v, b - v, b + v, a + v }, .025f, .035f, white, false);
+        }
+        void Head(Vector2 a, Vector2 dir, float k)
+        {
+            var nrm = new Vector2(-dir.y, dir.x);
+            Prism("Arrow_Head", t, new List<Vector2> { a - nrm * .45f * k, a + nrm * .45f * k, a + dir * 1.1f * k }, .025f, .035f, white, false);
+        }
+        if (S)
+        {
+            Bar(P(0f, 0f), P(0f, 3f));
+            Head(P(0f, 3f), d, 1f);
+            foreach (var (on, side) in new[] { (L, -1f), (R, 1f) })
+                if (on)
+                {
+                    Bar(P(0f, 1.3f), P(side * .78f, 2.08f));
+                    Head(P(side * .78f, 2.08f), (d - left * side).normalized, .8f);
+                }
+        }
+        else
+        {
+            Bar(P(0f, 0f), P(0f, 2.11f));
+            foreach (var (on, side) in new[] { (L, -1f), (R, 1f) })
+                if (on)
+                {
+                    Bar(P(0f, 2f), P(side * .9f, 2f));
+                    Head(P(side * .9f, 2f), -left * side, .9f);
+                }
+        }
+    }
+
+    // Rebuilds only Daxue Rd's lane lines into the 1+2+1 layout inside the existing prefab: the old slow-lane lines, lane
+    // dashes and stop lines (direct children Lane_Solid / Lane_Dash / Stop_* of DaxueRoad_Sec1) and any earlier Islands
+    // go, the islands come in. Nothing else in the prefab or the scene changes.
+    [MenuItem("Tools/神農路/重建大學路一段分隔島（1+2+1）")]
+    static void IslandsMenu()
+    {
+        try
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+            LoadAssets();
+            var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            int n, removed = 0;
+            try
+            {
+                var daxue = root.transform.Find("DaxueRoad_Sec1") ?? throw new Exception(PrefabPath + " 裡找不到 DaxueRoad_Sec1，請先執行「建立圓環到三興路的街廓」。");
+                var oldMeshes = new List<Mesh>();
+                foreach (Transform c in daxue.Cast<Transform>().ToList())
+                    if (c.name == "Lane_Solid" || c.name == "Lane_Dash" || c.name == "Islands" || c.name == "Stop_Eastbound" || c.name == "Stop_Westbound")
+                    {
+                        oldMeshes.AddRange(c.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh)
+                            .Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath));
+                        Object.DestroyImmediate(c.gameObject);
+                        removed++;
+                    }
+                meshes.Clear();
+                n = BuildDaxueIslands(daxue);
+                foreach (var m in oldMeshes.Distinct())
+                {
+                    AssetDatabase.RemoveObjectFromAsset(m);
+                    Object.DestroyImmediate(m, true);
+                }
+                foreach (var m in meshes) AssetDatabase.AddObjectToAsset(m, MeshPath);
+                AssetDatabase.SaveAssets();
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+                if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); meshes.Clear(); }
+            Debug.Log($"大學路一段改成 1+2+1：分隔島 {n} 段（含行人庇護島與行道樹），移除舊物件 {removed} 個（{PrefabPath} → DaxueRoad_Sec1/Islands）。之後請重新產生小地圖。");
+        }
+        catch (Exception e) { EditorUtility.DisplayDialog("大學路一段分隔島", e.Message, "OK"); throw; }
     }
 
     // Guide lines through the Daxue junction (路口導引線), as on the aerial: short white dashes along three curves that
