@@ -110,6 +110,7 @@ public static class ShennongRoadBuilder
         public bool Minor;           // narrow lane: no crosswalk or median opening on the main road
         public bool Crossing;        // mid-block crosswalk only (no side street); Hw = half the crosswalk width
         public bool NoSidewalk;      // side street without sidewalks: asphalt out to hw + 3.25, where the main road's sidewalks stop
+        public bool MedianSignals;   // the main road's signals stand on the median noses (see MedianSignals), not on the corners
         public bool Full => West && East && !Minor;
         // where the main road's sidewalks, kerbs and gutters stop, measured from the centre (the side street's asphalt edge)
         public float Sw => NoSidewalk ? Hw + 3.25f : Hw;
@@ -122,10 +123,10 @@ public static class ShennongRoadBuilder
     static readonly Junction[] Junctions =
     {
         new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -71f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true,
-                       NoSidewalk = true },   // 公園路北 has no sidewalks (2026/12/6)
+                       NoSidewalk = true, MedianSignals = true },   // 公園路北 has no sidewalks (2026/12/6); signals on the median (street view)
         new Junction { Name = "T_ParkCrosswalk", Z = -120f, Hw = 2f, Crossing = true },
-        new Junction { Name = "C_ParkRdSouth_Korean", Z = -189.5f, Hw = 7f, West = true, East = true, Lights = true },
-        new Junction { Name = "S_Sanxing_HiLife", Z = -240.5f, Hw = 5f, West = true, East = true },   // C–S: 30 m crosswalk to crosswalk
+        new Junction { Name = "C_ParkRdSouth_Korean", Z = -189.5f, Hw = 7f, West = true, East = true, Lights = true, MedianSignals = true },
+        new Junction { Name = "S_Sanxing_HiLife", Z = -240.5f, Hw = 5f, West = true, East = true, Lights = true, MedianSignals = true },   // C–S: 30 m crosswalk to crosswalk; signals after street view (2026/12/7)
     };
 
     enum F { Gutter, Curb, Inner, Walk, Edge, MedianCurb, MedianGrass, MedianYellow }
@@ -1425,7 +1426,78 @@ public static class ShennongRoadBuilder
             float sx = j.NoSidewalk ? 16.1f : 17.3f, sz = j.NoSidewalk ? sw + .6f : hw + 1.5f;
             Pole("Signal_Eastbound", sx, -sz);
             Pole("Signal_Westbound", -sx, sz);
+            if (j.MedianSignals) MedianSignals(tl.transform, sw + 5.5f + .6f);
         }
+    }
+
+    // Junctions B, C and S after the street view: the main road's signals stand on the two median noses, on red-and-white striped
+    // poles. Each pole has a long arm over the lanes that face it (the far-side signal: south pole → southbound lanes,
+    // heads facing north; north pole → northbound lanes, facing south), a short arm with one head over the other lanes
+    // (near-side signal for the oncoming direction), and one head for the side street (south pole faces west, for the
+    // eastbound traffic; north pole faces east, for the westbound). tl: the junction's TrafficLights (copied from the
+    // original junction's template), dz: the poles' distance from the junction centre. New heads join the controller.
+    public static void MedianSignals(Transform tl, float dz)
+    {
+        var red = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/SignalPoleRed.mat");
+        if (!red)
+        {
+            red = new Material(AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/LineWhite.mat")) { name = "SignalPoleRed" };
+            red.SetColor("_BaseColor", new Color(.78f, .12f, .12f));
+            AssetDatabase.CreateAsset(red, "Assets/Materials/SignalPoleRed.mat");
+        }
+        var whiteMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/LineWhite.mat");
+        var ctrl = tl.GetComponent<TrafficLightController>();
+        var so = new SerializedObject(ctrl);
+        void Join(Transform head, string group)
+        {
+            foreach (var (lens, field) in new[] { ("Red", "red"), ("Yellow", "yellow"), ("Green", "green") })
+            {
+                var r = head.Find(lens)?.GetComponent<Renderer>();
+                if (!r) continue;
+                var arr = so.FindProperty($"{group}.{field}");
+                arr.InsertArrayElementAtIndex(arr.arraySize);
+                arr.GetArrayElementAtIndex(arr.arraySize - 1).objectReferenceValue = r;
+            }
+        }
+        foreach (var (name, n, crossName, crossDx) in new[] { ("Signal_Southbound", -1, "Signal_Eastbound", -.2f), ("Signal_Northbound", 1, "Signal_Westbound", .2f) })
+        {
+            var sig = tl.Find(name);
+            // move to the median nose and mirror the arm across the pole (it used to reach in from the kerb)
+            foreach (Transform c in sig) c.localPosition = Vector3.Scale(c.localPosition, new Vector3(-1f, 1f, 1f));
+            sig.localPosition = new Vector3(0f, .2f, n * dz);
+            var pole = sig.Find("Pole");
+            // red-and-white striped sleeve at the foot of the pole
+            for (int k = 0; k < 8; k++)
+            {
+                var band = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                band.name = "PoleStripe";
+                Object.DestroyImmediate(band.GetComponent<Collider>());
+                band.transform.SetParent(sig, false);
+                band.transform.localPosition = new Vector3(pole.localPosition.x, .3f + k * .25f + .125f, pole.localPosition.z);
+                band.transform.localScale = new Vector3(pole.localScale.x + .06f, .25f, pole.localScale.z + .06f);
+                band.GetComponent<Renderer>().sharedMaterial = k % 2 == 0 ? red : whiteMat;
+            }
+            // short arm on the other side with one head for the oncoming lanes (facing the other way)
+            var near = Object.Instantiate(sig.gameObject, tl).transform;
+            near.name = name + "_Near";
+            near.localPosition = sig.localPosition;
+            foreach (var c in near.Cast<Transform>().ToList())
+                if (c.name == "Pole" || c.name == "PoleStripe" || c.name == "SignalHead_1") Object.DestroyImmediate(c.gameObject);
+            near.localRotation = Quaternion.Euler(0f, 180f, 0f);            // arm to the other side, heads facing the other way
+            var arm = near.Find("Arm");
+            float sign = Mathf.Sign(arm.localPosition.x);
+            arm.localPosition = new Vector3(sign * 2.2f, arm.localPosition.y, arm.localPosition.z);
+            arm.localScale = new Vector3(arm.localScale.x, arm.localScale.y, 4.4f);   // the arm cube lies along its local z (turned 90°)
+            foreach (Transform h in near) if (h.name.StartsWith("SignalHead")) Join(h, "mainRoad");
+            // the side street's head on the pole, copied from the kerbside signal it serves (same facing)
+            var src = tl.Find(crossName).GetComponentsInChildren<Transform>().First(t => t.name.StartsWith("SignalHead"));
+            var cross = Object.Instantiate(src.gameObject, sig).transform;
+            cross.name = "SignalHead_Cross";
+            cross.rotation = src.rotation;
+            cross.localPosition = new Vector3(pole.localPosition.x + crossDx * 1.6f, 4.3f, pole.localPosition.z);
+            Join(cross, "crossStreet");
+        }
+        so.ApplyModifiedPropertiesWithoutUndo();
     }
 
     static void Copy(string path, Transform parent, float dz, bool clipToRoad = true)

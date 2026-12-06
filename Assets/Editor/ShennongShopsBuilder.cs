@@ -362,6 +362,7 @@ public static class ShennongShopsBuilder
                 try { BuildLinPark(Group("P1_林清江紀念公園_神農路側", root.transform)); }
                 finally { rng = shared; }
             }
+            BuildGateEastCarPark(Group("E4_校門路口東段_停車場", root.transform));
             FreezeFont();
             SavePrefab(root);
         }
@@ -2856,6 +2857,36 @@ public static class ShennongShopsBuilder
         }
         mb.Pop();
         Finish(b, Vector3.zero, new Vector3(L, tTop, tz1));
+    }
+
+    // ───────────────────────── E4: the gate junction's east leg is a car park (Apple Maps aerial, 2026/12/7) ─────────────────────────
+    // Past the junction the cross street (asphalt z 73.9 .. 89.1, kerb to kerb; CCU_Gate_Additions up to x 65, then
+    // DistrictRoads to the kerb at x 96.7) is the aisle of a car park: a row of perpendicular stalls along each kerb
+    // (south from x 33, north from x 50.5, 2.5 x 5 m, white lines), the yellow centre dashes stay down the aisle, and a
+    // blue P sign at the entrance on the north sidewalk. Only paint and the sign: the road itself is not touched.
+    const float CarParkEnd = 95.5f, StallW = 2.5f, StallD = 5f, AisleS = 73.9f, AisleN = 89.1f;
+
+    static void BuildGateEastCarPark(Transform g)
+    {
+        var mb = new MB();
+        const float y = .034f;
+        foreach (var (x0, z0, z1) in new[] { (33f, AisleS, AisleS + StallD), (50.5f, AisleN - StallD, AisleN) })
+        {
+            for (float x = x0; x <= CarParkEnd + .01f; x += StallW)
+                Paint(mb, lineWhite, new(x, z0), new(x, z1), .12f, y);
+            float edge = z0 == AisleS ? z1 : z0;   // the stall ends along the aisle
+            Paint(mb, lineWhite, new(x0 - .06f, edge), new(CarParkEnd + .06f, edge), .12f, y);
+        }
+        Solid(g, "停車格", mb, false);
+
+        // P sign on the north sidewalk at the entrance, facing the junction
+        var b = new Bld { Go = new GameObject("停車場標誌"), L = 0f, D = 0f };
+        b.Go.transform.SetParent(g, false);
+        b.Go.transform.localPosition = new Vector3(48.6f, Walk, 90f);
+        b.Go.transform.localRotation = Quaternion.LookRotation(Vector3.right);   // front (-z) faces west, towards Shennong Rd
+        b.Mb.Box(steel, -.05f, 0f, -.05f, .05f, 3.3f, .05f);
+        Board(b, signBlue, "P", Color.white, -.4f, 2.5f, .4f, 3.3f, -.06f, pad: .1f);
+        Finish(b, new Vector3(-.4f, 0f, -.1f), new Vector3(.4f, 3.3f, .1f));
     }
 
     // ───────────────────────── P1: 林清江紀念公園, the Shennong Rd side (B → the arcade) ─────────────────────────
