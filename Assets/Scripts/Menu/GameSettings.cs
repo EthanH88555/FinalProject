@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Player settings shared by the title screen and the pause menu, saved with PlayerPrefs
-/// (IndexedDB on the web build). Also carries the level picked on the title screen.
+/// (IndexedDB on the web build).
 /// </summary>
 public static class GameSettings
 {
@@ -10,9 +10,6 @@ public static class GameSettings
     const string SensitivityKey = "settings.mouseSensitivity";
 
     public const float MinSensitivity = 0.2f, MaxSensitivity = 3f;
-
-    /// <summary>Level chosen on the title screen (1–3). Defaults to 1 when the game scene is played directly.</summary>
-    public static int SelectedLevel = 1;
 
     /// <summary>0–1 as shown on the slider; AudioListener.volume gets it squared (see ListenerVolume).</summary>
     public static float MasterVolume { get; private set; } = 0.8f;

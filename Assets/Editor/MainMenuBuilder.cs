@@ -31,12 +31,8 @@ public static class MainMenuBuilder
     const string GameSubtitle = "CCU  DELIVERY  HELL";
     const string Tagline = "騎上機車穿梭神農路，\n把熱騰騰的餐點準時送到！";
 
-    static readonly (string name, string desc)[] Levels =
-    {
-        ("第 1 關", "關卡內容製作中・目前可自由騎乘"),
-        ("第 2 關", "關卡內容製作中・目前可自由騎乘"),
-        ("第 3 關", "關卡內容製作中・目前可自由騎乘"),
-    };
+    // no level select: 開始遊戲 goes straight to loading, one run plays all three levels in a row
+    const string LoadingTitle = "第 1 關";
 
     // action, keyboard, gamepad
     static readonly (string action, string keys, string pad)[] Controls =
@@ -259,22 +255,9 @@ public static class MainMenuBuilder
         var start = MakeButton(main, "開始遊戲", primary: true, width: 440);
         var controls = MakeButton(main, "操作說明", width: 440);
         var settings = MakeButton(main, "設定", width: 440);
-        On(start, menu.ShowLevels);
+        On(start, menu.StartGame);
         On(controls, menu.ShowControls);
         On(settings, menu.ShowSettings);
-
-        // ── level select
-        var levels = CardPage(column, "LevelPage");
-        Header(levels, "開始遊戲", "選擇關卡");
-        Button firstLevel = null;
-        for (int i = 0; i < Levels.Length; i++)
-        {
-            var b = MakeButton(levels, Levels[i].name, primary: false, width: 560, height: 108, sub: Levels[i].desc);
-            UnityEventTools.AddIntPersistentListener(b.onClick, menu.StartLevel, i + 1);
-            firstLevel ??= b;
-        }
-        Space(levels, 8);
-        On(BackButton(levels), menu.ShowMain);
 
         // ── controls / settings
         var controlsPage = CardPage(column, "ControlsPage");
@@ -288,7 +271,7 @@ public static class MainMenuBuilder
         // ── loading
         var loading = CardPage(column, "LoadingPage");
         Txt(loading, "Eyebrow", "出發送餐！", 26, Red, spacing: 6);
-        var levelText = Txt(loading, "Level", "第 1 關", 80, Green);
+        Txt(loading, "Level", LoadingTitle, 80, Green);
         Rule(loading);
         Space(loading, 10);
         var row = HRow(loading, "Status", 40);
@@ -305,20 +288,17 @@ public static class MainMenuBuilder
         Set(menu, so =>
         {
             so.FindProperty("mainPage").objectReferenceValue = main.gameObject;
-            so.FindProperty("levelPage").objectReferenceValue = levels.gameObject;
             so.FindProperty("controlsPage").objectReferenceValue = controlsPage.gameObject;
             so.FindProperty("settingsPage").objectReferenceValue = settingsPage.gameObject;
             so.FindProperty("loadingPage").objectReferenceValue = loading.gameObject;
             so.FindProperty("mainFirst").objectReferenceValue = start;
-            so.FindProperty("levelFirst").objectReferenceValue = firstLevel;
             so.FindProperty("controlsFirst").objectReferenceValue = controlsBack;
             so.FindProperty("settingsFirst").objectReferenceValue = settingsFirst;
             so.FindProperty("loadingFill").objectReferenceValue = fill;
             so.FindProperty("loadingPercent").objectReferenceValue = percent;
-            so.FindProperty("loadingLevel").objectReferenceValue = levelText;
         });
 
-        foreach (var p in new[] { levels, controlsPage, settingsPage, loading }) p.gameObject.SetActive(false);
+        foreach (var p in new[] { controlsPage, settingsPage, loading }) p.gameObject.SetActive(false);
     }
 
     // ───────────────────────── pause menu ─────────────────────────

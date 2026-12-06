@@ -5,8 +5,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Title screen: main page, level select, controls, settings, then loads the game scene
-/// asynchronously with a progress bar. The pages are siblings; only one is active at a time.
+/// Title screen: main page, controls, settings; 開始遊戲 loads the game scene asynchronously with a progress bar.
+/// There is no level select: one run plays all three levels in a row. The pages are siblings; only one is active at a time.
 /// </summary>
 public class MainMenu : MonoBehaviour
 {
@@ -14,21 +14,18 @@ public class MainMenu : MonoBehaviour
 
     [Header("Pages")]
     [SerializeField] GameObject mainPage;
-    [SerializeField] GameObject levelPage;
     [SerializeField] GameObject controlsPage;
     [SerializeField] GameObject settingsPage;
     [SerializeField] GameObject loadingPage;
 
     [Header("First button of each page (keyboard / gamepad)")]
     [SerializeField] Selectable mainFirst;
-    [SerializeField] Selectable levelFirst;
     [SerializeField] Selectable controlsFirst;
     [SerializeField] Selectable settingsFirst;
 
     [Header("Loading")]
     [SerializeField] Image loadingFill;
     [SerializeField] TMP_Text loadingPercent;
-    [SerializeField] TMP_Text loadingLevel;
 
     GameObject currentPage;
     Selectable currentFirst;
@@ -52,31 +49,28 @@ public class MainMenu : MonoBehaviour
     }
 
     public void ShowMain() => Show(mainPage, mainFirst);
-    public void ShowLevels() => Show(levelPage, levelFirst);
     public void ShowControls() => Show(controlsPage, controlsFirst);
     public void ShowSettings() => Show(settingsPage, settingsFirst);
 
     void Show(GameObject page, Selectable first)
     {
-        foreach (var p in new[] { mainPage, levelPage, controlsPage, settingsPage, loadingPage })
+        foreach (var p in new[] { mainPage, controlsPage, settingsPage, loadingPage })
             if (p != null) p.SetActive(p == page);
         currentPage = page;
         currentFirst = first;
         MenuInput.SelectFirst(first);
     }
 
-    public void StartLevel(int level)
+    public void StartGame()
     {
         if (loading) return;
-        GameSettings.SelectedLevel = level;
-        StartCoroutine(LoadGame(level));
+        StartCoroutine(LoadGame());
     }
 
-    IEnumerator LoadGame(int level)
+    IEnumerator LoadGame()
     {
         loading = true;
         Show(loadingPage, null);
-        if (loadingLevel != null) loadingLevel.SetText("第 {0} 關", level);
         SetProgress(0f);
         yield return null; // draw the loading page before the load starts
 
@@ -85,7 +79,7 @@ public class MainMenu : MonoBehaviour
         {
             Debug.LogError($"找不到場景 {gameScene}：請確認它在 File → Build Profiles 的場景清單裡。");
             loading = false;
-            ShowLevels();
+            ShowMain();
             yield break;
         }
         while (!op.isDone)

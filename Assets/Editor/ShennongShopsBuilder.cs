@@ -2733,24 +2733,18 @@ public static class ShennongShopsBuilder
             mb.Box(granite, 0f, Walk, -1.05f + i * .35f, L, Walk + .15f * (i + 1), 0f);
 
         // body: tiled box, stone-tiled ground floor front
-        mb.Box(aisiTile, 0f, 0f, .3f, 4.6f, top, D);
-        mb.Box(aisiTile, 4.6f, 0f, 3.5f, L, top, D);                                          // behind the open kitchen
-        mb.Box(aisiTile, 4.6f, 3f, .3f, L, top, 3.5f);
-        mb.Box(aisiTile, L - .4f, 0f, .3f, L, 3f, 3.5f);
+        mb.Box(aisiTile, 0f, 0f, .3f, L, top, D);
         mb.Box(aisiStone, 0f, 0f, 0f, .4f, gTop, .3f);
         mb.Box(aisiStone, 4.1f, 0f, 0f, 4.6f, gTop, .3f);
         mb.Box(aisiStone, L - .4f, 0f, 0f, L, gTop, .3f);
         mb.Box(aisiStone, 0f, 3f, 0f, L, gTop, .3f);
         mb.Box(aisiStone, 0f, 0f, -.05f, L, floor, .3f);
-        // café: glass front with a frosted band
-        GlassFront(mb, .4f, 4.1f, floor, 3f, .2f, 1.25f);
-        mb.Quad(frosted, new(.4f, floor + .12f, .19f), new(.4f, floor + 1.1f, .19f), new(4.1f, floor + 1.1f, .19f), new(4.1f, floor + .12f, .19f));
-        // open kitchen with a wooden counter and a red menu board
-        OpenFront(mb, 4.6f, L - .4f, floor, 3f, 3.2f, false);
-        mb.Box(counterTan, 5.5f, floor, .3f, L - .55f, floor + 1f, .9f);
-        mb.Box(counter, 4.8f, floor, .6f, 5.3f, floor + 1.7f, 1.1f);                         // fridge
-        mb.Box(steel, 4.95f, floor + 1.7f, .7f, 5.15f, 2.95f, .9f);                           // extractor duct
-        mb.Box(signRed, 6.2f, floor + 1f, .32f, 7f, floor + 1.55f, .36f);
+        // both bays: glass fronts with a frosted band (the right one was the bento shop's open kitchen, now glazed like the café)
+        foreach (var (x0, x1) in new[] { (.4f, 4.1f), (4.6f, L - .4f) })
+        {
+            GlassFront(mb, x0, x1, floor, 3f, .2f, 1.25f);
+            mb.Quad(frosted, new(x0, floor + .12f, .19f), new(x0, floor + 1.1f, .19f), new(x1, floor + 1.1f, .19f), new(x1, floor + .12f, .19f));
+        }
         // upper floor front: tiles and two tall slim windows
         mb.Box(aisiTile, 0f, gTop, 0f, L, top, .3f);
         Window(mb, 3.6f, 4.9f, .5f, 1.55f, 1, darkTile);
@@ -2797,13 +2791,6 @@ public static class ShennongShopsBuilder
             }
             mb.Pop();
             Text(b, "艾絲", new Vector3(0f, 0f, -.062f), new Vector2(.8f, .7f), C(0x3E4A56), f);
-        }
-        // 便當 A-frame sign by the steps
-        foreach (float tilt in new[] { -14f, 14f })   // the two boards hinge at the top
-        {
-            var f = Matrix4x4.TRS(new Vector3(7.7f, Walk + 1.05f, -1.9f), Quaternion.Euler(tilt, 0f, 0f), Vector3.one);
-            if (tilt > 0) Board(b, signWhite, "便當", C(0xC8201B), -.32f, -1.08f, .32f, 0f, -.03f, f, vertical: true, pad: .08f);
-            else { mb.Push(f); mb.Box(signWhite, -.32f, -1.08f, 0f, .32f, 0f, .03f); mb.Pop(); }
         }
         Plant(mb, .35f, -1.6f, 1.1f, wood);
         Plant(mb, L - .4f, -.75f, .9f, wood);
