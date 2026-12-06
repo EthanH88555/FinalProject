@@ -109,14 +109,20 @@ public static class ShennongRoadBuilder
         public bool West, East, Lights, InOldRoad;
         public bool Minor;           // narrow lane: no crosswalk or median opening on the main road
         public bool Crossing;        // mid-block crosswalk only (no side street); Hw = half the crosswalk width
+        public bool NoSidewalk;      // side street without sidewalks: asphalt out to hw + 3.25, where the main road's sidewalks stop
         public bool Full => West && East && !Minor;
-        // far edge of the crosswalk across the main road, measured from the centre
-        public float CrossOuter => Crossing ? Hw : Hw + 4.5f;
+        // where the main road's sidewalks, kerbs and gutters stop, measured from the centre (the side street's asphalt edge)
+        public float Sw => NoSidewalk ? Hw + 3.25f : Hw;
+        // far edge of the crosswalk across the main road, measured from the centre: the crosswalk starts 0.5 m past the
+        // side street's asphalt (with no side-street sidewalks that is Sw, so the crosswalk, stop lines, arrows, median
+        // nose and edge-line openings all sit 3.25 m further out)
+        public float CrossOuter => Crossing ? Hw : Sw + 4.5f;
     }
 
     static readonly Junction[] Junctions =
     {
-        new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -71f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true },
+        new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -71f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true,
+                       NoSidewalk = true },   // 公園路北 has no sidewalks (2026/12/6)
         new Junction { Name = "T_ParkCrosswalk", Z = -120f, Hw = 2f, Crossing = true },
         new Junction { Name = "C_ParkRdSouth_Korean", Z = -189.5f, Hw = 7f, West = true, East = true, Lights = true },
         new Junction { Name = "S_Sanxing_HiLife", Z = -240.5f, Hw = 5f, West = true, East = true },   // C–S: 30 m crosswalk to crosswalk
@@ -136,14 +142,14 @@ public static class ShennongRoadBuilder
         }
         : f switch
         {
-            F.Gutter => j.Hw,
-            F.Curb => j.Hw,
-            F.Walk => j.Hw + .25f,
+            F.Gutter => j.Sw,
+            F.Curb => j.Sw,
+            F.Walk => j.Sw + .25f,
             F.Inner => j.Hw + 5f,              // corner landing fills the rest
-            F.Edge => j.Full ? j.Hw + 4.5f : j.Hw,
-            F.MedianCurb => j.Hw + 5.5f,
-            F.MedianGrass => j.Hw + 5.7f,
-            F.MedianYellow => j.Hw + 7f,
+            F.Edge => j.Full ? j.Sw + 4.5f : j.Hw,
+            F.MedianCurb => j.Sw + 5.5f,
+            F.MedianGrass => j.Sw + 5.7f,
+            F.MedianYellow => j.Sw + 7f,
             _ => 0f,
         };
 
@@ -377,10 +383,18 @@ public static class ShennongRoadBuilder
 
             bool instance = PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject);
             float ax = Mathf.Abs(cx), lo, hi;
-            if (ax < 2.8f) { lo = j.Z - (j.Hw + 6.5f); hi = j.Z + j.Hw + 6.5f; }   // median trees and lights near the opening
+            if (ax < 2.8f) { lo = j.Z - (j.Sw + 6.5f); hi = j.Z + j.Sw + 6.5f; }   // median trees and lights near the opening
             else if (ax < 9.75f) continue;                                         // lanes: only the lane lines above
-            else if (ax < 12.75f) (lo, hi) = inner[side];                          // inner strip: trees, lamps, planters, parking
-            else if (ax < 16.6f) { lo = j.Z - (j.Hw + .25f); hi = j.Z + j.Hw + .25f; } // walkway
+            else if (ax < 12.75f)                                                  // inner strip: trees, lamps, planters, parking
+            {
+                (lo, hi) = inner[side];
+                if (instance || t.name == "TreePit")   // trees, lamps and scooters also keep clear of the crosswalk's landing
+                {
+                    lo = Mathf.Min(lo, j.Z - (j.CrossOuter + 1f));
+                    hi = Mathf.Max(hi, j.Z + j.CrossOuter + 1f);
+                }
+            }
+            else if (ax < 16.6f) { lo = j.Z - (j.Sw + .25f); hi = j.Z + j.Sw + .25f; } // walkway
             else continue;
             if (!instance && b.size.z > 20f) { log.Add("略過長條物件 " + t.name); continue; }
             float zMin = instance ? t.position.z - .6f : b.min.z, zMax = instance ? t.position.z + .6f : b.max.z;
@@ -401,7 +415,7 @@ public static class ShennongRoadBuilder
             if (hi > zh + .01f) { FillStrip(sidewalks, s, zh, hi); filled++; }
             var curbs = Object.FindObjectsByType<Transform>().Where(t => t.name == "Curb_Road" && Mathf.Sign(t.position.x) == s && Mathf.Abs(Mathf.Abs(t.position.x) - 10.375f) < .05f)
                 .Select(t => WorldBounds(t)).Select(b => (lo: b.min.z, hi: b.max.z)).ToList();
-            foreach (var (a, c) in Subtract(lo, j.Z - j.Hw, curbs).Concat(Subtract(j.Z + j.Hw, hi, curbs)))
+            foreach (var (a, c) in Subtract(lo, j.Z - j.Sw, curbs).Concat(Subtract(j.Z + j.Sw, hi, curbs)))
                 if (c - a > .05f)
                 {
                     var g = Box("Curb_Road", sidewalks, s * 10.25f, s * 10.5f, 0f, .16f, a, c, curb);
@@ -1231,7 +1245,7 @@ public static class ShennongRoadBuilder
         }
         foreach (int s in new[] { -1, 1 })
         {
-            var busy = Junctions.Where(j => Applies(j, s) || j.Crossing).Select(j => (lo: j.Z - j.Hw - 6f, hi: j.Z + j.Hw + 6f)).ToList();
+            var busy = Junctions.Where(j => Applies(j, s) || j.Crossing).Select(j => (lo: j.Z - j.Sw - 6f, hi: j.Z + j.Sw + 6f)).ToList();
             bool Free(float z) => !busy.Any(b => z > b.lo && z < b.hi);
             foreach (float z in Every(6f, 10f))      // ... -106, -96 ... 106, 116 ... like the original south stretch
             {
@@ -1242,7 +1256,7 @@ public static class ShennongRoadBuilder
             foreach (float z in Every(1f, 10f))
                 if (Free(z)) Place(planterLampPf, g, new Vector3(s * 11.6f, .15f, z), 0f, 1f);
         }
-        var medianBusy = Junctions.Where(j => j.Full || j.Crossing).Select(j => (lo: j.Z - j.Hw - 7f, hi: j.Z + j.Hw + 7f)).ToList();
+        var medianBusy = Junctions.Where(j => j.Full || j.Crossing).Select(j => (lo: j.Z - j.Sw - 7f, hi: j.Z + j.Sw + 7f)).ToList();
         bool MedianFree(float z) => !medianBusy.Any(b => z > b.lo && z < b.hi);
         foreach (float z in Every(5f, 10f))
             if (MedianFree(z)) Place(treePf, g, new Vector3(0f, .2f, z), Rand(0f, 360f), Rand(.8f, 1.05f));
@@ -1337,18 +1351,27 @@ public static class ShennongRoadBuilder
     static void BuildJunction(Junction j, Transform root)
     {
         var g = Group("Junction_" + j.Name, root);
-        float z = j.Z, hw = j.Hw, end = 10.25f + CrossLen;
+        float z = j.Z, hw = j.Hw, sw = j.Sw, end = 10.25f + CrossLen;
         foreach (int s in new[] { -1, 1 })
         {
             if (!Applies(j, s)) continue;
-            Box("Asphalt_Cross", g, s * 9.8f, s * end, 0f, .02f, z - hw, z + hw, asphalt);
+            float aw = j.NoSidewalk ? hw + 3.25f : hw;
+            Box("Asphalt_Cross", g, s * 9.8f, s * end, 0f, .02f, z - aw, z + aw, asphalt);
             foreach (int n in new[] { -1, 1 })   // n = +1 north edge of the side street, -1 south edge
             {
-                Box("Curb_Cross", g, s * 10.5f, s * end, 0f, .16f, z + n * hw, z + n * (hw + .25f), curb);
-                Slab("Sidewalk_Cross", g, s * 16.5f, s * end, 0f, .15f, z + n * (hw + .25f), z + n * (hw + 3.25f), sidewalk);
-                Slab("CornerLanding", g, s * 10.5f, s * 12.75f, 0f, .15f, z + n * (hw + .25f), z + n * (hw + 5f), sidewalk);
-                Box("Tactile", g, s * 11.3f, s * 15f, .15f, .16f, z + n * (hw + .3f), z + n * (hw + .9f), tactile, false);
-                if (j.Full) Box("Tactile", g, s * 10.6f, s * 11.2f, .15f, .16f, z + n * (hw + .5f), z + n * (hw + 4.5f), tactile, false);
+                if (j.NoSidewalk)
+                {
+                    // the main road's sidewalk stops square at the side street's asphalt edge, with a kerb across its end
+                    Box("Curb_Cross", g, s * 10.5f, s * 16.5f, 0f, .16f, z + n * sw, z + n * (sw + .25f), curb);
+                }
+                else
+                {
+                    Box("Curb_Cross", g, s * 10.5f, s * end, 0f, .16f, z + n * hw, z + n * (hw + .25f), curb);
+                    Slab("Sidewalk_Cross", g, s * 16.5f, s * end, 0f, .15f, z + n * (hw + .25f), z + n * (hw + 3.25f), sidewalk);
+                }
+                Slab("CornerLanding", g, s * 10.5f, s * 12.75f, 0f, .15f, z + n * (sw + .25f), z + n * (hw + 5f), sidewalk);
+                Box("Tactile", g, s * 11.3f, s * 15f, .15f, .16f, z + n * (sw + .3f), z + n * (sw + .9f), tactile, false);
+                if (j.Full) Box("Tactile", g, s * 10.6f, s * 11.2f, .15f, .16f, z + n * (sw + .5f), z + n * (sw + 4.5f), tactile, false);   // ends of the crosswalk across the main road
                 Box("Cross_Edge", g, s * 15.3f, s * end, .025f, .035f, z + n * (hw - .375f), z + n * (hw - .225f), white, false);
                 Box("Cross_Center", g, s * 16.6f, s * end, .025f, .035f, z + n * .08f, z + n * .23f, yellow, false);
                 if (hw >= 6f)   // lane lines: 4 m dash, 6 m gap (Taiwan standard, same as the main road)
@@ -1357,11 +1380,11 @@ public static class ShennongRoadBuilder
             }
             // traffic keeps right: the east arm's inbound (westbound) half is the north half, and vice versa
             Box("Stop_Cross", g, s * 16f, s * 16.4f, .025f, .035f, z + s * .15f, z + s * (hw - .22f), white, false);
-            int bars = Mathf.FloorToInt(2f * (hw - .6f) / .85f) + 1;
+            int bars = Mathf.FloorToInt(2f * (sw - .6f) / .85f) + 1;   // reaches the sidewalks (over the asphalt apron, if any)
             float first = z - (bars - 1) * .85f / 2f;
             for (int i = 0; i < bars; i++)
                 Box("Crosswalk_Bar", g, s * 11f, s * 15f, .025f, .035f, first + i * .85f - .225f, first + i * .85f + .225f, white, false);
-            Place(streetLightPf, g, new Vector3(s * 34f, .15f, z - (hw + 1.05f)), 0f, 1f);
+            Place(streetLightPf, g, new Vector3(s * 34f, j.NoSidewalk ? .02f : .15f, z - (hw + 1.05f)), 0f, 1f);
         }
         if (j.Crossing)
         {
@@ -1378,8 +1401,8 @@ public static class ShennongRoadBuilder
         }
         if (!j.Full) return;
 
-        // markings across the main road: copies of the original junction's, moved to this one
-        float d = hw - 4f;
+        // markings across the main road: copies of the original junction's, moved to this one (crosswalk sw + .5 .. sw + 4.5)
+        float d = sw - 4f;
         Copy("/Road/Markings/Crosswalks/Crosswalk_North", g, z + d);
         Copy("/Road/Markings/Crosswalks/Crosswalk_South", g, z - d);
         Copy("/Road/Markings/StopLines/Stop_Northbound", g, z - d);
@@ -1396,10 +1419,12 @@ public static class ShennongRoadBuilder
             tl.SetActive(true);
             tl.transform.position = new Vector3(0f, 0f, z);
             void Pole(string n, float x, float dz) => tl.transform.Find(n).localPosition = new Vector3(x, .15f, dz);
-            Pole("Signal_Northbound", 10.9f, hw + 4.75f);
-            Pole("Signal_Southbound", -10.9f, -(hw + 4.75f));
-            Pole("Signal_Eastbound", 17.3f, -(hw + 1.5f));
-            Pole("Signal_Westbound", -17.3f, hw + 1.5f);
+            Pole("Signal_Northbound", 10.9f, sw + 4.75f);
+            Pole("Signal_Southbound", -10.9f, -(sw + 4.75f));
+            // no side street sidewalk: on the main road's sidewalk, just past the side street's asphalt
+            float sx = j.NoSidewalk ? 16.1f : 17.3f, sz = j.NoSidewalk ? sw + .6f : hw + 1.5f;
+            Pole("Signal_Eastbound", sx, -sz);
+            Pole("Signal_Westbound", -sx, sz);
         }
     }
 

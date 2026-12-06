@@ -68,7 +68,7 @@ public static class MinimapBuilder
         (new(@"asphalt|^line|gutter|parkingpad|road", RegexOptions.IgnoreCase), Kind.Road),
         (new(@"sidewalk|slab|curb|kerb|paving|plaza_stone|pedestrian_brick|storefronttiles|bridge", RegexOptions.IgnoreCase), Kind.Walk),
         (new(@"grass|lawn|hedge|soil|verbena|lilac|flower|weedlot|weedbush|crop|pineapple|leaf|leaves|bank", RegexOptions.IgnoreCase), Kind.Ground),
-        (new(@"bark|barrier|sdf|lamp|tire|scooter|reflector|seat|blinker|indicator|mirror", RegexOptions.IgnoreCase), Kind.Skip),
+        (new(@"bark|barrier|sdf|lamp|tire|scooter|reflector|seat|blinker|indicator|mirror|play", RegexOptions.IgnoreCase), Kind.Skip),
     };
 
     // the big flat ground planes ("Ground", "Ground_North" …) are the bottom layer of the map

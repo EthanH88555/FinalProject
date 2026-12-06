@@ -75,7 +75,9 @@ public static class DistrictRoadsBuilder
         public bool Centre = true, Edge = true, Crosswalks, Lights;
         public float? Phase;                 // dashes start at Phase + 10 k, to carry on an existing street's dashes
         public float? YellowDash;            // centre line as yellow dashes starting at YellowDash + 10 k (the gate street's style)
+        public bool Apron;                   // no kerbs or sidewalks: the asphalt runs out to where the sidewalk's outer edge would be
         public bool IsMain => Kind == Kind.Main;
+        public float AsphaltHw => Apron ? Outer : Hw;
         public float Outer => Hw + KerbW + WalkW;
     }
 
@@ -155,9 +157,10 @@ public static class DistrictRoadsBuilder
         new Road { Name = "三興路_東段", C = SZ, Hw = 5f, A = 50.25f, B = BoundE, JoinA = true, BarrierB = true, Crosswalks = true, Lights = true },
 
         // Park Rd (公園路): from B and C it runs out to a loop round the two parks (the N–S legs at x ±96.7)
-        new Road { Name = "公園路北_西段", C = BZ, Hw = 7f, A = MidX - 3f, B = -50.25f, CapA = true, JoinB = true,
+        // 公園路北 has no sidewalks (decided 2026/12/6, like 神農一街／二街): asphalt out to |z - BZ| 10.25
+        new Road { Name = "公園路北_西段", C = BZ, Hw = 7f, A = MidX - 3f, B = -50.25f, CapA = true, JoinB = true, Apron = true,
                    Lanes = new[] { 3.5f }, Phase = 9.6f, Lights = true },
-        new Road { Name = "公園路北_東段", C = BZ, Hw = 7f, A = 50.25f, B = Gy1X + 3.5f, JoinA = true, CapB = true,
+        new Road { Name = "公園路北_東段", C = BZ, Hw = 7f, A = 50.25f, B = Gy1X + 3.5f, JoinA = true, CapB = true, Apron = true,
                    Lanes = new[] { 3.5f }, Phase = 6.4f, Lights = true },
         new Road { Name = "公園路南_西段", C = CZ, Hw = 7f, A = ParkWX - 7f, B = -50.25f, JoinB = true, Lanes = new[] { 3.5f }, Phase = 9.6f, Lights = true },
         new Road { Name = "公園路南_東段", C = CZ, Hw = 7f, A = 50.25f, B = ParkEX + 7f, JoinA = true, Lanes = new[] { 3.5f }, Phase = 6.4f, Lights = true },
@@ -176,7 +179,8 @@ public static class DistrictRoadsBuilder
         new Road { Name = "升學一街_南北段", NS = true, C = Sx1X, Hw = 4f, A = WenxueZ - 4f, B = Sx1Bend.y - 8f, JoinB = true, Crosswalks = true },
         new Road { Name = "升學一街_沿大學路段", Local = true, C = Sx1Zp, Hw = 4f, A = SxLuXp, B = Xp(Sx1Bend.x, Sx1Bend.y) - 8f, JoinB = true },
         new Road { Name = "富農一街_路口段", C = Funong1Z, Hw = 4f, A = FunongX, B = BoundE, BarrierB = true, Crosswalks = true },
-        new Road { Name = "神農二街_延伸", C = 0f, Hw = 4f, A = MidX, B = -100f, JoinB = true, Centre = false, Edge = false },
+        // no sidewalks on 神農一街／二街 (street view): asphalt out to |z| 7.6 like Road/Asphalt_CrossWest in the scene
+        new Road { Name = "神農二街_延伸", Kind = Kind.Lane, C = 0f, Hw = 7.6f, A = MidX, B = -100f, JoinB = true },
         new Road { Name = "校門路口橫向道路_西段延伸", C = GateZ, Hw = 7.6f, KerbW = .2f, WalkW = 4f, A = MidX, B = -97f, JoinB = true,
                    Centre = false, Edge = false },
         new Road { Name = "校門路口橫向道路_東段延伸", C = GateZ, Hw = 7.6f, KerbW = .2f, WalkW = 4f, A = 65f, B = ParkEX, JoinA = true, CapB = true,
@@ -211,7 +215,7 @@ public static class DistrictRoadsBuilder
         var g = Group(r.Name, parent);
         var mb = new MB();
         float? clipRoad = r.Daxue ? .5f : (float?)null, clipKerb = r.Daxue ? 0f : (float?)null, clipWalk = r.Daxue ? -DaxueKerb - DaxueWalk : (float?)null;
-        RRect(mb, r, asphalt, r.A, r.B, -r.Hw, r.Hw, 0f, RoadY, clipRoad);
+        RRect(mb, r, asphalt, r.A, r.B, -r.AsphaltHw, r.AsphaltHw, 0f, RoadY, clipRoad);
         int lights = 0;
         if (r.IsMain)
         {
@@ -219,9 +223,10 @@ public static class DistrictRoadsBuilder
             float ExtWalk(bool join, bool barrier, bool cap) => join || barrier ? 0f : cap ? r.KerbW : r.KerbW + r.WalkW;
             foreach (int s in new[] { -1, 1 })
             {
+                if (r.Apron) break;
                 var others = all.Where(p => Attached(r, p, s)).ToList();
-                var kerbGaps = others.Select(p => (p.C - p.Hw, p.C + p.Hw));
-                var walkGaps = others.Select(p => p.IsMain ? (p.C - p.Hw - p.KerbW, p.C + p.Hw + p.KerbW) : (p.C - p.Hw, p.C + p.Hw));
+                var kerbGaps = others.Select(p => (p.C - p.AsphaltHw, p.C + p.AsphaltHw));
+                var walkGaps = others.Select(p => p.IsMain && !p.Apron ? (p.C - p.Hw - p.KerbW, p.C + p.Hw + p.KerbW) : (p.C - p.AsphaltHw, p.C + p.AsphaltHw));
                 // past an end the kerb and sidewalk turn the corner, unless another street's asphalt is there
                 float Ext(float e, int end, float v0, float v1) =>
                     e > 0f && Occupied(r, end < 0 ? r.A - e : r.B, end < 0 ? r.A : r.B + e, s * v0, s * v1, all) ? 0f : e;
@@ -234,8 +239,9 @@ public static class DistrictRoadsBuilder
                 foreach (var (lo, hi) in Subtract(w0, w1, walkGaps))
                     RRect(mb, r, WalkMat(r), lo, hi, s * (r.Hw + r.KerbW), s * r.Outer, 0f, WalkH, clipWalk);
             }
-            if (r.CapA) RRect(mb, r, curb, r.A - r.KerbW, r.A, -r.Hw - r.KerbW, r.Hw + r.KerbW, 0f, KerbH, null);
-            if (r.CapB) RRect(mb, r, curb, r.B, r.B + r.KerbW, -r.Hw - r.KerbW, r.Hw + r.KerbW, 0f, KerbH, null);
+            float capV = r.Apron ? r.Outer : r.Hw + r.KerbW;
+            if (r.CapA) RRect(mb, r, curb, r.A - r.KerbW, r.A, -capV, capV, 0f, KerbH, null);
+            if (r.CapB) RRect(mb, r, curb, r.B, r.B + r.KerbW, -capV, capV, 0f, KerbH, null);
             BuildMarkings(g, r, all);
             lights = PlaceLights(g, r, all);
             var bar = new MB();
@@ -256,7 +262,8 @@ public static class DistrictRoadsBuilder
         foreach (var p in all)
         {
             if (p == r || p.Local != r.Local) continue;
-            float px0 = p.NS ? p.C - p.Hw : p.A, px1 = p.NS ? p.C + p.Hw : p.B, pz0 = p.NS ? p.A : p.C - p.Hw, pz1 = p.NS ? p.B : p.C + p.Hw;
+            float h = p.AsphaltHw;
+            float px0 = p.NS ? p.C - h : p.A, px1 = p.NS ? p.C + h : p.B, pz0 = p.NS ? p.A : p.C - h, pz1 = p.NS ? p.B : p.C + h;
             if (x0 < px1 - .05f && x1 > px0 + .05f && z0 < pz1 - .05f && z1 > pz0 + .05f) return true;
         }
         return false;
@@ -497,7 +504,7 @@ public static class DistrictRoadsBuilder
                 if (u < r.A + 3f || busy.Any(b => u > b.Item1 && u < b.Item2)) continue;
                 float rot = r.NS ? (s < 0 ? 90f : -90f) : (s < 0 ? 0f : 180f);
                 var pos = RPoint(r, u, s * (r.Hw + r.KerbW + .6f));
-                Place(streetLightPf, t, new Vector3(pos.x, WalkH, pos.z), rot, 1f);
+                Place(streetLightPf, t, new Vector3(pos.x, r.Apron ? RoadY : WalkH, pos.z), rot, 1f);   // apron: same spot, on the road
                 n++;
             }
         return n;
@@ -770,7 +777,7 @@ public static class DistrictRoadsBuilder
         Field(g, "農地_西南_1", -161.5f, -107.5f, -165f, -139f, true, crop, 1f, .55f, .35f);
         Field(g, "農地_西南_2", -161.5f, -107.5f, -195f, -166.5f, true, cropDry, 1f, .5f, .25f);
         // inside the west loop: Lin Ching-chiang park (林清江紀念公園), farmland south of it
-        trees += Park(g, "公園_林清江紀念公園", new[] { (-86f, -37f, -130f, -81.5f), (-37f, -17.5f, -111f, -81.5f) }, 34);
+        trees += Park(g, "公園_林清江紀念公園", new[] { (-86f, -37f, -130f, -81.5f), (-37f, -17.5f, -111f, -81.5f) }, 34, InLinParkClear);
         Field(g, "農地_公園路西側", -86f, -59f, -178.8f, -132.5f, true, cropDry, 1f, .5f, .25f);
         // inside the east loop: Sanxing Square (三興廣場), pineapples south of it
         trees += Park(g, "公園_三興廣場", new[] { (44f, 72f, -130f, -81.5f), (17.5f, 44f, -121f, -81.5f) }, 22);
@@ -832,7 +839,38 @@ public static class DistrictRoadsBuilder
         Emit(g, name, mb, false);
     }
 
-    static int Park(Transform g, string name, (float x0, float x1, float z0, float z1)[] parts, int trees)
+    // 林清江紀念公園's Shennong Rd corner is laid out by ShennongShopsBuilder (BuildLinPark: the corner plaza, the round
+    // plaza, the paths, tree benches, lamps, stone benches and the playground); the random trees keep off them.
+    // Keep this list in step with LinPaths / LinTreeBenches there. (a, b, r): within r of the segment a–b.
+    static readonly (Vector2 a, Vector2 b, float r)[] LinParkClear =
+    {
+        (new(-16.5f, -81.25f), new(-16.5f, -81.25f), 13.5f),   // red corner plaza
+        (new(-28f, -93f), new(-28f, -93f), 7f),                // round plaza and the stone
+        (new(-19.75f, -91f), new(-19.75f, -110.5f), 4f),       // paths (half width + room for lamps and benches)
+        (new(-32.6f, -95f), new(-50f, -101f), 3.5f),
+        (new(-50f, -101f), new(-70f, -103.5f), 3.5f),
+        (new(-70f, -103.5f), new(-86f, -104f), 3.5f),
+        (new(-50f, -101f), new(-50f, -129.8f), 3.5f),
+        (new(-21.5f, -110.5f), new(-50f, -110.5f), 3.5f),
+        (new(-24f, -98f), new(-24f, -98f), 3f),                 // tree benches (they hold their own trees)
+        (new(-24f, -104.5f), new(-24f, -104.5f), 3f),
+        (new(-41f, -106.5f), new(-41f, -106.5f), 3f),
+        (new(-38.5f, -114.5f), new(-38.5f, -114.5f), 3f),
+        (new(-31f, -118.5f), new(-31f, -118.5f), 7.5f),        // playground
+    };
+
+    static bool InLinParkClear(Vector2 p)
+    {
+        foreach (var (a, b, r) in LinParkClear)
+        {
+            var ab = b - a;
+            float t = ab.sqrMagnitude < 1e-6f ? 0f : Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+            if ((a + ab * t - p).sqrMagnitude < r * r) return true;
+        }
+        return false;
+    }
+
+    static int Park(Transform g, string name, (float x0, float x1, float z0, float z1)[] parts, int trees, Func<Vector2, bool> keepClear = null)
     {
         var t = Group(name, g);
         var mb = new MB();
@@ -841,7 +879,7 @@ public static class DistrictRoadsBuilder
         float area = parts.Sum(p => (p.x1 - p.x0) * (p.z1 - p.z0));
         int n = 0;
         foreach (var p in parts)
-            n += Scatter(t, p.x0 + 2f, p.x1 - 2f, p.z0 + 2f, p.z1 - 2f, Mathf.RoundToInt(trees * (p.x1 - p.x0) * (p.z1 - p.z0) / area), 5f, false);
+            n += Scatter(t, p.x0 + 2f, p.x1 - 2f, p.z0 + 2f, p.z1 - 2f, Mathf.RoundToInt(trees * (p.x1 - p.x0) * (p.z1 - p.z0) / area), 5f, false, keepClear);
         return n;
     }
 
@@ -850,7 +888,8 @@ public static class DistrictRoadsBuilder
 
     static readonly List<Vector2> planted = new List<Vector2>();
 
-    static int Scatter(Transform t, float x0, float x1, float z0, float z1, int count, float minDist, bool clipDaxue)
+    // keepClear: a tree landing there is left out, but still draws its numbers (so every later tree stays put)
+    static int Scatter(Transform t, float x0, float x1, float z0, float z1, int count, float minDist, bool clipDaxue, Func<Vector2, bool> keepClear = null)
     {
         int n = 0;
         for (int tries = 0; n < count && tries < count * 40; tries++)
@@ -859,7 +898,8 @@ public static class DistrictRoadsBuilder
             if (clipDaxue && Zp(p.x, p.y) > -DaxueKerb - DaxueWalk - 2.5f) continue;
             if (planted.Any(q => (q - p).sqrMagnitude < minDist * minDist)) continue;
             planted.Add(p);
-            Place(treePf, t, new Vector3(p.x, 0f, p.y), R(0f, 360f), R(.85f, 1.2f));
+            float yaw = R(0f, 360f), scale = R(.85f, 1.2f);
+            if (keepClear == null || !keepClear(p)) Place(treePf, t, new Vector3(p.x, 0f, p.y), yaw, scale);
             n++;
         }
         return n;
