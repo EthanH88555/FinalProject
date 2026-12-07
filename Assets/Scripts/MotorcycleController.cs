@@ -6,6 +6,7 @@ using UnityEngine.InputSystem;
 /// W / Up / right trigger = throttle, S / Down / Space / left trigger = brake (hold when stopped to roll back),
 /// A D / Left Right / left stick = steer, mouse / right stick = look around, C = look straight ahead.
 /// Esc opens the pause menu (or just releases the cursor without one), left click locks it again.
+/// Treasures change top speed, acceleration, steering and the hitbox through PlayerStats.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class MotorcycleController : MonoBehaviour
@@ -41,12 +42,15 @@ public class MotorcycleController : MonoBehaviour
     [SerializeField, Range(0f, 1f)] float cameraLeanFollow = 0.6f;
 
     Rigidbody rb;
+    CapsuleCollider hitbox;
+    float hitboxRadius, hitboxHeight;
+    Vector3 hitboxCenter;
     Vector3 eyeOffset;
     float speed, steer, lean, wheelSpin, lookYaw, lookPitch;
     float throttleInput, brakeInput, steerInput;
 
     public float SpeedKmh => speed * 3.6f;
-    public float MaxSpeedKmh => maxSpeedKmh;
+    public float MaxSpeedKmh => maxSpeedKmh * PlayerStats.TopSpeedMultiplier;
     public float Throttle01 => throttleInput;
     public float SteerInput => steerInput;
 
@@ -65,12 +69,40 @@ public class MotorcycleController : MonoBehaviour
         };
         foreach (var c in GetComponents<Collider>()) c.material = slick;
 
+        hitbox = GetComponent<CapsuleCollider>();
+        if (hitbox != null)
+        {
+            hitboxRadius = hitbox.radius;
+            hitboxHeight = hitbox.height;
+            hitboxCenter = hitbox.center;
+        }
+
         if (cameraPivot != null) eyeOffset = cameraPivot.localPosition;
         lookPitch = defaultPitch;
     }
 
-    void OnEnable() => LockCursor(true);
-    void OnDisable() => LockCursor(false);
+    void OnEnable()
+    {
+        LockCursor(true);
+        PlayerStats.Changed += ApplyHitbox;
+        ApplyHitbox();
+    }
+
+    void OnDisable()
+    {
+        LockCursor(false);
+        PlayerStats.Changed -= ApplyHitbox;
+    }
+
+    // treasures can shrink (or grow) the body; its bottom stays on the ground
+    void ApplyHitbox()
+    {
+        if (hitbox == null) return;
+        float k = PlayerStats.HitboxScale;
+        hitbox.radius = hitboxRadius * k;
+        hitbox.height = hitboxHeight * k;
+        hitbox.center = new Vector3(hitboxCenter.x, hitboxCenter.y - hitboxRadius + hitbox.radius, hitboxCenter.z);
+    }
 
     void Update()
     {
@@ -84,7 +116,9 @@ public class MotorcycleController : MonoBehaviour
     void FixedUpdate()
     {
         float dt = Time.fixedDeltaTime;
-        float maxFwd = maxSpeedKmh / 3.6f, maxRev = reverseSpeedKmh / 3.6f;
+        float maxFwd = MaxSpeedKmh / 3.6f, maxRev = reverseSpeedKmh / 3.6f;
+        float accel = acceleration * PlayerStats.AccelerationMultiplier;
+        float agility = PlayerStats.SteeringMultiplier;
 
         // if we hit something, take on the speed the body actually has
         float actual = Vector3.Dot(rb.linearVelocity, transform.forward);
@@ -93,7 +127,7 @@ public class MotorcycleController : MonoBehaviour
         if (throttleInput > 0.01f)
         {
             if (speed < 0f) speed = Mathf.MoveTowards(speed, 0f, brakeDeceleration * dt);
-            else speed = Mathf.MoveTowards(speed, maxFwd, acceleration * throttleInput * (1f - 0.7f * speed / maxFwd) * dt);
+            else speed = Mathf.MoveTowards(speed, maxFwd, accel * throttleInput * (1f - 0.7f * speed / maxFwd) * dt);
         }
         else if (brakeInput > 0.01f)
         {
@@ -104,9 +138,9 @@ public class MotorcycleController : MonoBehaviour
 
         // the faster you go, the less the handlebar can turn (keeps sideways g below maxLateralAccel)
         float v = Mathf.Abs(speed);
-        float gripLimit = v > 0.1f ? Mathf.Atan(wheelBase * maxLateralAccel / (v * v)) * Mathf.Rad2Deg : maxSteerAngle;
+        float gripLimit = v > 0.1f ? Mathf.Atan(wheelBase * maxLateralAccel * agility / (v * v)) * Mathf.Rad2Deg : maxSteerAngle;
         float steerLimit = Mathf.Min(maxSteerAngle, gripLimit);
-        steer = Mathf.MoveTowards(steer, steerInput * steerLimit, steerSpeed * dt);
+        steer = Mathf.MoveTowards(steer, steerInput * steerLimit, steerSpeed * agility * dt);
 
         float yawRate = speed / wheelBase * Mathf.Tan(steer * Mathf.Deg2Rad); // rad/s
         rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, yawRate * Mathf.Rad2Deg * dt, 0f));

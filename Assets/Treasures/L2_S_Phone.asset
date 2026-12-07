@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63ac10d17cf824a48841e008e71e4171, type: 3}
+  m_Name: L2_S_Phone
+  m_EditorClassIdentifier: Assembly-CSharp::TreasureData
+  id: L2_S_Phone
+  displayName: "\u5728\u8C6A\u7DEF\u53EF\u4EE5\u73A9\u7684\u624B\u6A5F"
+  tier: 0
+  level: 2
+  description: "\u9032\u5165\u7121\u8996\u898F\u5247\u5883\u754C\u3002\u514D\u75AB\u6240\u6709\u300C\u9006\u5411\u96FB\u52D5\u8ECA\u300D\u7684\u78B0\u649E\u50B7\u5BB3\uFF08\u76F4\u63A5\u7A7F\u900F\uFF09\uFF0C\u4E14\u5916\u9001\u4E0A\u9650 +2\u3002"
+  effect:
+    maxDeliveries: 2
+    speed: 0
+    topSpeed: 0
+    acceleration: 0
+    steering: 0
+    hitbox: 0
+    dodge: 0
+    obstacleBounce: 0
+    pedestrianBounce: 0
+    hornRange: 0
+    pedestrianSlow: 0
+    shields: 0
+    abilities: 4

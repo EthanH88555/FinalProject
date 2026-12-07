@@ -1130,6 +1130,7 @@ public static class ShennongRoadBuilder
     const float RbSplitAngle = 50f;   // the yellow area meets the apron this far either side of due south
     const float RbTip = .6f;          // its point stops this far past Daxue's north kerb (the guide line ends at the kerb)
     const float ChannelEdge = .15f, ChannelHatch = .3f, ChannelHatchStep = 1.5f;
+    const float RbStopBack = .9f, RbStopW = .4f, RbOutKerb = -9.5f;   // stop line on the way out (see below)
     // the roundabout's centre in Daxue's frame: the gate-area design point (0, 148) after PlaceCampus (x' 0, z' ≈ 42.5)
     static Vector2 RbCentre => new Vector2(0f, DaxueW + 148f + GateShift - CampusKerb);
 
@@ -1197,6 +1198,13 @@ public static class ShennongRoadBuilder
         }
         Arrow(g, new Vector2(7f, DaxueW + 4.5f), Vector2.up);
         Arrow(g, new Vector2(-7f, DaxueW + 4.5f), Vector2.down);
+
+        // stop line on the way out (west half), where it meets Daxue Rd: 0.4 m wide, 0.9 m back from the kerb line
+        // (NPC traffic waits there: the out lane in TrafficBuilder ends at z' 23), from the road's west kerb
+        // (x' -9.5) to just clear of the yellow area's west side
+        float sNear = DaxueW + RbStopBack, sFar = sNear + RbStopW;
+        float edgeX = Mathf.Lerp(tip.x, west.x, (sFar - tip.y) / (west.y - tip.y)) - ChannelEdge * .5f - .25f;
+        n += Stripe(g, "Stop_Line_Out", new Vector2(RbOutKerb + .15f, (sNear + sFar) * .5f), new Vector2(edgeX, (sNear + sFar) * .5f), RbStopW, white);
         return n + 2;
     }
 

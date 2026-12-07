@@ -64,6 +64,7 @@ public class MainMenu : MonoBehaviour
     public void StartGame()
     {
         if (loading) return;
+        GameProgress.NewGame(); // level 1, no treasures
         StartCoroutine(LoadGame());
     }
 

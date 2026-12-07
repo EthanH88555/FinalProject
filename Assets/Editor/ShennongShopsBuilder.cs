@@ -37,7 +37,7 @@ using Object = UnityEngine.Object;
 /// 場景裡只放一個實例。重新執行會重建這個 Prefab，Prefab 裡的手動修改會被蓋掉；
 /// 想微調位置的話，調整場景裡實例底下的物件（會變成 Prefab 覆寫），或改這支腳本再重新執行。
 /// </summary>
-public static class ShennongShopsBuilder
+public static partial class ShennongShopsBuilder
 {
     const string ScenePath = "Assets/Scenes/FirstPerson_CCU_Gate.unity";
     const string PrefabPath = "Assets/Prefabs/ShennongShops.prefab";
@@ -188,6 +188,7 @@ public static class ShennongShopsBuilder
         counterTan = Mat("Shop_CounterTan", C(0xC99A57), .3f);      //   wooden counter of the open kitchen       // 拱廊大樓 (2026-12-05 photos): Mabs Home Care's curtain
 
         LoadW4Materials();
+        LoadYunongMaterials();
         treePf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Tree.prefab");
         benchPf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/StoneBench.prefab");
     }
@@ -363,6 +364,7 @@ public static class ShennongShopsBuilder
                 finally { rng = shared; }
             }
             BuildGateEastCarPark(Group("E4_校門路口東段_停車場", root.transform));
+            BuildYunongBlock(Group(YunongGroupName, root.transform));   // own random numbers
             FreezeFont();
             SavePrefab(root);
         }

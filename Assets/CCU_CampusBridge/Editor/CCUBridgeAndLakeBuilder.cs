@@ -158,11 +158,9 @@ public static class CCUBridgeAndLakeBuilder
             float x=-6.5f+i*2;float z=tail+5;float y=RoadHeight(z)+.018f;
             Ribbon("Bridge_Entrance_Zebra",p,x,x+.8f,z-1.5f,z+1.5f,RoadHeight(z-1.5f)+.02f,RoadHeight(z+1.5f)+.02f,lineWhite,false);
         }
-        var speed=SignMaterial("Speed25");
-        Cylinder("Speed_Sign_Post",p,new Vector3(12.7f,1.6f,tail+7),.09f,3.2f,metal);
-        var outer=Cylinder("Speed_Limit_Red_Rim",p,new Vector3(12.7f,2.7f,tail+7),.9f,.08f,gold,false);outer.transform.localRotation=Quaternion.Euler(90,0,0);
-        Sign("Campus_Speed_25",p,new Vector3(12.7f,2.7f,tail+6.95f),new Vector2(.75f,.75f),speed);
-        for(float z=tail+4;z<end+54;z+=12){CycleMark(p,9.5f,z,RoadHeight(Mathf.Min(z,end+32))+.025f);}
+        // (the 25 km/h sign by the bridge-foot crosswalk was removed, 2026/12/7)
+        // bike symbols every 12 m; the first one (tail+4) sat on the bridge-foot crosswalk, so they start at tail+16
+        for(float z=tail+16;z<end+54;z+=12){CycleMark(p,9.5f,z,RoadHeight(Mathf.Min(z,end+32))+.025f);}
     }
     static void CycleMark(Transform p,float x,float z,float y){
         foreach(float dz in new[]{-.36f,.36f}){

@@ -1,0 +1,967 @@
+using UnityEngine;
+
+/// <summary>
+/// NPC traffic and pedestrians around the player (made by Tools → 交通 → 建立車流與行人; one in the scene, root object "Traffic").
+///
+/// Vehicles follow the lanes of TrafficNetwork: they keep their distance (Intelligent Driver Model), stop at red lights
+/// (B / C / S, the junctions' TrafficLightController), give way at junctions without lights (side street → main road,
+/// left turns → oncoming traffic), stop for people on crosswalks and for the player.
+/// Pedestrians walk the sidewalks of 神農路 and its side streets, cross at the crosswalks (on the green man at junctions
+/// with lights, when the road is clear elsewhere) and sometimes stop to look at a shop.
+///
+/// Only the area round the player is filled: whatever ends up too far away (and out of sight) is moved to a new spot
+/// nearer the player. Web friendly: no physics queries, no allocation per frame; vehicles and people are kinematic
+/// colliders, so the player bumps into them.
+/// </summary>
+[DefaultExecutionOrder(-50)]
+public class TrafficSystem : MonoBehaviour
+{
+    [SerializeField] TrafficNetwork network;
+
+    [Header("Vehicles")]
+    [SerializeField] TrafficVehicle[] vehiclePrefabs = new TrafficVehicle[0];
+    [SerializeField] float[] vehicleWeights = new float[0];
+    [SerializeField, Range(0, 150)] int vehicleCount = 60;
+    [SerializeField] float vehicleRadius = 190f;
+
+    [Header("Pedestrians")]
+    [SerializeField] Pedestrian pedestrianPrefab;
+    [SerializeField, Range(0, 150)] int pedestrianCount = 70;
+    [SerializeField] float pedestrianRadius = 130f;
+
+    [Header("Colours")]
+    [SerializeField] Material[] carPaints = new Material[0];
+    [SerializeField] Material[] scooterPaints = new Material[0];
+    [SerializeField] Material[] outfits = new Material[0];
+
+    [SerializeField] int seed;
+
+    // ───────────────────────── state ─────────────────────────
+
+    sealed class Car
+    {
+        public TrafficVehicle view;
+        public Transform tr;
+        public bool active;
+        public int seg = -1, next = -1, after = -1, hint;
+        public float s, speed, factor, lateral, baseLateral, halfLen, halfW;
+        public float accMax, decComf, headway, minGap;
+        public Vector3 pos, fwd;
+        public float enterTime, waitSince = -1f, stillTime, blockedTime;
+        public bool mayGo = true, braking;
+        public string why;   // what it's waiting for (for debugging)
+        public int whySeg;
+    }
+
+    enum PedState { Walk, Wait, Browse }
+
+    sealed class Ped
+    {
+        public Pedestrian view;
+        public Transform tr;
+        public bool active;
+        public int edge, dir, hint, fromNode, lastEdge = -1;
+        public float t, speed, baseSpeed, offset, timer, waited, browseCooldown;
+        public float blockedTime; public int blockSide;   // held up by a stopped vehicle: which side of the path it is on
+        public PedState state;
+        public Vector3 pos, fwd;
+        public float shown;
+    }
+
+    Car[] cars = new Car[0];
+    Ped[] peds = new Ped[0];
+    TrafficLightController[] lights;
+    bool[] crosswalkWaiting;   // someone has been waiting a while to cross (crosswalks without a signal)
+    int[] laneIds, pedEdgeIds;
+    float[] laneCum, pedEdgeCum;
+    System.Random rng;
+    Camera cam;
+    readonly Plane[] frustum = new Plane[6];
+    Rigidbody playerRb;
+    Transform playerTr;
+    Vector3 playerPos, playerVel, playerFwd;
+    float blinkClock;
+
+    public static TrafficSystem Instance { get; private set; }
+    public TrafficNetwork Network => network;
+
+    void Awake()
+    {
+        Instance = this;
+        rng = seed != 0 ? new System.Random(seed) : new System.Random();
+    }
+
+    void OnDestroy() { if (Instance == this) Instance = null; }
+
+    void Start()
+    {
+        if (!network || network.segments.Length == 0) { enabled = false; return; }
+        FindPlayer();
+        BindLights();
+        BuildSpawnTables();
+        crosswalkWaiting = new bool[network.crosswalks.Length];
+
+        cars = new Car[vehiclePrefabs.Length > 0 ? vehicleCount : 0];
+        for (int i = 0; i < cars.Length; i++)
+        {
+            var view = Instantiate(vehiclePrefabs[PickWeighted()], transform);
+            view.name = view.name.Replace("(Clone)", "") + "_" + i;
+            var c = new Car { view = view, tr = view.transform, halfLen = view.length / 2f, halfW = view.width / 2f };
+            if (view.bicycle) { c.accMax = 1f; c.decComf = 2.5f; c.headway = 1f; c.minGap = 1f; }
+            else if (view.scooter) { c.accMax = 2.6f; c.decComf = 3.5f; c.headway = .9f; c.minGap = 1.2f; }
+            else { c.accMax = 1.8f; c.decComf = 3f; c.headway = 1.3f; c.minGap = 2f; }
+            view.gameObject.SetActive(false);
+            cars[i] = c;
+        }
+        peds = new Ped[pedestrianPrefab ? pedestrianCount : 0];
+        for (int i = 0; i < peds.Length; i++)
+        {
+            var view = Instantiate(pedestrianPrefab, transform);
+            view.name = "Pedestrian_" + i;
+            view.gameObject.SetActive(false);
+            peds[i] = new Ped { view = view, tr = view.transform };
+        }
+        UpdatePlayer();
+        UpdateFrustum();
+        foreach (var c in cars) SpawnCar(c, true);
+        foreach (var p in peds) SpawnPed(p, true);
+    }
+
+    void FindPlayer()
+    {
+        var moto = FindAnyObjectByType<MotorcycleController>();
+        if (moto) { playerRb = moto.GetComponent<Rigidbody>(); playerTr = moto.transform; }
+        else
+        {
+            var walker = FindAnyObjectByType<FirstPersonController>();
+            if (walker) playerTr = walker.transform;
+        }
+    }
+
+    void BindLights()
+    {
+        lights = new TrafficLightController[network.nodes.Length];
+        var all = FindObjectsByType<TrafficLightController>(FindObjectsInactive.Exclude);
+        for (int n = 0; n < network.nodes.Length; n++)
+        {
+            if (!network.nodes[n].signal) continue;
+            float best = 40f * 40f;
+            foreach (var tl in all)
+            {
+                Vector3 d = tl.transform.position - network.nodes[n].pos; d.y = 0f;
+                if (d.sqrMagnitude < best) { best = d.sqrMagnitude; lights[n] = tl; }
+            }
+        }
+    }
+
+    void BuildSpawnTables()
+    {
+        var segs = network.segments;
+        int lanes = 0;
+        foreach (var s in segs) if (!s.connection && s.length > 10f) lanes++;
+        laneIds = new int[lanes]; laneCum = new float[lanes];
+        float acc = 0f; int k = 0;
+        for (int i = 0; i < segs.Length; i++)
+        {
+            if (segs[i].connection || segs[i].length <= 10f) continue;
+            acc += segs[i].length * RankWeight(segs[i].rank) * Mathf.Pow(segs[i].busy, .6f); laneIds[k] = i; laneCum[k++] = acc;   // busy 4 → ×2.3: more would jam
+        }
+        var edges = network.pedEdges;
+        int pe = 0;
+        foreach (var e in edges) if (e.crosswalk < 0 && e.length > 2f) pe++;
+        pedEdgeIds = new int[pe]; pedEdgeCum = new float[pe];
+        acc = 0f; k = 0;
+        for (int i = 0; i < edges.Length; i++)
+        {
+            if (edges[i].crosswalk >= 0 || edges[i].length <= 2f) continue;
+            acc += edges[i].length * edges[i].busy; pedEdgeIds[k] = i; pedEdgeCum[k++] = acc;
+        }
+    }
+
+    // more traffic on the bigger roads (神農路 most: it's where the game happens)
+    static float RankWeight(int rank) => rank switch { >= 5 => 2.5f, 4 => 3.5f, 3 => 1.5f, 2 => .7f, _ => .5f };
+
+    float Rand() => (float)rng.NextDouble();
+    float Rand(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+
+    int PickWeighted()
+    {
+        float sum = 0f;
+        for (int i = 0; i < vehiclePrefabs.Length; i++) sum += i < vehicleWeights.Length ? vehicleWeights[i] : 1f;
+        float r = Rand() * sum;
+        for (int i = 0; i < vehiclePrefabs.Length; i++)
+        {
+            r -= i < vehicleWeights.Length ? vehicleWeights[i] : 1f;
+            if (r <= 0f) return i;
+        }
+        return vehiclePrefabs.Length - 1;
+    }
+
+    static int PickCum(float[] cum, float r)
+    {
+        int lo = 0, hi = cum.Length - 1;
+        while (lo < hi) { int mid = (lo + hi) / 2; if (cum[mid] < r) lo = mid + 1; else hi = mid; }
+        return lo;
+    }
+
+    Material[] Palette(TrafficPalette p) => p switch
+    {
+        TrafficPalette.CarPaint => carPaints,
+        TrafficPalette.ScooterPaint => scooterPaints,
+        _ => outfits,
+    };
+
+    readonly int[] picks = new int[3];
+
+    // one colour per list for the whole vehicle / person
+    void Recolour(TrafficColorSlot[] slots)
+    {
+        for (int i = 0; i < picks.Length; i++) picks[i] = -1;
+        foreach (var slot in slots)
+        {
+            var pal = Palette(slot.palette);
+            if (!slot.renderer || pal.Length == 0) continue;
+            var mats = slot.renderer.sharedMaterials;
+            if (slot.index < 0 || slot.index >= mats.Length) continue;
+            int k = (int)slot.palette;
+            if (picks[k] < 0) picks[k] = rng.Next(pal.Length);
+            mats[slot.index] = pal[picks[k] % pal.Length];
+            slot.renderer.sharedMaterials = mats;
+        }
+    }
+
+    // ───────────────────────── per frame ─────────────────────────
+
+    void Update()
+    {
+        float dt = Time.deltaTime;
+        if (dt <= 0f) return;
+        UpdatePlayer();
+        UpdateFrustum();
+        blinkClock += dt;
+        UpdateCrosswalks();
+        for (int i = 0; i < cars.Length; i++)
+        {
+            var c = cars[i];
+            if (!c.active) { SpawnCar(c, false); continue; }
+            UpdateCar(c, i, dt);
+        }
+        for (int i = 0; i < peds.Length; i++)
+        {
+            var p = peds[i];
+            if (!p.active) { SpawnPed(p, false); continue; }
+            UpdatePed(p, i, dt);
+        }
+    }
+
+    void UpdatePlayer()
+    {
+        if (!cam || !cam.isActiveAndEnabled) cam = Camera.main;
+        if (playerTr && playerTr.gameObject.activeInHierarchy)
+        {
+            playerPos = playerRb ? playerRb.position : playerTr.position;
+            playerVel = playerRb ? playerRb.linearVelocity : Vector3.zero;
+            playerFwd = playerTr.forward;
+        }
+        else if (cam)
+        {
+            playerPos = cam.transform.position; playerVel = Vector3.zero; playerFwd = cam.transform.forward;
+        }
+    }
+
+    void UpdateFrustum()
+    {
+        if (cam) GeometryUtility.CalculateFrustumPlanes(cam, frustum);
+    }
+
+    bool Visible(Vector3 p, float size)
+    {
+        if (!cam) return false;
+        return GeometryUtility.TestPlanesAABB(frustum, new Bounds(p + Vector3.up * size * .5f, Vector3.one * size * 1.5f));
+    }
+
+    static float FlatDist(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
+
+    // ───────────────────────── vehicles ─────────────────────────
+
+    int Choose(int seg)
+    {
+        if (seg < 0) return -1;
+        var s = network.segments[seg];
+        if (s.next == null || s.next.Length == 0) return -1;
+        if (s.connection) return s.next[0];
+        float sum = 0f;
+        foreach (int n in s.next) sum += ChoiceWeight(n);
+        float r = Rand() * sum;
+        foreach (int n in s.next) { r -= ChoiceWeight(n); if (r <= 0f) return n; }
+        return s.next[s.next.Length - 1];
+    }
+
+    float ChoiceWeight(int conn)
+    {
+        var c = network.segments[conn];
+        int to = c.next != null && c.next.Length > 0 ? c.next[0] : -1;
+        if (to < 0) return TurnWeight(c.turn);
+        var t = network.segments[to];
+        return TurnWeight(c.turn) * RankWeight(t.rank) * Mathf.Sqrt(t.busy);   // drawn towards the shop street
+    }
+
+    static float TurnWeight(TrafficNetwork.Turn t) => t switch
+    {
+        TrafficNetwork.Turn.Straight => 3f,
+        TrafficNetwork.Turn.UTurn => 1f,
+        _ => 1.4f,
+    };
+
+    bool SpawnCar(Car c, bool initial)
+    {
+        if (laneIds.Length == 0) return false;
+        var segs = network.segments;
+        for (int attempt = 0; attempt < (initial ? 40 : 6); attempt++)
+        {
+            int seg = laneIds[PickCum(laneCum, Rand() * laneCum[laneCum.Length - 1])];
+            var sg = segs[seg];
+            if (c.view.bicycle && !sg.connection && sg.laneIndex != sg.laneCount - 1) continue;   // bicycles start in the outer lane
+            float s = Rand(c.halfLen + 2f, sg.length - c.halfLen - 4f);
+            int hint = 0;
+            Vector3 pos = TrafficNetwork.Sample(sg.p, sg.d, s, ref hint, out Vector3 dir);
+            float dist = FlatDist(pos, playerPos);
+            if (dist > vehicleRadius || dist < (initial ? 25f : 70f)) continue;
+            if (!initial && dist < 160f && Visible(pos, 3f)) continue;
+            bool clear = true;
+            foreach (var o in cars)
+            {
+                if (!o.active || o == c) continue;
+                if (o.seg == seg && Mathf.Abs(o.s - s) < 10f + o.halfLen + c.halfLen) { clear = false; break; }
+                if ((o.pos - pos).sqrMagnitude < 100f) { clear = false; break; }
+            }
+            if (!clear) continue;
+
+            c.seg = seg; c.s = s; c.hint = hint;
+            c.next = Choose(seg); c.after = Choose(c.next);
+            c.factor = c.view.bicycle ? Rand(.8f, 1.2f) : c.view.scooter ? Rand(.95f, 1.15f) : Rand(.85f, 1.05f);
+            // bicycles ride along the right edge; scooters keep to the right of the outer lane, or anywhere in an inner one
+            bool outer = sg.laneIndex == sg.laneCount - 1;
+            c.lateral = c.view.bicycle ? (outer ? Rand(.95f, 1.3f) : Rand(.6f, 1f))
+                : c.view.scooter ? (outer ? Rand(.5f, 1.1f) : Rand(-.6f, .6f)) : Rand(-.15f, .15f);
+            c.baseLateral = c.lateral;
+            c.speed = Desired(c, seg) * Rand(.5f, .9f);
+            c.enterTime = Time.time; c.waitSince = -1f; c.stillTime = 0f; c.blockedTime = 0f; c.mayGo = true;
+            c.active = true;
+            Recolour(c.view.colorSlots);
+            c.view.gameObject.SetActive(true);
+            Place(c, true);
+            return true;
+        }
+        return false;
+    }
+
+    void Despawn(Car c)
+    {
+        c.active = false; c.seg = -1;
+        c.view.gameObject.SetActive(false);
+    }
+
+    void Place(Car c, bool snap)
+    {
+        var sg = network.segments[c.seg];
+        Vector3 p = TrafficNetwork.Sample(sg.p, sg.d, c.s, ref c.hint, out Vector3 dir);
+        // look a little ahead (possibly into the next segment) so turns start smoothly
+        Vector3 ahead = PointAhead(c, c.halfLen + 1f);
+        Vector3 head = ahead - p; head.y = 0f;
+        if (head.sqrMagnitude < .01f) head = dir;
+        head.Normalize();
+        Vector3 right = new Vector3(head.z, 0f, -head.x);
+        c.pos = p + right * c.lateral;
+        var rot = Quaternion.LookRotation(head);
+        c.fwd = head;
+        c.tr.SetPositionAndRotation(c.pos, snap ? rot : Quaternion.Slerp(c.tr.rotation, rot, Mathf.Min(1f, Time.deltaTime * 12f)));
+    }
+
+    Vector3 PointAhead(Car c, float dist)
+    {
+        var segs = network.segments;
+        int seg = c.seg; float s = c.s + dist;
+        int k = 0;
+        while (seg >= 0 && s > segs[seg].length && k < 2)
+        {
+            s -= segs[seg].length;
+            seg = k == 0 ? c.next : c.after;
+            k++;
+        }
+        if (seg < 0) { seg = c.seg; s = segs[seg].length; }
+        int h = 0;
+        return TrafficNetwork.Sample(segs[seg].p, segs[seg].d, s, ref h, out _);
+    }
+
+    float LightOf(int node, int group, out TrafficLightController.Light state)
+    {
+        state = TrafficLightController.Light.Green;
+        var tl = node >= 0 && node < lights.Length ? lights[node] : null;
+        if (!tl) return 999f;
+        state = group == 0 ? tl.MainRoad : tl.CrossStreet;
+        return tl.TimeLeftInPhase;
+    }
+
+    // Intelligent Driver Model: acceleration with a desired speed v0, a gap to whatever is ahead and its speed
+    static float Idm(Car c, float v0, float gap, float vLead)
+    {
+        float v = c.speed;
+        float free = v0 > .1f ? 1f - Mathf.Pow(v / v0, 4f) : -1f;
+        if (gap > 500f) return c.accMax * free;
+        if (gap < .1f) return -9f;
+        float sStar = c.minGap + Mathf.Max(0f, v * c.headway + v * (v - vLead) / (2f * Mathf.Sqrt(c.accMax * c.decComf)));
+        float a = c.accMax * (free - (sStar / gap) * (sStar / gap));
+        return Mathf.Max(a, -9f);
+    }
+
+    void UpdateCar(Car c, int index, float dt)
+    {
+        var segs = network.segments;
+        var sg = segs[c.seg];
+        float remain = sg.length - c.s;
+
+        // too far away, or stuck for long out of sight: start again somewhere nearer
+        float distPlayer = FlatDist(c.pos, playerPos);
+        bool seen = Visible(c.pos, 3f);
+        if ((distPlayer > vehicleRadius + 30f && !seen) || distPlayer > vehicleRadius + 120f || (c.stillTime > 45f && !seen))
+        {
+            Despawn(c); SpawnCar(c, false); return;
+        }
+
+        // desired speed: this segment's, and slow enough to take the next one
+        float v0 = Desired(c, c.seg);
+        if (c.next >= 0)
+        {
+            float vn = Desired(c, c.next);
+            float room = Mathf.Max(0f, remain - c.halfLen);
+            v0 = Mathf.Min(v0, Mathf.Sqrt(vn * vn + 2f * c.decComf * .8f * room));
+        }
+        float acc = Idm(c, v0, 1000f, 0f);
+
+        // whatever is ahead
+        float nextLen = c.next >= 0 ? segs[c.next].length : 0f;
+        float wantLateral = c.baseLateral;
+        foreach (var o in cars)
+        {
+            if (!o.active || o == c) continue;
+            float gap = -1f;
+            if (o.seg == c.seg)
+            {
+                if (o.s > c.s) gap = o.s - c.s;
+                else
+                {
+                    // just passed a bicycle: stay over until clear of it
+                    if (o.view.bicycle && !c.view.bicycle && c.s - o.s < c.halfLen + o.halfLen + 1.5f) wantLateral = Mathf.Min(wantLateral, c.lateral);
+                    continue;
+                }
+            }
+            else if (o.seg == c.next) gap = remain + o.s;
+            else if (o.seg == c.after && c.next >= 0) gap = remain + nextLen + o.s;
+            else if (o.next == c.seg || (o.after == c.seg && o.next >= 0 && segs[o.next].connection)) continue;   // behind us
+            if (gap >= 0f)
+            {
+                // side by side in the lane (passing, or being passed): not in each other's way
+                if (!segs[o.seg].connection && Mathf.Abs(c.lateral - o.lateral) > c.halfW + o.halfW + .2f) continue;
+                // a bicycle ahead in the lane: move over and pass it inside the lane (cars and scooters; not in junctions)
+                if (o.view.bicycle && !c.view.bicycle && o.seg == c.seg && !sg.connection && gap < 30f)
+                    wantLateral = Mathf.Min(wantLateral, Mathf.Max(o.lateral - c.halfW - o.halfW - PassMargin, -PassLimit));
+                if (gap < 80f) acc = Mathf.Min(acc, Idm(c, v0, gap - c.halfLen - o.halfLen, o.speed));
+                continue;
+            }
+            // anything else in our path (crossing traffic)
+            if (sg.connection && segs[o.seg].connection && segs[o.seg].node == sg.node &&
+                (c.enterTime < o.enterTime || (c.enterTime == o.enterTime && cars.Length > 0 && index < IndexOf(o))))
+                continue;   // both in the junction: whoever came in first goes on
+            acc = Mathf.Min(acc, Probe(c, v0, o.pos, o.fwd, o.speed, o.halfLen, o.halfW));
+        }
+        bool creep = sg.connection && (c.stillTime > 6f || Time.time - c.enterTime > 12f);   // stuck in the junction a while: edge on out
+        // people out on a crosswalk, unless they're already waiting for a vehicle stopped in their way (then it goes first)
+        foreach (var p in peds)
+            if (!creep && p.active && p.state == PedState.Walk && p.blockedTime < .3f && network.pedEdges[p.edge].crosswalk >= 0)
+                acc = Mathf.Min(acc, Probe(c, v0, p.pos, p.fwd, 0f, .3f, .3f));
+        bool dodgePlayer = false;
+        if (playerTr)
+        {
+            float pa = Probe(c, v0, playerPos, playerFwd, Vector3.Dot(playerVel, playerFwd), 1f, .4f, .1f);
+            acc = Mathf.Min(acc, pa);
+            // the player stopped in the way: ease over to pass (a scooter more than a car)
+            if (pa < 0f && playerVel.sqrMagnitude < .25f && !sg.connection)
+            {
+                dodgePlayer = true;
+                float side = (playerPos.x - c.pos.x) * c.fwd.z - (playerPos.z - c.pos.z) * c.fwd.x;   // + = on our right
+                float lim = c.view.scooter || c.view.bicycle ? 1.2f : .6f;
+                c.lateral = Mathf.MoveTowards(c.lateral, side > 0f ? -lim : lim, dt * .8f);
+            }
+        }
+        // otherwise drift to where it likes to ride (or over, to pass a bicycle) — quicker out than back
+        if (!dodgePlayer && c.lateral != wantLateral)
+            c.lateral = Mathf.MoveTowards(c.lateral, wantLateral, dt * (wantLateral < c.lateral ? 1f : .5f));
+
+        // stop line, junction rules
+        if (!sg.connection)
+        {
+            bool go = MayEnter(c, sg, remain, seen, distPlayer);
+            c.mayGo = go;
+            if (!go) acc = Mathf.Min(acc, Idm(c, v0, remain - c.halfLen - .3f, 0f));
+            if (!go && c.speed < .5f && remain - c.halfLen < 4f) { if (c.waitSince < 0f) c.waitSince = Time.time; }
+            else if (go && c.speed > 1.5f) c.waitSince = -1f;   // only once it's really going (not a moment's gap)
+        }
+        else c.mayGo = true;
+
+        // people on crosswalks
+        if (!creep)
+        {
+            acc = Mathf.Min(acc, CrosswalkStop(c, v0, c.seg, c.s, 0f));
+            if (c.next >= 0) acc = Mathf.Min(acc, CrosswalkStop(c, v0, c.next, 0f, remain));
+            if (c.after >= 0 && c.next >= 0) acc = Mathf.Min(acc, CrosswalkStop(c, v0, c.after, 0f, remain + nextLen));
+        }
+
+        // move
+        float oldSpeed = c.speed;
+        c.speed = Mathf.Max(0f, c.speed + acc * dt);
+        float ds = (oldSpeed + c.speed) * .5f * dt;
+        c.s += ds;
+        c.braking = acc < -.8f || c.speed < .3f;
+        c.stillTime = c.speed < .2f ? c.stillTime + dt : 0f;
+
+        while (c.s >= segs[c.seg].length)
+        {
+            var cur = segs[c.seg];
+            if (c.next < 0)
+            {
+                // leave the map out of sight; or, if the player is watching, after waiting a while (a queue would
+                // otherwise back up behind it, out over the crosswalk and the junction)
+                if (cur.sink && (!seen || distPlayer > 60f || c.stillTime > 8f)) { Despawn(c); return; }
+                c.s = cur.length; c.speed = 0f;
+                break;
+            }
+            c.s -= cur.length;
+            c.seg = c.next; c.next = c.after; c.after = Choose(c.next);
+            c.hint = 0;
+            c.enterTime = Time.time; c.waitSince = -1f;
+        }
+
+        Place(c, false);
+        c.view.SpinWheels(ds);
+        int blink = 0;
+        var turnSeg = sg.connection ? sg : (c.next >= 0 && remain < 40f ? segs[c.next] : null);
+        if (turnSeg != null && turnSeg.connection)
+            blink = turnSeg.turn == TrafficNetwork.Turn.Right ? 1 : turnSeg.turn == TrafficNetwork.Turn.Left || turnSeg.turn == TrafficNetwork.Turn.UTurn ? -1 : 0;
+        c.view.SetLights(c.braking, blink, Mathf.Repeat(blinkClock + index * .13f, .8f) < .4f);
+    }
+
+    const float PassMargin = .35f, PassLimit = 1.05f;   // side clearance when passing a bicycle; how far left of the lane centre to go
+
+    // the speed this vehicle would like on a segment: the road's, or a bicycle's own limit
+    float Desired(Car c, int seg)
+    {
+        float v = network.segments[seg].speed;
+        if (c.view.maxSpeed > 0f) v = Mathf.Min(v, c.view.maxSpeed);
+        return v * c.factor;
+    }
+
+    int IndexOf(Car o) { for (int i = 0; i < cars.Length; i++) if (cars[i] == o) return i; return -1; }
+
+    // something at position p, heading f, in the way? (a box half length hl along f, half width hw)
+    float Probe(Car c, float v0, Vector3 p, Vector3 f, float speed, float hl, float hw, float margin = .3f)
+    {
+        float rx = p.x - c.pos.x, rz = p.z - c.pos.z;
+        float ahead = rx * c.fwd.x + rz * c.fwd.z;
+        float look = 8f + c.speed * 3f;
+        if (ahead <= 0f || ahead > look + c.halfLen + hl) return 1000f;
+        float side = Mathf.Abs(rx * c.fwd.z - rz * c.fwd.x);
+        float cosA = Mathf.Abs(f.x * c.fwd.x + f.z * c.fwd.z), sinA = Mathf.Abs(f.x * c.fwd.z - f.z * c.fwd.x);
+        float otherLat = sinA * hl + cosA * hw, otherLong = cosA * hl + sinA * hw;
+        if (side > c.halfW + otherLat + margin) return 1000f;
+        float gap = ahead - c.halfLen - otherLong;
+        float vLead = Mathf.Max(0f, speed * (f.x * c.fwd.x + f.z * c.fwd.z));
+        return Idm(c, v0, gap, vLead);
+    }
+
+    float CrosswalkStop(Car c, float v0, int seg, float fromS, float offset)
+    {
+        var sg = network.segments[seg];
+        if (sg.crosswalks == null) return 1000f;
+        float acc = 1000f;
+        for (int k = 0; k < sg.crosswalks.Length; k++)
+        {
+            int cw = sg.crosswalks[k];
+            // people waiting to cross (a while): stop and let them, but after standing a while, go (then they wait).
+            // People already walking on it are only stopped for when they're in our path (the probe above), so a stream
+            // of people on a wide crosswalk doesn't hold every lane.
+            if (!(crosswalkWaiting[cw] && c.stillTime < 6f)) continue;
+            float d = offset + sg.crosswalkS[k] - fromS - c.halfLen - .8f;
+            if (d < -.5f || d > 40f) continue;
+            if (c.speed * c.speed / (2f * 6f) > d + .5f) continue;   // too late to stop: drive on
+            acc = Mathf.Min(acc, Idm(c, v0, Mathf.Max(d, .11f), 0f));
+        }
+        return acc;
+    }
+
+    bool MayEnter(Car c, TrafficNetwork.Segment lane, float remain, bool seen, float distPlayer)
+    {
+        if (c.next < 0) return lane.sink && (!seen || distPlayer > 60f);
+        float toLine = remain - c.halfLen;
+        if (toLine > 60f) return true;
+        float stopNeed = c.speed * c.speed / (2f * 4.5f);
+        bool canStop = toLine > stopNeed - .5f || c.speed < 1f;
+
+        if (lane.signalGroup >= 0)
+        {
+            LightOf(lane.node, lane.signalGroup, out var light);
+            if (light == TrafficLightController.Light.Red && canStop) { c.why = "red"; return false; }
+            if (light == TrafficLightController.Light.Yellow && toLine > c.speed * c.speed / (2f * 3.2f)) { c.why = "yellow"; return false; }
+        }
+        if (!canStop) return true;                                  // committed
+        if (toLine > Mathf.Max(12f, c.speed * 3f)) return true;     // not there yet: decide nearer the line
+
+        var conn = network.segments[c.next];
+        float waited = c.waitSince >= 0f ? Time.time - c.waitSince : 0f;
+        if (Blocked(c, conn, remain, waited)) { c.why = blockName; c.whySeg = blockSeg; return false; }
+
+        // don't drive into the junction if there's no room on the far side
+        int to = conn.next != null && conn.next.Length > 0 ? conn.next[0] : -1;
+        foreach (var o in cars)
+        {
+            if (!o.active || o == c) continue;
+            if (to >= 0 && o.seg == to && o.s < o.halfLen + c.halfLen * 2f + 1.5f && o.speed < 1.5f) { c.why = "box"; return false; }
+        }
+        return true;
+    }
+
+    string blockName; int blockSeg;   // debugging: why the last Blocked() said yes
+
+    bool Blocked(Car c, TrafficNetwork.Segment conn, float remain, float waited)
+    {
+        if (conn.conflicts == null) return false;
+        var segs = network.segments;
+        for (int k = 0; k < conn.conflicts.Length; k++)
+        {
+            int cs = conn.conflicts[k];
+            var other = segs[cs];
+            float myClear = Mathf.Sqrt(2f * Mathf.Max(1f, remain + conn.conflictS[k] + c.halfLen) / c.accMax) + 1.2f;
+            foreach (var o in cars)
+            {
+                if (!o.active || o == c) continue;
+                if (o.seg == cs)
+                {
+                    if (o.s < conn.conflictOtherS[k] + o.halfLen + 1.5f) { blockName = "inside"; blockSeg = cs; return true; }   // in the junction, not past us yet
+                    continue;
+                }
+                if (o.next != cs || segs[o.seg].connection) continue;
+                float oRemain = segs[o.seg].length - o.s - o.halfLen;
+                // courtesy: someone on the smaller road has been waiting at the line a long while (longer than us): let them out
+                if (other.level < conn.level && o.speed < 1.5f && segs[o.seg].signalGroup < 0 && oRemain < 3f && o.waitSince >= 0f && Time.time - o.waitSince > 10f && (c.waitSince < 0f || o.waitSince < c.waitSince) &&
+                    c.speed * c.speed / (2f * 3f) < remain - c.halfLen)
+                { blockName = "courtesy"; blockSeg = cs; return true; }
+                if (!o.mayGo) continue;
+                if (other.level > conn.level)
+                {
+                    // both standing at the line: whoever has waited longer goes first (else the side road starves the main one)
+                    if (oRemain < 4f && o.speed < 1.5f && o.waitSince >= 0f && (c.waitSince < 0f || o.waitSince < c.waitSince))
+                    { blockName = "first"; blockSeg = cs; return true; }
+                    if (waited > 12f) continue;   // been waiting a long time: nose out
+                    if (o.speed < .5f && o.stillTime > 2f) continue;   // it's standing (letting people cross): not coming
+                    float eta = (oRemain + conn.conflictOtherS[k]) / Mathf.Max(o.speed, 1f);
+                    if (oRemain < 4f || eta < myClear) { blockName = "priority"; blockSeg = cs; return true; }
+                }
+                else if (other.level == conn.level)
+                {
+                    // same rank: first come, first served
+                    if (o.waitSince >= 0f && (c.waitSince < 0f || o.waitSince < c.waitSince)) { blockName = "first"; blockSeg = cs; return true; }
+                    if (o.waitSince < 0f && c.waitSince < 0f && oRemain < remain - c.halfLen - 1f && oRemain < 8f) { blockName = "nearer"; blockSeg = cs; return true; }
+                }
+            }
+        }
+        return false;
+    }
+
+    // ───────────────────────── pedestrians ─────────────────────────
+
+    void UpdateCrosswalks()
+    {
+        for (int i = 0; i < crosswalkWaiting.Length; i++) crosswalkWaiting[i] = false;
+        var edges = network.pedEdges;
+        foreach (var p in peds)
+        {
+            if (!p.active) continue;
+            int cw = edges[p.edge].crosswalk;
+            if (cw < 0) continue;
+            if (p.state == PedState.Wait && p.waited > 7f && network.crosswalks[cw].signalNode < 0) crosswalkWaiting[cw] = true;
+        }
+    }
+
+    // in the way ahead of the bike (treasure: people there walk slower)
+    bool InFrontOfPlayer(Vector3 pos)
+    {
+        float dx = pos.x - playerPos.x, dz = pos.z - playerPos.z;
+        float fx = playerFwd.x, fz = playerFwd.z, f = Mathf.Sqrt(fx * fx + fz * fz);
+        if (f < 1e-4f) return false;
+        fx /= f; fz /= f;
+        float ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
+        return ahead > 0f && ahead < 30f && Mathf.Abs(side) < 12f;
+    }
+
+    bool SpawnPed(Ped p, bool initial)
+    {
+        if (pedEdgeIds.Length == 0) return false;
+        var edges = network.pedEdges;
+        for (int attempt = 0; attempt < (initial ? 40 : 6); attempt++)
+        {
+            int e = pedEdgeIds[PickCum(pedEdgeCum, Rand() * pedEdgeCum[pedEdgeCum.Length - 1])];
+            var ed = edges[e];
+            float t = Rand(.5f, ed.length - .5f);
+            int hint = 0;
+            Vector3 pos = TrafficNetwork.Sample(ed.p, ed.d, t, ref hint, out _);
+            float dist = FlatDist(pos, playerPos);
+            if (dist > pedestrianRadius || dist < (initial ? 12f : 45f)) continue;
+            if (!initial && dist < 110f && Visible(pos, 2f)) continue;
+            p.edge = e; p.t = t; p.hint = hint;
+            p.dir = Rand() < .5f ? 1 : -1;
+            p.fromNode = p.dir > 0 ? ed.a : ed.b;
+            p.lastEdge = -1;
+            p.baseSpeed = Rand(1.05f, 1.5f);
+            p.speed = p.baseSpeed;
+            p.offset = Rand(-.25f, 1f) * ed.halfWidth;
+            p.state = PedState.Walk; p.timer = 0f; p.waited = 0f; p.browseCooldown = Rand(5f, 30f);
+            p.active = true;
+            if (p.view.hairLong) p.view.hairLong.SetActive(Rand() < .45f);
+            p.tr.localScale = Vector3.one * Rand(.93f, 1.07f);
+            Recolour(p.view.colorSlots);
+            p.view.gameObject.SetActive(true);
+            PlacePed(p, true, 0f);
+            return true;
+        }
+        return false;
+    }
+
+    void PlacePed(Ped p, bool snap, float dt)
+    {
+        var ed = network.pedEdges[p.edge];
+        Vector3 c = TrafficNetwork.Sample(ed.p, ed.d, p.t, ref p.hint, out Vector3 dir);
+        Vector3 f = dir * p.dir; f.y = 0f;
+        if (f.sqrMagnitude < 1e-4f) f = p.fwd;
+        f.Normalize();
+        Vector3 right = new Vector3(f.z, 0f, -f.x);
+        p.pos = c + right * p.offset;
+        Vector3 look = f;
+        if (p.state == PedState.Browse && ed.shopSide != Vector3.zero) look = ed.shopSide;
+        p.fwd = f;
+        var rot = Quaternion.LookRotation(look);
+        p.tr.SetPositionAndRotation(p.pos, snap ? rot : Quaternion.Slerp(p.tr.rotation, rot, Mathf.Min(1f, dt * 6f)));
+    }
+
+    void UpdatePed(Ped p, int index, float dt)
+    {
+        float dist = FlatDist(p.pos, playerPos);
+        bool seen = Visible(p.pos, 2f);
+        if ((dist > pedestrianRadius + 20f && !seen) || dist > pedestrianRadius + 80f) { p.active = false; p.view.gameObject.SetActive(false); SpawnPed(p, false); return; }
+
+        var edges = network.pedEdges;
+        var ed = edges[p.edge];
+        float moving = 0f;
+        switch (p.state)
+        {
+            case PedState.Browse:
+                p.timer -= dt;
+                if (p.timer <= 0f) p.state = PedState.Walk;
+                break;
+            case PedState.Wait:
+                p.waited += dt;
+                p.timer -= dt;
+                if (p.timer <= 0f && MayCross(p, ed)) { p.state = PedState.Walk; p.speed = p.baseSpeed * 1.3f; }
+                break;
+            default:
+                float want = ed.crosswalk >= 0 ? p.baseSpeed * 1.3f : p.baseSpeed;
+                if (PlayerStats.PedestrianSpeedFactor < 1f && InFrontOfPlayer(p.pos)) want *= PlayerStats.PedestrianSpeedFactor;   // treasure
+                float free = PedFree(p, index);
+                float v = Mathf.Min(want, free);
+                if (p.blockedTime > 1f)
+                {
+                    float target = -p.blockSide * ed.halfWidth * 1.3f;
+                    p.offset = Mathf.MoveTowards(p.offset, target, dt * .9f);
+                    if (Mathf.Abs(p.offset - target) < .05f) p.blockSide = -p.blockSide;   // still in the way: try the other side
+                }
+                p.speed = Mathf.MoveTowards(p.speed, v, dt * 3f);
+                p.t += p.speed * dt * p.dir;
+                moving = p.speed;
+                if (ed.shopSide != Vector3.zero && ed.crosswalk < 0)
+                {
+                    p.browseCooldown -= p.speed * dt;
+                    if (p.browseCooldown <= 0f)
+                    {
+                        p.browseCooldown = Rand(25f, 90f);
+                        if (Rand() < .5f) { p.state = PedState.Browse; p.timer = Rand(2f, 6f); }
+                    }
+                }
+                if (p.t <= 0f || p.t >= ed.length) ArriveAtNode(p);
+                break;
+        }
+        PlacePed(p, false, dt);
+        p.view.Animate(moving, dt);
+    }
+
+    void ArriveAtNode(Ped p)
+    {
+        var edges = network.pedEdges;
+        var ed = edges[p.edge];
+        int node = p.dir > 0 ? ed.b : ed.a;
+        var nd = network.pedNodes[node];
+        // a dead end (into the campus, along a side street): out of sight, they've gone in somewhere; else they turn round
+        if (nd.edges.Length == 1 && FlatDist(p.pos, playerPos) > 25f && !Visible(p.pos, 2f))
+        {
+            p.active = false; p.view.gameObject.SetActive(false); SpawnPed(p, false);
+            return;
+        }
+        // pick the way on: not straight back unless it's a dead end; crossing the road now and then
+        float sum = 0f;
+        foreach (int e in nd.edges) sum += PedWeight(p, e);
+        int pick = p.edge;
+        if (sum > 0f)
+        {
+            float r = Rand() * sum;
+            foreach (int e in nd.edges) { r -= PedWeight(p, e); if (r <= 0f) { pick = e; break; } }
+        }
+        p.lastEdge = p.edge;
+        p.edge = pick;
+        var ne = edges[pick];
+        p.dir = ne.a == node ? 1 : -1;
+        p.t = p.dir > 0 ? 0f : ne.length;
+        p.hint = p.dir > 0 ? 0 : ne.p.Length - 2;
+        p.fromNode = node;
+        if (ne.crosswalk >= 0)
+        {
+            p.state = PedState.Wait; p.waited = 0f; p.timer = Rand(.2f, 1.5f); p.speed = 0f;
+            p.offset = Rand(-.8f, 1f) * ne.halfWidth;
+        }
+        else if (ed.crosswalk >= 0 || Mathf.Abs(p.offset) > ne.halfWidth) p.offset = Rand(-.25f, 1f) * ne.halfWidth;
+    }
+
+    float PedWeight(Ped p, int e)
+    {
+        var ne = network.pedEdges[e];
+        if (e == p.edge) return network.pedNodes[p.dir > 0 ? network.pedEdges[p.edge].b : network.pedEdges[p.edge].a].edges.Length == 1 ? 1f : .02f;
+        if (ne.crosswalk >= 0) return (p.lastEdge >= 0 && network.pedEdges[p.lastEdge].crosswalk >= 0 ? .05f : .45f) * Mathf.Sqrt(ne.busy);
+        return ne.busy;
+    }
+
+    // how fast can this person walk without bumping into someone or something
+    float PedFree(Ped p, int index)
+    {
+        float v = 10f;
+        bool blocked = false;
+        foreach (var o in peds)
+        {
+            if (!o.active || o == p) continue;
+            float rx = o.pos.x - p.pos.x, rz = o.pos.z - p.pos.z;
+            float ahead = rx * p.fwd.x + rz * p.fwd.z;
+            if (ahead <= 0f || ahead > 1.4f) continue;
+            float side = Mathf.Abs(rx * p.fwd.z - rz * p.fwd.x);
+            if (side > .55f) continue;
+            if (p.fwd.x * o.fwd.x + p.fwd.z * o.fwd.z < .2f) continue;   // coming the other way: they pass
+            float ov = o.state == PedState.Walk ? o.speed : 0f;
+            v = Mathf.Min(v, ahead < .7f ? Mathf.Min(ov, .2f) : ov + .1f);
+        }
+        foreach (var c in cars)
+        {
+            if (!c.active) continue;
+            float rx = p.pos.x - c.pos.x, rz = p.pos.z - c.pos.z;
+            float along = rx * c.fwd.x + rz * c.fwd.z, side = rx * c.fwd.z - rz * c.fwd.x;
+            // where this person will be in a moment, in the car's frame
+            float nx = rx + p.fwd.x * 1.2f, nz = rz + p.fwd.z * 1.2f;
+            float nAlong = nx * c.fwd.x + nz * c.fwd.z, nSide = nx * c.fwd.z - nz * c.fwd.x;
+            bool inNow = Mathf.Abs(along) < c.halfLen + .4f && Mathf.Abs(side) < c.halfW + .4f;
+            bool inNext = Mathf.Abs(nAlong) < c.halfLen + .5f && Mathf.Abs(nSide) < c.halfW + .5f;
+            if (inNext && !inNow)
+            {
+                v = 0f;
+                // a vehicle stopped across the crosswalk: step round it (the side of our path it isn't on)
+                if (c.speed < .5f)
+                {
+                    float rx2 = c.pos.x - p.pos.x, rz2 = c.pos.z - p.pos.z;
+                    p.blockSide = rx2 * p.fwd.z - rz2 * p.fwd.x > 0f ? 1 : -1;
+                    blocked = true;
+                }
+            }
+        }
+        if (playerTr)
+        {
+            float rx = playerPos.x - p.pos.x, rz = playerPos.z - p.pos.z;
+            float ahead = rx * p.fwd.x + rz * p.fwd.z, side = Mathf.Abs(rx * p.fwd.z - rz * p.fwd.x);
+            if (ahead > 0f && ahead < 2.2f && side < 1f) v = 0f;
+        }
+        p.blockedTime = blocked ? p.blockedTime + Time.deltaTime : 0f;
+        return v;
+    }
+
+    bool MayCross(Ped p, TrafficNetwork.PedEdge ed)
+    {
+        var cw = network.crosswalks[ed.crosswalk];
+        if (cw.signalNode >= 0)
+        {
+            var tl = cw.signalNode < lights.Length ? lights[cw.signalNode] : null;
+            if (tl)
+            {
+                // only step off while there's time to get across before the cars get green (神農路 is 27 m kerb to kerb)
+                if (cw.roadGroup == 0)
+                    return tl.MainRoad == TrafficLightController.Light.Red && tl.CrossStreet == TrafficLightController.Light.Green && tl.TimeLeftInPhase > 9f;
+                return tl.CrossStreet == TrafficLightController.Light.Red && tl.MainRoad == TrafficLightController.Light.Green && tl.TimeLeftInPhase > 12f;
+            }
+        }
+        // no signal: wait until nothing is coming (after a while, cars that can still stop will stop)
+        Vector3 a = ed.p[0], b = ed.p[ed.p.Length - 1];
+        foreach (var c in cars)
+        {
+            if (!c.active) continue;
+            float d = DistToSegment(c.pos, a, b);
+            if (d < c.halfLen + 1.5f) return false;   // on it
+            // a vehicle has been held up here a while: let it go first (unless we've been waiting even longer)
+            if (c.speed < .8f && c.stillTime > 6f && d < c.halfLen + 10f && p.waited < 30f) return false;
+            if (d > 60f || c.speed < .8f) continue;
+            Vector3 to = ClosestOnSegment(c.pos, a, b) - c.pos;
+            if (to.x * c.fwd.x + to.z * c.fwd.z <= 0f) continue;   // going away
+            float need = p.waited > 7f ? c.speed * c.speed / (2f * 4f) + c.halfLen + 3f : 6f + c.speed * 3.5f;
+            if (d < need) return false;
+        }
+        if (playerTr && playerVel.sqrMagnitude > 1f)
+        {
+            float d = DistToSegment(playerPos, a, b);
+            Vector3 to = ClosestOnSegment(playerPos, a, b) - playerPos;
+            if (d < 25f && to.x * playerVel.x + to.z * playerVel.z > 0f) return false;
+        }
+        return true;
+    }
+
+    static Vector3 ClosestOnSegment(Vector3 p, Vector3 a, Vector3 b)
+    {
+        Vector3 ab = b - a; ab.y = 0f;
+        float t = Mathf.Clamp01(((p.x - a.x) * ab.x + (p.z - a.z) * ab.z) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+        return a + ab * t;
+    }
+
+    static float DistToSegment(Vector3 p, Vector3 a, Vector3 b) => FlatDist(p, ClosestOnSegment(p, a, b));
+
+    // ───────────────────────── editor view ─────────────────────────
+
+    void OnDrawGizmosSelected()
+    {
+        if (!network) return;
+        foreach (var s in network.segments)
+        {
+            Gizmos.color = s.connection ? new Color(1f, .8f, .2f) : s.signalGroup >= 0 ? new Color(1f, .3f, .3f) : new Color(.2f, .8f, 1f);
+            for (int i = 0; i + 1 < s.p.Length; i++) Gizmos.DrawLine(s.p[i] + Vector3.up * .3f, s.p[i + 1] + Vector3.up * .3f);
+            if (!s.connection && s.p.Length > 1)
+            {
+                Vector3 e = s.p[s.p.Length - 1] + Vector3.up * .3f, d = (s.p[s.p.Length - 1] - s.p[s.p.Length - 2]).normalized;
+                Gizmos.DrawLine(e, e - d * 1.2f + new Vector3(d.z, 0f, -d.x) * .6f);
+            }
+        }
+        Gizmos.color = new Color(.4f, 1f, .4f);
+        foreach (var e in network.pedEdges)
+        {
+            if (e.crosswalk >= 0) Gizmos.color = Color.white; else Gizmos.color = new Color(.4f, 1f, .4f);
+            for (int i = 0; i + 1 < e.p.Length; i++) Gizmos.DrawLine(e.p[i] + Vector3.up * .2f, e.p[i + 1] + Vector3.up * .2f);
+        }
+    }
+}

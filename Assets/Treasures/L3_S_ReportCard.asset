@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63ac10d17cf824a48841e008e71e4171, type: 3}
+  m_Name: L3_S_ReportCard
+  m_EditorClassIdentifier: Assembly-CSharp::TreasureData
+  id: L3_S_ReportCard
+  displayName: "\u7A0B\u5F0F\u8A2D\u8A08100\u5206\u7684\u6210\u7E3E\u55AE"
+  tier: 0
+  level: 3
+  description: "\u6700\u7D42\u795E\u5668\u3002\u81EA\u5E36\u5B78\u9738\u5149\u74B0\uFF0C\u6821\u5712\u5167\u6240\u6709\u969C\u7919\u7269\u9760\u8FD1\u6642\u6703\u81EA\u52D5\u5411\u5169\u5074\u9000\u958B\uFF08\u6469\u897F\u5206\u6D77\uFF09\uFF0C\u4E14\u8840\u91CF\u5F37\u5236\u9396\u5B9A\u6EFF\u8840\u4E0D\u6263\u3002"
+  effect:
+    maxDeliveries: 0
+    speed: 0
+    topSpeed: 0
+    acceleration: 0
+    steering: 0
+    hitbox: 0
+    dodge: 0
+    obstacleBounce: 0
+    pedestrianBounce: 0
+    hornRange: 0
+    pedestrianSlow: 0
+    shields: 0
+    abilities: 48

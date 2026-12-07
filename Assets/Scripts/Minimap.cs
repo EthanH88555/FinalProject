@@ -20,6 +20,17 @@ public class Minimap : MonoBehaviour
     [SerializeField] float viewDiameter = 180f;  // metres across the circle
     [SerializeField] float northInset = 2f;      // UI units from the ring towards the centre
 
+    public RectTransform Window => window;
+
+    /// <summary>Where a world point shows in the circle (UI units from its centre, before the circle cuts it off).</summary>
+    public Vector2 WorldToWindow(Vector3 world)
+    {
+        if (target == null || window == null) return Vector2.zero;
+        float uiPerMetre = window.rect.width / viewDiameter;
+        Vector3 d = world - target.position;
+        return Quaternion.Euler(0f, 0f, target.eulerAngles.y) * new Vector3(d.x * uiPerMetre, d.z * uiPerMetre, 0f);
+    }
+
     void Awake()
     {
         // a screen overlay canvas does not need to ride along with the bike

@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63ac10d17cf824a48841e008e71e4171, type: 3}
+  m_Name: L2_B_FreeSeat
+  m_EditorClassIdentifier: Assembly-CSharp::TreasureData
+  id: L2_B_FreeSeat
+  displayName: "\u4E03\u91CC\u9999\u7684\u7A7A\u4F4D"
+  tier: 2
+  level: 2
+  description: "\u898B\u7E2B\u63D2\u91DD\u3002\u6A5F\u8ECA\u7684\u78B0\u649E\u5224\u5B9A\u9AD4\u7A4D\uFF08Hitbox\uFF09\u7E2E\u5C0F 15%\u3002"
+  effect:
+    maxDeliveries: 0
+    speed: 0
+    topSpeed: 0
+    acceleration: 0
+    steering: 0
+    hitbox: -15
+    dodge: 0
+    obstacleBounce: 0
+    pedestrianBounce: 0
+    hornRange: 0
+    pedestrianSlow: 0
+    shields: 0
+    abilities: 0
