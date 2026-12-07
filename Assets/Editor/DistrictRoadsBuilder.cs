@@ -149,7 +149,8 @@ public static class DistrictRoadsBuilder
     static List<Road> Roads() => new List<Road>
     {
         // boundary streets: four lanes, double yellow centre line
-        new Road { Name = "裕農路", NS = true, C = YunongX, Hw = 7.5f, A = BoundS, B = 220f, BarrierA = true, Daxue = true,
+        // 裕農路 has no sidewalks (decided 2026/12/8): asphalt out to where their outer edge was (x -183.75 … -162.25)
+        new Road { Name = "裕農路", NS = true, C = YunongX, Hw = 7.5f, A = BoundS, B = 220f, BarrierA = true, Daxue = true, Apron = true,
                    Lanes = new[] { 3.75f }, Crosswalks = true, Lights = true },
         new Road { Name = "富農路", NS = true, C = FunongX, Hw = 8f, A = BoundS, B = 95f, BarrierA = true, Daxue = true,
                    Lanes = new[] { 3.9f }, Crosswalks = true, Lights = true },
@@ -162,8 +163,10 @@ public static class DistrictRoadsBuilder
                    Lanes = new[] { 3.5f }, Phase = 9.6f, Lights = true },
         new Road { Name = "公園路北_東段", C = BZ, Hw = 7f, A = 50.25f, B = Gy1X + 3.5f, JoinA = true, CapB = true, Apron = true,
                    Lanes = new[] { 3.5f }, Phase = 6.4f, Lights = true },
-        new Road { Name = "公園路南_西段", C = CZ, Hw = 7f, A = ParkWX - 7f, B = -50.25f, JoinB = true, Lanes = new[] { 3.5f }, Phase = 9.6f, Lights = true },
-        new Road { Name = "公園路南_東段", C = CZ, Hw = 7f, A = 50.25f, B = ParkEX + 7f, JoinA = true, Lanes = new[] { 3.5f }, Phase = 6.4f, Lights = true },
+        new Road { Name = "公園路南_西段", C = CZ, Hw = 7f, A = ParkWX - 7f, B = -50.25f, JoinB = true, Apron = true,
+                   Lanes = new[] { 3.5f }, Phase = 9.6f, Lights = true },
+        new Road { Name = "公園路南_東段", C = CZ, Hw = 7f, A = 50.25f, B = ParkEX + 7f, JoinA = true, Apron = true,
+                   Lanes = new[] { 3.5f }, Phase = 6.4f, Lights = true },
         new Road { Name = "公園路_西側南北段", NS = true, C = ParkWX, Hw = 7f, A = CZ - 7f, B = BZ + 7f, Lanes = new[] { 3.5f }, Lights = true },
         new Road { Name = "公園路_東側南北段", NS = true, C = ParkEX, Hw = 7f, A = CZ - 7f, B = BZ + 7f, Lanes = new[] { 3.5f }, Lights = true },
 
@@ -175,7 +178,7 @@ public static class DistrictRoadsBuilder
         // its frame; the bends between them are BuildBends
         new Road { Name = "升學路_南北段", NS = true, C = SxLuBend.x, Hw = 4f, A = WenxueZ - 4f, B = SxLuBend.y - 3f, JoinB = true, Crosswalks = true },
         new Road { Name = "升學路_接大學路段", NS = true, Local = true, C = SxLuXp, Hw = 4f, A = SxLuBendZp + 3f, B = 5f, JoinA = true,
-                   Daxue = true, Crosswalks = true },
+                   Daxue = true, Crosswalks = true, Apron = true },
         new Road { Name = "升學一街_南北段", NS = true, C = Sx1X, Hw = 4f, A = WenxueZ - 4f, B = Sx1Bend.y - 8f, JoinB = true, Crosswalks = true },
         new Road { Name = "升學一街_沿大學路段", Local = true, C = Sx1Zp, Hw = 4f, A = SxLuXp, B = Xp(Sx1Bend.x, Sx1Bend.y) - 8f, JoinB = true },
         new Road { Name = "富農一街_路口段", C = Funong1Z, Hw = 4f, A = FunongX, B = BoundE, BarrierB = true, Crosswalks = true },
@@ -541,8 +544,12 @@ public static class DistrictRoadsBuilder
         var islandGrass = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Grass.mat") ?? throw new Exception("找不到材質 Grass");
         var noseYellow = RefugeIsland.Yellow(); var noseBlack = RefugeIsland.Black();
         var islands = new[] { (4.25f, 6.75f), (W - 6.75f, W - 4.25f) };
-        var roadGaps = mouths.Select(r => (r.C - r.Hw, r.C + r.Hw, r.Local)).ToList();
-        var walkGaps = mouths.Select(r => (r.C - r.Hw - r.KerbW, r.C + r.Hw + r.KerbW, r.Local)).ToList();
+        var roadGaps = mouths.Select(r => (r.C - r.AsphaltHw, r.C + r.AsphaltHw, r.Local)).ToList();
+        var walkGaps = mouths.Select(r =>
+        {
+            float halfWidth = r.Apron ? r.AsphaltHw : r.Hw + r.KerbW;
+            return (r.C - halfWidth, r.C + halfWidth, r.Local);
+        }).ToList();
         // x' at z' of a side street's line at `c` across it (world x, or x' already for a street in Daxue's frame)
         float MX(Road r, float c, float zp) => r.Local ? c : (c - zp * Sin) / Cos;
         // Crosswalks across Daxue on each side of a mouth, as at the built junction: 4 m wide, bars 0.45 m every 0.85 m

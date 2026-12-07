@@ -125,7 +125,8 @@ public static class ShennongRoadBuilder
         new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -71f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true,
                        NoSidewalk = true, MedianSignals = true },   // 公園路北 has no sidewalks (2026/12/6); signals on the median (street view)
         new Junction { Name = "T_ParkCrosswalk", Z = -120f, Hw = 2f, Crossing = true },
-        new Junction { Name = "C_ParkRdSouth_Korean", Z = -189.5f, Hw = 7f, West = true, East = true, Lights = true, MedianSignals = true },
+        new Junction { Name = "C_ParkRdSouth_Korean", Z = -189.5f, Hw = 7f, West = true, East = true, Lights = true,
+                       NoSidewalk = true, MedianSignals = true },
         new Junction { Name = "S_Sanxing_HiLife", Z = -240.5f, Hw = 5f, West = true, East = true, Lights = true, MedianSignals = true },   // C–S: 30 m crosswalk to crosswalk; signals after street view (2026/12/7)
     };
 
