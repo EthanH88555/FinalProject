@@ -17,7 +17,7 @@ public class TreasureDrops : MonoBehaviour
     [SerializeField] Sprite markerSprite;           // round dot for the minimap
 
     [Header("掉落")]
-    [SerializeField] bool dropsEnabled = true;
+    [SerializeField] bool dropsEnabled = false;     // temporarily hide road treasures and their minimap markers
     [SerializeField] int maxOnMap = 3;
     [SerializeField] float firstDropDelay = 8f;
     [SerializeField] Vector2 dropInterval = new(20f, 40f);   // seconds between drops
@@ -86,6 +86,8 @@ public class TreasureDrops : MonoBehaviour
 
     void Start()
     {
+        if (!dropsEnabled) return;
+
         var bike = FindAnyObjectByType<MotorcycleController>();
         if (bike) { player = bike.transform; playerRb = bike.GetComponent<Rigidbody>(); }
         var traffic = FindAnyObjectByType<TrafficSystem>();
@@ -208,6 +210,8 @@ public class TreasureDrops : MonoBehaviour
     /// <summary>Puts a treasure from the current level's pool on a lane between near and far metres away.</summary>
     public bool TryDrop(Vector3 around, float near, float far)
     {
+        if (!dropsEnabled) return false;
+
         int slot = -1;
         for (int i = 0; i < pickups.Length; i++) if (pickups[i] && !pickups[i].gameObject.activeSelf) { slot = i; break; }
         if (slot < 0 || lanes.Length == 0) return false;

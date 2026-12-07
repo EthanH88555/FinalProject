@@ -1121,7 +1121,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TreasureDrops
   pickupPrefab: {fileID: 4023135914167247037, guid: d029a4436aaa6423cbf44d2531fc41f2, type: 3}
   markerSprite: {fileID: 21300000, guid: c1a54cc190d064a2487d6a2ff1e64b52, type: 3}
-  dropsEnabled: 1
+  dropsEnabled: 0
   maxOnMap: 3
   firstDropDelay: 8
   dropInterval: {x: 20, y: 40}
