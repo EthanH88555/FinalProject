@@ -189,7 +189,9 @@ public static class TrafficBuilder
     }
 
     static bool Near(Vector2 p, float x, float z) => Mathf.Abs(p.x - x) < 2f && Mathf.Abs(p.y - z) < 2f;
-    static bool Signalled(string key) => key == "B" || key == "C" || key == "S";
+    static bool Signalled(string key) => key == "B" || key == "C" || key == "S" || key == "Daxue";   // Daxue: lights since 2026/12/8
+    // the road on the controller's mainRoad phase at a signalled junction (the other roads are its crossStreet)
+    static string MainRoadAt(string key) => key == "Daxue" ? "大學路" : "神農路";
 
     // which turns lane `index` of `count` may take coming in on road r at junction n
     static bool Allowed(Node n, Road r, int index, int count, Turn t)
@@ -289,6 +291,21 @@ public static class TrafficBuilder
         return 1f;
     }
 
+    // where the people walk most (小組決定 2026/12/8): 神農路 from 楊家豆漿 (the north end of the shops south of the gate
+    // junction) down to the Hi-Life (萊爾富) at 三興路, and the L of shops west of 裕農路 (大學路's 123 Energy Breakfast →
+    // the corner → 麥味登 on the 文學路 corner). Pedestrians spawn by length × this, and pick their way by it.
+    // Vehicles go by Busy (the shop street out of the roundabout).
+    static float PedBusy(Vector3 p)
+    {
+        if (Mathf.Abs(p.x) < 22f && p.z > -250f && p.z < 74f) return 5f;                   // 神農路 楊家豆漿 → 萊爾富
+        if (p.x < -176f && p.x > -300f && p.z > 80f && p.z < 262f) return 5f;              // 123 Energy Breakfast → 麥味登
+        var q = new Vector2(p.x, p.z);
+        float xp = q.x * Cos - (q.y - 150f) * Sin, zp = q.x * Sin + (q.y - 150f) * Cos;   // Daxue frame
+        if (Mathf.Abs(p.x) < 22f && p.z >= 74f && p.z < 150f) return 2f;                 // 神農路 on to 大學路
+        if (Mathf.Abs(xp) < 24f && zp > -6f && zp < RingZ + AvenueFar + 5f) return 2f;   // 大學路口, the roundabout, the gate
+        return 1f;
+    }
+
     // ── sidewalks and crosswalks for pedestrians (神農路 and the side streets near it) ──
 
     const float WalkX = 13.6f;   // walking line on 神農路's sidewalks (10.5–16.5: clear of the trees at 11.6 and the shop fronts)
@@ -306,7 +323,7 @@ public static class TrafficBuilder
         public string Name;
         public Vector2 A, B;
         public string Signal;     // junction key, or null
-        public int Group;         // 0 = crosses 神農路, 1 = crosses the side street
+        public int Group;         // 0 = crosses the main road (神農路; at Daxue 大學路): goes on its red, 1 = crosses the side street
     }
 
     static void PedPlan(List<PedLine> lines, List<CwDef> cws)
@@ -347,12 +364,13 @@ public static class TrafficBuilder
         // crosswalks across 神農路
         var across = new (float z, string sig, string name)[]
         {
-            (139.5f, null, "大學路口"), (91.1f, null, "校門路口_北"), (71.9f, null, "校門路口_南"), (-58.25f, "B", "B_北"), (-83.75f, "B", "B_南"),
+            (139.5f, "Daxue", "大學路口"), (91.1f, null, "校門路口_北"), (71.9f, null, "校門路口_南"), (-58.25f, "B", "B_北"), (-83.75f, "B", "B_南"),
             (-120f, null, "T_公園旁"), (-176.75f, "C", "C_北"), (-202.25f, "C", "C_南"), (-233f, "S", "S_北"), (-248f, "S", "S_南"),
         };
         foreach (var (z, sig, name) in across)
         {
-            cws.Add(new CwDef { Name = name, A = new Vector2(-WalkX, z), B = new Vector2(WalkX, z), Signal = sig, Group = 0 });
+            // at Daxue 神農路 is the side street: its crosswalk goes while 大學路 has green
+            cws.Add(new CwDef { Name = name, A = new Vector2(-WalkX, z), B = new Vector2(WalkX, z), Signal = sig, Group = sig == "Daxue" ? 1 : 0 });
             lines.Add(new PedLine { A = new Vector2(-WalkX, z), B = new Vector2(WalkX, z), Crosswalk = cws.Count - 1, HalfWidth = 1.4f });
         }
         // side-street sidewalks (dead ends: people turn round)
@@ -372,7 +390,7 @@ public static class TrafficBuilder
         lines.Add(new PedLine { A = new Vector2(WalkX, 139.5f), B = DW(CrossX, SouthWalk) });
         foreach (int s in new[] { -1, 1 })
         {
-            cws.Add(new CwDef { Name = s < 0 ? "大學路_西" : "大學路_東", A = DW(s * CrossX, SouthWalk), B = DW(s * CrossX, NorthWalk) });
+            cws.Add(new CwDef { Name = s < 0 ? "大學路_西" : "大學路_東", A = DW(s * CrossX, SouthWalk), B = DW(s * CrossX, NorthWalk), Signal = "Daxue", Group = 0 });
             lines.Add(new PedLine { A = DW(s * CrossX, SouthWalk), B = DW(s * CrossX, NorthWalk), Crosswalk = cws.Count - 1, HalfWidth = 1.4f });
             lines.Add(new PedLine { A = DW(s * CrossX, SouthWalk), B = DW(s * 70f, SouthWalk), HalfWidth = .45f });
             lines.Add(new PedLine { A = DW(s * CrossX, NorthWalk), B = DW(s * 70f, NorthWalk), HalfWidth = .45f });
@@ -382,6 +400,16 @@ public static class TrafficBuilder
             lines.Add(new PedLine { A = DW(s * 19f, 55f), B = DW(s * 21f, 58f), HalfWidth = .9f });
             lines.Add(new PedLine { A = DW(s * 21f, 58f), B = DW(s * 21f, 92f), HalfWidth = .9f });
         }
+
+        // west of 裕農路: the L of shops, 123 Energy Breakfast on 大學路 (x' -281, next to The Golden Spoon at 升學路) east to
+        // the corner (the DHL building), then down 裕農路 to 麥味登 on the 文學路 corner (z 84.25 … 91). 大學路's sidewalk
+        // here is 4 m too (line 1 m off the shop fronts at z' -4.25); 裕農路 has no sidewalks (2026/12/8): people walk on
+        // the asphalt apron in front of the shops (x -183.75 … -180.5), 1 m off the fronts. Dead ends both: out of sight,
+        // they've gone into a shop.
+        const float YunongWalkX = -182.75f;
+        var lCorner = DW((YunongWalkX - SouthWalk * Sin) / Cos, SouthWalk);
+        lines.Add(new PedLine { A = DW(-281f, SouthWalk), B = lCorner, HalfWidth = .55f, Shops = new Vector2(-Sin, -Cos) });
+        lines.Add(new PedLine { A = lCorner, B = new Vector2(YunongWalkX, 86.5f), HalfWidth = .55f, Shops = new Vector2(-1f, 0f) });
     }
 
     // ═════════════════════════ network ═════════════════════════
@@ -461,7 +489,7 @@ public static class TrafficBuilder
                             name = $"{r.Name}_{from?.Key ?? "邊界"}→{to?.Key ?? "邊界"}_{li}",
                             speed = r.Speed, laneIndex = li, laneCount = r.Lanes.Length, rank = r.Rank,
                             node = to?.Index ?? -1, sink = to == null,
-                            signalGroup = to != null && Signalled(to.Key) ? (r.Name == "神農路" ? 0 : 1) : -1,
+                            signalGroup = to != null && Signalled(to.Key) ? (r.Name == MainRoadAt(to.Key) ? 0 : 1) : -1,
                         };
                         SetLine(sg, Line(p0, p1, 4f));
                         ids[li] = segs.Count; segs.Add(sg);
@@ -486,7 +514,7 @@ public static class TrafficBuilder
             daxue.Out[(arm, 1)] = new[] { segs.Count }; segs.Add(into);
             var outOf = new TrafficNetwork.Segment
             {
-                name = "圓環_出校園", speed = arm.Speed, laneIndex = 0, laneCount = 1, rank = 3, node = daxue.Index, signalGroup = -1,
+                name = "圓環_出校園", speed = arm.Speed, laneIndex = 0, laneCount = 1, rank = 3, node = daxue.Index, signalGroup = 1,   // the cross street's phase, with 神農路
                 noScooter = true,
             };
             SetLine(outOf, CampusOutPath());
@@ -608,12 +636,24 @@ public static class TrafficBuilder
             for (int k = 0; k < cwDefs.Count; k++)
             {
                 var cw = cwDefs[k];
-                // only where the segment drives onto it (one that starts on it: the segment before has it)
-                for (int i = 0; i < sg.p.Length; i++)
+                // where the segment crosses the crosswalk's middle line, then back to the near edge of the 4 m band (along
+                // the lane, longer when it crosses at a slant): vehicles letting people over stop short of the band.
+                // (Taking the first of the line's points, 4 m apart, within 2.6 m of the middle put that on the far half
+                // for some lanes: they stopped on the crosswalk, and the people waiting wouldn't step out in front of them.)
+                Vector2 ab = cw.B - cw.A; float len = ab.magnitude; Vector2 dir = ab / Mathf.Max(len, 1e-4f), nrm = new Vector2(-dir.y, dir.x);
+                for (int i = 1; i < sg.p.Length; i++)
                 {
-                    var q = new Vector2(sg.p[i].x, sg.p[i].z);
-                    if (DistToSeg(q, cw.A, cw.B, out float along) < 2.6f && along > -.5f && along < Vector2.Distance(cw.A, cw.B) + .5f)
-                    { if (i > 0) hit.Add((k, Mathf.Max(0f, sg.d[i] - .8f))); break; }
+                    Vector2 q0 = new Vector2(sg.p[i - 1].x, sg.p[i - 1].z), q1 = new Vector2(sg.p[i].x, sg.p[i].z);
+                    float sd0 = Vector2.Dot(q0 - cw.A, nrm), sd1 = Vector2.Dot(q1 - cw.A, nrm);
+                    if (!(sd0 <= 0f && sd1 > 0f) && !(sd0 >= 0f && sd1 < 0f)) continue;
+                    float t = sd0 / (sd0 - sd1);
+                    Vector2 x = Vector2.Lerp(q0, q1, t);
+                    float along = Vector2.Dot(x - cw.A, dir);
+                    if (along < -.5f || along > len + .5f) continue;
+                    float cos = Mathf.Abs(Vector2.Dot((q1 - q0).normalized, nrm));
+                    float sLine = Mathf.Lerp(sg.d[i - 1], sg.d[i], t);
+                    hit.Add((k, Mathf.Max(0f, sLine - 2f / Mathf.Max(cos, .5f))));
+                    break;
                 }
             }
             sg.crosswalks = hit.Select(h => h.cw).ToArray();
@@ -633,7 +673,7 @@ public static class TrafficBuilder
         }
 
         foreach (var sg in segs) sg.busy = Busy(sg.p[sg.p.Length / 2]);
-        foreach (var e in edges) e.busy = Busy(e.p[e.p.Length / 2]);
+        foreach (var e in edges) e.busy = PedBusy(e.p[e.p.Length / 2]);
 
         var net = ScriptableObject.CreateInstance<TrafficNetwork>();
         net.segments = segs.ToArray();

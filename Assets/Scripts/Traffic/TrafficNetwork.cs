@@ -34,7 +34,7 @@ public class TrafficNetwork : ScriptableObject
         public float[] conflictS;    // where (distance along this one)
         public float[] conflictOtherS;  // where (distance along the other one)
         public int[] crosswalks;     // crosswalks this segment drives over
-        public float[] crosswalkS;   // distance along it where the crosswalk begins
+        public float[] crosswalkS;   // distance along it where the crosswalk begins (the near edge of the 4 m band)
         public float busy = 1f;      // how crowded it should be (the shop street out of the roundabout most)
         public bool noScooter;       // lane: scooters may not use it (the campus: 機車不能進校園)
     }
