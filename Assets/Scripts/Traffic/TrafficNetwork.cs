@@ -36,6 +36,7 @@ public class TrafficNetwork : ScriptableObject
         public int[] crosswalks;     // crosswalks this segment drives over
         public float[] crosswalkS;   // distance along it where the crosswalk begins
         public float busy = 1f;      // how crowded it should be (the shop street out of the roundabout most)
+        public bool noScooter;       // lane: scooters may not use it (the campus: 機車不能進校園)
     }
 
     [Serializable]

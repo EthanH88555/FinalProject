@@ -69057,6 +69057,126 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 154571324}
   m_Mesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &154603253
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 154603255}
+  - component: {fileID: 154603254}
+  m_Layer: 0
+  m_Name: Traffic
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &154603254
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 154603253}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d307ce572f1f4949b97aefa68653480, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TrafficSystem
+  network: {fileID: 11400000, guid: a9fdff764c79e45fc88cfd5d8a933416, type: 2}
+  vehiclePrefabs:
+  - {fileID: 7079894033896460500, guid: 01c0155b63e644ea6ab23daf82af2d5a, type: 3}
+  - {fileID: 4397000582936476013, guid: df64a250860004b47a5ad235567f8ac5, type: 3}
+  - {fileID: 4019820087069209909, guid: 7b411b00b04054122990a5692129b9c7, type: 3}
+  - {fileID: 987834499190932713, guid: fdaf3231a33db40459b093ab7ec12ed2, type: 3}
+  - {fileID: 2103761297474964606, guid: ad7b60238bba748b18b9adccfb1dbbc6, type: 3}
+  - {fileID: 5217853490882301447, guid: 2ed14e1af33914f57a43e9953de9a2b3, type: 3}
+  - {fileID: 551211831774903845, guid: 0ec956b075fd54de8ac3fa1f749b50ca, type: 3}
+  vehicleWeights:
+  - 0.11
+  - 0.04
+  - 0.06
+  - 0.04
+  - 0.35
+  - 0.2
+  - 0.2
+  vehicleCount: 60
+  vehicleRadius: 190
+  pedestrianPrefab: {fileID: 4060846771765497860, guid: 88bb09117916f4b35b062e3fe79ad3af, type: 3}
+  pedestrianCount: 70
+  pedestrianRadius: 130
+  carPaints:
+  - {fileID: 2100000, guid: f044c0f2c9b6b43e59028d96aef966cd, type: 2}
+  - {fileID: 2100000, guid: 54058148b23e9457ebdff85321f376b3, type: 2}
+  - {fileID: 2100000, guid: 41e69ab200f094991932bf78503b11ae, type: 2}
+  - {fileID: 2100000, guid: 16a01b32490f24dceba32a11474fc9c0, type: 2}
+  - {fileID: 2100000, guid: bf6e1edc3fad04f5ba00b88a6eea0630, type: 2}
+  - {fileID: 2100000, guid: 2bf2ccaa6cbc04a2d8222f4a47659cbd, type: 2}
+  - {fileID: 2100000, guid: b1c7b0a79ec56467db8d339d0079981d, type: 2}
+  - {fileID: 2100000, guid: a0628abaf06724fff9af281ee25c0524, type: 2}
+  - {fileID: 2100000, guid: 470b2a241fd734e2ab0ddc8ae81242e0, type: 2}
+  - {fileID: 2100000, guid: c687a84255e514c31b3fb31b3d67785f, type: 2}
+  - {fileID: 2100000, guid: f044c0f2c9b6b43e59028d96aef966cd, type: 2}
+  - {fileID: 2100000, guid: f044c0f2c9b6b43e59028d96aef966cd, type: 2}
+  - {fileID: 2100000, guid: 41e69ab200f094991932bf78503b11ae, type: 2}
+  - {fileID: 2100000, guid: bf6e1edc3fad04f5ba00b88a6eea0630, type: 2}
+  scooterPaints:
+  - {fileID: 2100000, guid: 9b7ade23fd904472aaa71e2a739495bb, type: 2}
+  - {fileID: 2100000, guid: 324964909fb984dc59bc0cc588aab61b, type: 2}
+  - {fileID: 2100000, guid: 9d733d97870664d7bb0181d5dcf6b1e5, type: 2}
+  - {fileID: 2100000, guid: 3412d9cd1cd294ca4865415235b72117, type: 2}
+  - {fileID: 2100000, guid: 7dd15dd9022724772a8205c3168407d3, type: 2}
+  - {fileID: 2100000, guid: 288a441275deb43afb0d017f13f37e70, type: 2}
+  - {fileID: 2100000, guid: 2209b1919b7974270aaba2602899faf3, type: 2}
+  - {fileID: 2100000, guid: 17e60aca1994d4507843305d22b4a3e0, type: 2}
+  outfits:
+  - {fileID: 2100000, guid: ada4a9a756f924ac68b66f217a868ca6, type: 2}
+  - {fileID: 2100000, guid: 95fdbde158e044b00a041739cad3f703, type: 2}
+  - {fileID: 2100000, guid: ad89e216b685e48f3871676664ccaba2, type: 2}
+  - {fileID: 2100000, guid: d0b781907865c4f6d8999be3f12afaa3, type: 2}
+  - {fileID: 2100000, guid: 8eea1472227664f829c050beb7d4c57e, type: 2}
+  - {fileID: 2100000, guid: d093a811e35c94b9b936796728e0ff9a, type: 2}
+  - {fileID: 2100000, guid: afd8d595c84814ed68df21599e2cf006, type: 2}
+  - {fileID: 2100000, guid: aa50db1ba9d0d4754b7493c5e1e30b78, type: 2}
+  - {fileID: 2100000, guid: 207497f545b2145db988a52373bdf30a, type: 2}
+  - {fileID: 2100000, guid: c7bec25b61649444090f33c7ac3cb522, type: 2}
+  - {fileID: 2100000, guid: b83c0a2dddbe14fabbb260b276f43e47, type: 2}
+  - {fileID: 2100000, guid: 99f4a44ddb6064a6f977a5ace5f4edea, type: 2}
+  - {fileID: 2100000, guid: 920775c8f7f0c4064b00aa126618e122, type: 2}
+  - {fileID: 2100000, guid: 1fc26631b8dc74d25a1f0b86867c6447, type: 2}
+  - {fileID: 2100000, guid: 572d99e861da04828b907fe66fc88421, type: 2}
+  - {fileID: 2100000, guid: 7fd57139b306b45d5ace83ea408ca658, type: 2}
+  - {fileID: 2100000, guid: ef020275abf6a411ea521f66f843fafb, type: 2}
+  - {fileID: 2100000, guid: 80d880153a0b148708aa4b2cf7ed7167, type: 2}
+  - {fileID: 2100000, guid: 8b09d514e876f4134b33fb5c5ce585a3, type: 2}
+  - {fileID: 2100000, guid: 2feaaf3bef9d94ee3bfa56d303329622, type: 2}
+  - {fileID: 2100000, guid: a94158a62bf3846cbb66c69638fe2928, type: 2}
+  - {fileID: 2100000, guid: 2fc45cc6ede764219812fe644a729633, type: 2}
+  - {fileID: 2100000, guid: 907b7e49ce957414eaa8aa7b82cb9cd7, type: 2}
+  - {fileID: 2100000, guid: 6832b92208dd04075a431dc2b35bde6f, type: 2}
+  - {fileID: 2100000, guid: 5ba21537158684dd8b4a5390242a0266, type: 2}
+  - {fileID: 2100000, guid: e5ee7a10865b940158ae81385b10eb58, type: 2}
+  - {fileID: 2100000, guid: 5942221843b6e49b58c33267d4a6d45d, type: 2}
+  - {fileID: 2100000, guid: bc54b8d51739c4e38b9a3926ddcec333, type: 2}
+  seed: 0
+--- !u!4 &154603255
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 154603253}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &154760914
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -328625,124 +328745,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2, y: 8, z: 3}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!1 &744139271
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 744139273}
-  - component: {fileID: 744139272}
-  m_Layer: 0
-  m_Name: Traffic
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &744139272
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 744139271}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2d307ce572f1f4949b97aefa68653480, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TrafficSystem
-  network: {fileID: 11400000, guid: a9fdff764c79e45fc88cfd5d8a933416, type: 2}
-  vehiclePrefabs:
-  - {fileID: 7079894033896460500, guid: 01c0155b63e644ea6ab23daf82af2d5a, type: 3}
-  - {fileID: 4397000582936476013, guid: df64a250860004b47a5ad235567f8ac5, type: 3}
-  - {fileID: 4019820087069209909, guid: 7b411b00b04054122990a5692129b9c7, type: 3}
-  - {fileID: 987834499190932713, guid: fdaf3231a33db40459b093ab7ec12ed2, type: 3}
-  - {fileID: 2103761297474964606, guid: ad7b60238bba748b18b9adccfb1dbbc6, type: 3}
-  - {fileID: 5217853490882301447, guid: 2ed14e1af33914f57a43e9953de9a2b3, type: 3}
-  vehicleWeights:
-  - 0.09
-  - 0.03
-  - 0.05
-  - 0.03
-  - 0.35
-  - 0.45
-  vehicleCount: 60
-  vehicleRadius: 190
-  pedestrianPrefab: {fileID: 4060846771765497860, guid: 88bb09117916f4b35b062e3fe79ad3af, type: 3}
-  pedestrianCount: 70
-  pedestrianRadius: 130
-  carPaints:
-  - {fileID: 2100000, guid: f044c0f2c9b6b43e59028d96aef966cd, type: 2}
-  - {fileID: 2100000, guid: 54058148b23e9457ebdff85321f376b3, type: 2}
-  - {fileID: 2100000, guid: 41e69ab200f094991932bf78503b11ae, type: 2}
-  - {fileID: 2100000, guid: 16a01b32490f24dceba32a11474fc9c0, type: 2}
-  - {fileID: 2100000, guid: bf6e1edc3fad04f5ba00b88a6eea0630, type: 2}
-  - {fileID: 2100000, guid: 2bf2ccaa6cbc04a2d8222f4a47659cbd, type: 2}
-  - {fileID: 2100000, guid: b1c7b0a79ec56467db8d339d0079981d, type: 2}
-  - {fileID: 2100000, guid: a0628abaf06724fff9af281ee25c0524, type: 2}
-  - {fileID: 2100000, guid: 470b2a241fd734e2ab0ddc8ae81242e0, type: 2}
-  - {fileID: 2100000, guid: c687a84255e514c31b3fb31b3d67785f, type: 2}
-  - {fileID: 2100000, guid: f044c0f2c9b6b43e59028d96aef966cd, type: 2}
-  - {fileID: 2100000, guid: f044c0f2c9b6b43e59028d96aef966cd, type: 2}
-  - {fileID: 2100000, guid: 41e69ab200f094991932bf78503b11ae, type: 2}
-  - {fileID: 2100000, guid: bf6e1edc3fad04f5ba00b88a6eea0630, type: 2}
-  scooterPaints:
-  - {fileID: 2100000, guid: 9b7ade23fd904472aaa71e2a739495bb, type: 2}
-  - {fileID: 2100000, guid: 324964909fb984dc59bc0cc588aab61b, type: 2}
-  - {fileID: 2100000, guid: 9d733d97870664d7bb0181d5dcf6b1e5, type: 2}
-  - {fileID: 2100000, guid: 3412d9cd1cd294ca4865415235b72117, type: 2}
-  - {fileID: 2100000, guid: 7dd15dd9022724772a8205c3168407d3, type: 2}
-  - {fileID: 2100000, guid: 288a441275deb43afb0d017f13f37e70, type: 2}
-  - {fileID: 2100000, guid: 2209b1919b7974270aaba2602899faf3, type: 2}
-  - {fileID: 2100000, guid: 17e60aca1994d4507843305d22b4a3e0, type: 2}
-  outfits:
-  - {fileID: 2100000, guid: ada4a9a756f924ac68b66f217a868ca6, type: 2}
-  - {fileID: 2100000, guid: 95fdbde158e044b00a041739cad3f703, type: 2}
-  - {fileID: 2100000, guid: ad89e216b685e48f3871676664ccaba2, type: 2}
-  - {fileID: 2100000, guid: d0b781907865c4f6d8999be3f12afaa3, type: 2}
-  - {fileID: 2100000, guid: 8eea1472227664f829c050beb7d4c57e, type: 2}
-  - {fileID: 2100000, guid: d093a811e35c94b9b936796728e0ff9a, type: 2}
-  - {fileID: 2100000, guid: afd8d595c84814ed68df21599e2cf006, type: 2}
-  - {fileID: 2100000, guid: aa50db1ba9d0d4754b7493c5e1e30b78, type: 2}
-  - {fileID: 2100000, guid: 207497f545b2145db988a52373bdf30a, type: 2}
-  - {fileID: 2100000, guid: c7bec25b61649444090f33c7ac3cb522, type: 2}
-  - {fileID: 2100000, guid: b83c0a2dddbe14fabbb260b276f43e47, type: 2}
-  - {fileID: 2100000, guid: 99f4a44ddb6064a6f977a5ace5f4edea, type: 2}
-  - {fileID: 2100000, guid: 920775c8f7f0c4064b00aa126618e122, type: 2}
-  - {fileID: 2100000, guid: 1fc26631b8dc74d25a1f0b86867c6447, type: 2}
-  - {fileID: 2100000, guid: 572d99e861da04828b907fe66fc88421, type: 2}
-  - {fileID: 2100000, guid: 7fd57139b306b45d5ace83ea408ca658, type: 2}
-  - {fileID: 2100000, guid: ef020275abf6a411ea521f66f843fafb, type: 2}
-  - {fileID: 2100000, guid: 80d880153a0b148708aa4b2cf7ed7167, type: 2}
-  - {fileID: 2100000, guid: 8b09d514e876f4134b33fb5c5ce585a3, type: 2}
-  - {fileID: 2100000, guid: 2feaaf3bef9d94ee3bfa56d303329622, type: 2}
-  - {fileID: 2100000, guid: a94158a62bf3846cbb66c69638fe2928, type: 2}
-  - {fileID: 2100000, guid: 2fc45cc6ede764219812fe644a729633, type: 2}
-  - {fileID: 2100000, guid: 907b7e49ce957414eaa8aa7b82cb9cd7, type: 2}
-  - {fileID: 2100000, guid: 6832b92208dd04075a431dc2b35bde6f, type: 2}
-  - {fileID: 2100000, guid: 5ba21537158684dd8b4a5390242a0266, type: 2}
-  - {fileID: 2100000, guid: e5ee7a10865b940158ae81385b10eb58, type: 2}
-  - {fileID: 2100000, guid: 5942221843b6e49b58c33267d4a6d45d, type: 2}
-  - {fileID: 2100000, guid: bc54b8d51739c4e38b9a3926ddcec333, type: 2}
-  seed: 0
---- !u!4 &744139273
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 744139271}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &744642285
 GameObject:
   m_ObjectHideFlags: 0
@@ -966650,7 +966652,7 @@ SceneRoots:
   - {fileID: 1907975034}
   - {fileID: 2000314199}
   - {fileID: 345593693}
-  - {fileID: 744139273}
   - {fileID: 1276429790}
   - {fileID: 1606558074}
   - {fileID: 664944575}
+  - {fileID: 154603255}

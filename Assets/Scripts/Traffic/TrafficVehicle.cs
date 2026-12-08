@@ -17,6 +17,8 @@ public class TrafficVehicle : MonoBehaviour
 
     [Header("Bicycle")]
     public bool bicycle;
+    [Tooltip("電動自行車: a bicycle that rides without pedalling (feet resting on level pedals); faster, overtakes bicycles")]
+    public bool electric;
     [Tooltip("Top speed (m/s) whatever the road allows; 0 = no limit of its own")]
     public float maxSpeed;
     [Tooltip("Turns with the pedals (about local x). The rider's legs follow it.")]
@@ -41,7 +43,14 @@ public class TrafficVehicle : MonoBehaviour
         if (wheels.Length == 0) return;
         wheelSpin = Mathf.Repeat(wheelSpin + distance / wheelRadius * Mathf.Rad2Deg, 360f);
         foreach (var w in wheels) if (w) w.localRotation = Quaternion.Euler(wheelSpin, 0f, 0f);
-        if (crank) Pedal(distance);
+        if (crank && !electric) Pedal(distance);
+    }
+
+    // feet on the pedals with the cranks level (an electric bicycle's rider doesn't pedal)
+    public void RestFeet()
+    {
+        crankSpin = 90f;
+        if (crank) Pedal(0f);
     }
 
     void Pedal(float distance)

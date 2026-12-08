@@ -203,15 +203,22 @@ public static class TrafficBuilder
 
     // ── the roundabout in front of the campus gate (north of 大學路 at 神農路) ──
     // One-way round the island (anticlockwise): in on the east half of the approach, round the east side, up the
-    // campus avenue's east outer lane, over the 寧靜湖 bridge to the campus crossroad, where vehicles leave the map
-    // (they only vanish out of sight, so the lane has to go far enough that one doesn't sit waiting in front of the
-    // player: it ends at the crossroad's stop line, where waiting looks natural). Back down from there on the west
-    // inner lane (the outer one is the bus lane at a 218–248), moving out to the outer lane (b -5.6) after the bridge,
-    // since the island, guard booth and bollards by the gate (a 20–31) are at |b| < 2.4; round the west side, out on
-    // the west half. Daxue frame: the roundabout centre is x' 0, z' 42.5; the avenue runs up z' (avenue a = z' - 42.5,
-    // b = x'). Avenue heights: up 1 m from a 70 to 104, the bridge, down from a 200 to 232 (see CampusAvenueBuilder).
+    // campus avenue's east outer lane, over the 寧靜湖 bridge to the campus crossroad, right onto its east arm and
+    // along it to the arm's far end, where vehicles leave the map. They only vanish out of sight (or with the player
+    // 60 m away), so the lane has to end far from where the player stands: it used to end at the crossroad's stop line,
+    // and with the player at the crossroad the first one waited there for good and the queue backed up the avenue.
+    // Out of the campus the same way round: from the far end of the west arm, right onto the avenue at the crossroad,
+    // down it on the west inner lane (the outer one is the bus lane at a 218–248), moving out to the outer lane
+    // (b -5.6) after the bridge, since the island, guard booth and bollards by the gate (a 20–31) are at |b| < 2.4;
+    // round the west side, out on the west half. Both turns at the crossroad are right turns: they don't cross.
+    // Daxue frame: the roundabout centre is x' 0, z' 42.5; the avenue runs up z' (avenue a = z' - 42.5, b = x').
+    // Avenue heights: up 1 m from a 70 to 104, the bridge, down from a 200 to 232 (see CampusAvenueBuilder).
     const float RingZ = 42.5f, RingR = 14f, AvenueB = 5.6f, AvenueInnerB = 1.9f, AvenueEnd = 70f;
-    const float AvenueFar = 322f;   // the crossroad's northbound stop line is at a 324.6
+    const float AvenueFar = 322f;   // the busy stretch ends here, by the crossroad's northbound stop line (a 324.6)
+    // the crossroad (CampusAvenueBuilder: centre a 341, arms 9 m half-wide out to |b| 120, 4.5 m lanes): the arms'
+    // outer lanes for traffic driving away from the avenue are on the south half, a 334.25; turns from / to the avenue
+    // at a 325.5 and |b| 15 (clear of the sharp kerb corners at a 332, |b| 11.75); the arms end at |b| 120
+    const float ArmLaneA = 334.25f, TurnA = 325.5f, TurnB = 15f, ArmEndB = 116f;
 
     static float AvenueY(float a) => .02f + (a < 104f ? Mathf.InverseLerp(70f, 104f, a) : 1f - Mathf.InverseLerp(200f, 232f, a));
 
@@ -226,6 +233,7 @@ public static class TrafficBuilder
     static Vector2 RingPoint(float deg) => DW(RingR * Mathf.Cos(deg * Mathf.Deg2Rad), RingZ + RingR * Mathf.Sin(deg * Mathf.Deg2Rad));
     static Vector2 RingTangent(float deg) { var a = RingPoint(deg); var b = RingPoint(deg + 1f); return (b - a).normalized; }
     static Vector2 DaxueNorth => (DW(0f, 1f) - DW(0f, 0f)).normalized;
+    static Vector2 DaxueEast => (DW(1f, 0f) - DW(0f, 0f)).normalized;
 
     static List<Vector3> RingArc(float from, float to)
     {
@@ -246,16 +254,23 @@ public static class TrafficBuilder
 
     static Vector3 V3(Vector2 v) => new Vector3(v.x, 0f, v.y);
 
-    // into the campus: from the junction (Daxue frame x' 3, z' 23) round the east side and up the avenue
+    // into the campus: from the junction (Daxue frame x' 3, z' 23) round the east side, up the avenue, right at the
+    // crossroad and out along its east arm
     static List<Vector3> CampusInPath() => Join(
         Curve(V3(DW(3f, 23f)), V3(DaxueNorth), V3(RingPoint(-55f)), V3(RingTangent(-55f)), Turn.Right),
         RingArc(-55f, 40f),
         Curve(V3(RingPoint(40f)), V3(RingTangent(40f)), V3(DW(AvenueB, RingZ + 20f)), V3(DaxueNorth), Turn.Right),
-        AvenueLine(AvenueB, 20f, AvenueB, AvenueFar));
+        AvenueLine(AvenueB, 20f, AvenueB, TurnA),
+        Curve(V3(DW(AvenueB, RingZ + TurnA)), V3(DaxueNorth), V3(DW(TurnB, RingZ + ArmLaneA)), V3(DaxueEast), Turn.Right),
+        Line(DW(TurnB, RingZ + ArmLaneA), DW(ArmEndB, RingZ + ArmLaneA), 4f));
 
-    // out of the campus: down the avenue, round the west side, out to the junction (x' -3, z' 23)
+    // out of the campus: in along the crossroad's west arm, right onto the avenue, over to its inner lane, down it,
+    // round the west side, out to the junction (x' -3, z' 23)
     static List<Vector3> CampusOutPath() => Join(
-        AvenueLine(-AvenueInnerB, AvenueFar, -AvenueInnerB, AvenueEnd),
+        Line(DW(-ArmEndB, RingZ + ArmLaneA), DW(-TurnB, RingZ + ArmLaneA), 4f),
+        Curve(V3(DW(-TurnB, RingZ + ArmLaneA)), V3(DaxueEast), V3(DW(-AvenueB, RingZ + TurnA)), V3(-DaxueNorth), Turn.Right),
+        AvenueLine(-AvenueB, TurnA, -AvenueInnerB, TurnA - 20f),
+        AvenueLine(-AvenueInnerB, TurnA - 20f, -AvenueInnerB, AvenueEnd),
         AvenueLine(-AvenueInnerB, AvenueEnd, -AvenueB, 40f),
         AvenueLine(-AvenueB, 40f, -AvenueB, 20f),
         Curve(V3(DW(-AvenueB, RingZ + 20f)), V3(-DaxueNorth), V3(RingPoint(140f)), V3(RingTangent(140f)), Turn.Right),
@@ -465,12 +480,14 @@ public static class TrafficBuilder
             var into = new TrafficNetwork.Segment
             {
                 name = "圓環_進校園", speed = arm.Speed, laneIndex = 0, laneCount = 1, rank = 3, node = -1, sink = true, signalGroup = -1,
+                noScooter = true,   // 機車不能進校園 (小組決定): bicycles, e-bikes and cars only
             };
             SetLine(into, CampusInPath());
             daxue.Out[(arm, 1)] = new[] { segs.Count }; segs.Add(into);
             var outOf = new TrafficNetwork.Segment
             {
                 name = "圓環_出校園", speed = arm.Speed, laneIndex = 0, laneCount = 1, rank = 3, node = daxue.Index, signalGroup = -1,
+                noScooter = true,
             };
             SetLine(outOf, CampusOutPath());
             daxue.In[(arm, 1)] = new[] { segs.Count }; segs.Add(outOf);
@@ -625,6 +642,7 @@ public static class TrafficBuilder
         net.pedNodes = pnodes;
         net.pedEdges = edges.ToArray();
 
+        net.name = System.IO.Path.GetFileNameWithoutExtension(NetworkPath);   // CopySerialized copies the name too
         var existing = AssetDatabase.LoadAssetAtPath<TrafficNetwork>(NetworkPath);
         if (existing) { EditorUtility.CopySerialized(net, existing); Object.DestroyImmediate(net); net = existing; EditorUtility.SetDirty(net); }
         else AssetDatabase.CreateAsset(net, NetworkPath);
@@ -1021,6 +1039,7 @@ public static class TrafficBuilder
         public Vector3 BrakeSize = new Vector3(.34f, .1f, .04f), BlinkSize = new Vector3(.1f, .1f, .05f);
         public bool Scooter;
         public bool Bicycle;             // pedalled: spoked wheels, a crank and legs that follow it (see BikeRig)
+        public bool Electric;            // 電動自行車: a bicycle (rides like one) with small cast wheels; feet rest on the pedals
         public float MaxSpeed;           // m/s, 0 = the road's speed
     }
 
@@ -1034,7 +1053,7 @@ public static class TrafficBuilder
             {
                 var tv = root.AddComponent<TrafficVehicle>();
                 tv.length = car.L; tv.width = car.W; tv.scooter = car.Scooter;
-                tv.bicycle = car.Bicycle; tv.maxSpeed = car.MaxSpeed;
+                tv.bicycle = car.Bicycle; tv.electric = car.Electric; tv.maxSpeed = car.MaxSpeed;
                 bool twoWheel = car.Scooter || car.Bicycle;
                 var rb = root.AddComponent<Rigidbody>();
                 rb.isKinematic = true; rb.useGravity = false; rb.interpolation = RigidbodyInterpolation.None;
@@ -1057,7 +1076,7 @@ public static class TrafficBuilder
                 {
                     var (c, rad, w) = car.Wheels[i];
                     var wm = new MK();
-                    if (car.Bicycle) SpokedWheel(wm, rad, w);
+                    if (car.Bicycle && !car.Electric) SpokedWheel(wm, rad, w);
                     else
                     {
                         wm.Wheel(atlasMat, Cell(Tire), Vector3.zero, rad, w);
@@ -1067,10 +1086,10 @@ public static class TrafficBuilder
                 }
                 tv.wheels = wheels.ToArray();
                 tv.wheelRadius = car.Wheels[0].r;
-                if (car.Bicycle) BikeRig(root.transform, tv, slots);
+                if (car.Bicycle) BikeRig(root.transform, tv, slots, car.Electric);
                 tv.colorSlots = slots.ToArray();
 
-                // lights (a bicycle has none: only a reflector in its body)
+                // lights (a pedal bicycle has none: only a reflector in its body; an e-bike has a brake light)
                 if (car.Brake.Length > 0)
                 {
                     var bm = new MK();
@@ -1097,8 +1116,9 @@ public static class TrafficBuilder
         return list;
     }
 
-    // How often each kind appears (小組決定): bicycles most, then scooters, cars (all four kinds together) least.
-    //   bicycle .45 · scooter .35 · cars .20 (sedan .09, SUV .05, taxi .03, small truck .03)
+    // How often each kind appears (小組決定 2026/12/8): bicycles and e-bikes together most, then scooters, cars (all four
+    // kinds together) least. TrafficSystem gives each kind its share of the vehicles exactly (not at random).
+    //   bicycle .20 + e-bike .20 = .40 · scooter .35 · cars .25 (sedan .11, SUV .06, taxi .04, small truck .04)
     static IEnumerable<Car> Cars()
     {
         var a = atlasMat;
@@ -1131,14 +1151,14 @@ public static class TrafficBuilder
 
         yield return new Car
         {
-            Name = "Car_Sedan", L = 4.55f, W = 1.8f, H = 1.46f, Weight = .09f, Body = (m, p) => Sedan(m, p, false),
+            Name = "Car_Sedan", L = 4.55f, W = 1.8f, H = 1.46f, Weight = .11f, Body = (m, p) => Sedan(m, p, false),
             Wheels = Four(.78f, .31f, 1.38f, -1.38f, .31f, .21f),
             Brake = new[] { new Vector3(-.62f, .78f, -2.3f), new Vector3(.62f, .78f, -2.3f) },
             BlinkL = new[] { new Vector3(-.82f, .68f, 2.27f), new Vector3(-.84f, .78f, -2.29f) },
         };
         yield return new Car
         {
-            Name = "Car_Taxi", L = 4.55f, W = 1.8f, H = 1.63f, Weight = .03f, Paint = taxiYellow, Body = (m, p) => Sedan(m, p, true),
+            Name = "Car_Taxi", L = 4.55f, W = 1.8f, H = 1.63f, Weight = .04f, Paint = taxiYellow, Body = (m, p) => Sedan(m, p, true),
             Wheels = Four(.78f, .31f, 1.38f, -1.38f, .31f, .21f),
             Brake = new[] { new Vector3(-.62f, .78f, -2.3f), new Vector3(.62f, .78f, -2.3f) },
             BlinkL = new[] { new Vector3(-.82f, .68f, 2.27f), new Vector3(-.84f, .78f, -2.29f) },
@@ -1146,7 +1166,7 @@ public static class TrafficBuilder
         // ── SUV / hatchback ──
         yield return new Car
         {
-            Name = "Car_SUV", L = 4.65f, W = 1.86f, H = 1.72f, Weight = .05f,
+            Name = "Car_SUV", L = 4.65f, W = 1.86f, H = 1.72f, Weight = .06f,
             Body = (m, p) =>
             {
                 m.Prism(p, Vector2.zero, new[] { new Vector2(-2.3f, .42f), new Vector2(2.3f, .42f), new Vector2(2.33f, .95f), new Vector2(1.35f, 1.08f),
@@ -1175,7 +1195,7 @@ public static class TrafficBuilder
         // ── small truck (發財車) ──
         yield return new Car
         {
-            Name = "Truck_Light", L = 4.8f, W = 1.72f, H = 2f, Weight = .03f,
+            Name = "Truck_Light", L = 4.8f, W = 1.72f, H = 2f, Weight = .04f,
             Body = (m, p) =>
             {
                 m.Prism(p, Vector2.zero, new[] { new Vector2(.95f, .5f), new Vector2(2.35f, .5f), new Vector2(2.4f, 1.05f), new Vector2(2.3f, 1.95f),
@@ -1245,7 +1265,7 @@ public static class TrafficBuilder
         // ── bicycle with rider (step-through city bike: front basket, rear rack, chain guard) ──
         yield return new Car
         {
-            Name = "Bicycle_Rider", L = 1.75f, W = .6f, H = 1.8f, Weight = .45f, Bicycle = true, MaxSpeed = 4.5f,   // ≈ 16 km/h
+            Name = "Bicycle_Rider", L = 1.75f, W = .6f, H = 1.8f, Weight = .20f, Bicycle = true, MaxSpeed = 4.5f,   // ≈ 16 km/h
             Body = (m, p) =>
             {
                 Vector3 bb = BikeCrank, seat = new Vector3(0f, .83f, -.2f), h0 = new Vector3(0f, .66f, .43f), h1 = new Vector3(0f, .9f, .37f);
@@ -1301,6 +1321,92 @@ public static class TrafficBuilder
             Brake = new Vector3[0],
             BlinkL = new Vector3[0],
         };
+        // ── electric bicycle (電動自行車) with rider: low step-through frame, small cast wheels with mudguards, battery box
+        //    on the seat tube, front basket, rear rack with a brake light, mirrors. Rides like a bicycle (along the outer
+        //    lane's edge) but faster; the rider (helmeted, as the law asks) keeps the feet on level pedals ──
+        yield return new Car
+        {
+            Name = "EBike_Rider", L = 1.65f, W = .64f, H = 1.8f, Weight = .20f, Bicycle = true, Electric = true, MaxSpeed = 6.5f,   // ≈ 23 km/h (limit 25)
+            Body = (m, p) =>
+            {
+                Vector3 bb = BikeCrank, seat = new Vector3(0f, .83f, -.22f), head0 = new Vector3(0f, .6f, .41f), head1 = new Vector3(0f, .92f, .35f);
+                Vector3 low = new Vector3(0f, .3f, .13f);
+                const float axleY = .25f, rearZ = -.55f, frontZ = .55f, wheelR = .25f;
+                // frame: one thick tube down from the head and along low to the crank (step-through), the head tube, seat tube
+                m.Beam(p, Vector2.zero, head0, low, .085f, .1f);
+                m.Beam(p, Vector2.zero, low, bb + new Vector3(0f, .02f, -.02f), .085f, .1f);
+                m.Beam(p, Vector2.zero, head0, head1, .07f, .07f);
+                m.Beam(p, Vector2.zero, bb, seat, .05f, .05f);
+                // battery box on the seat tube, under the saddle
+                m.Box(p, Vector2.zero, new Vector3(0f, .55f, -.2f), new Vector3(.16f, .26f, .26f), Quaternion.Euler(-18f, 0f, 0f));
+                m.Box(a, Cell(BlackPlastic), new Vector3(0f, .55f, -.2f), new Vector3(.165f, .04f, .265f), Quaternion.Euler(-18f, 0f, 0f));
+                foreach (int s in new[] { -1, 1 })
+                {
+                    m.Beam(p, Vector2.zero, new Vector3(s * .04f, bb.y, bb.z - .04f), new Vector3(s * .07f, axleY, rearZ), .028f, .028f);   // chain stays
+                    m.Beam(p, Vector2.zero, new Vector3(s * .035f, .7f, -.28f), new Vector3(s * .07f, axleY, rearZ), .026f, .026f);   // seat stays
+                    m.Beam(a, Cell(Trim), new Vector3(s * .04f, head0.y, head0.z), new Vector3(s * .06f, axleY, frontZ), .03f, .03f);   // fork
+                    m.Beam(a, Cell(Trim), new Vector3(s * .085f, .77f, -.66f), new Vector3(s * .075f, axleY + .02f, rearZ), .015f, .015f);   // rack stays
+                }
+                // mudguards over both wheels (arcs of short beams round each axle)
+                void Guard(float z, float from, float to)
+                {
+                    const int n = 7;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float a0 = Mathf.Lerp(from, to, i / (float)n) * Mathf.Deg2Rad, a1 = Mathf.Lerp(from, to, (i + 1) / (float)n) * Mathf.Deg2Rad;
+                        Vector3 q0 = new Vector3(0f, axleY + Mathf.Cos(a0) * (wheelR + .045f), z + Mathf.Sin(a0) * (wheelR + .045f));
+                        Vector3 q1 = new Vector3(0f, axleY + Mathf.Cos(a1) * (wheelR + .045f), z + Mathf.Sin(a1) * (wheelR + .045f));
+                        m.Beam(p, Vector2.zero, q0, q1, .1f, .014f);
+                    }
+                }
+                Guard(frontZ, -25f, 95f);
+                Guard(rearZ, 20f, -115f);
+                // chain guard (right), saddle, stem and bars with grips and mirrors
+                m.Box(p, Vector2.zero, new Vector3(.085f, bb.y + .01f, -.28f), new Vector3(.015f, .12f, .5f));
+                m.Wheel(a, Cell(Trim), new Vector3(.065f, bb.y, bb.z), .09f, .012f, 12);
+                m.Beam(a, Cell(Trim), seat, new Vector3(0f, .95f, -.24f), .03f, .03f);
+                m.Box(a, Cell(Seat), new Vector3(0f, .985f, -.25f), new Vector3(.21f, .08f, .3f));
+                m.Beam(a, Cell(Trim), head1, new Vector3(0f, 1f, .32f), .032f, .032f);
+                m.Box(a, Cell(Trim), new Vector3(0f, 1.01f, .31f), new Vector3(.54f, .026f, .026f));
+                foreach (int s in new[] { -1, 1 })
+                {
+                    m.Box(a, Cell(BlackPlastic), new Vector3(s * .25f, 1.01f, .29f), new Vector3(.1f, .04f, .04f));
+                    m.Beam(a, Cell(Trim), new Vector3(s * .2f, 1.02f, .31f), new Vector3(s * .27f, 1.22f, .3f), .012f, .012f);
+                    m.Box(a, Cell(BlackPlastic), new Vector3(s * .28f, 1.24f, .3f), new Vector3(.1f, .065f, .025f));
+                }
+                // front basket, lamp under the bars, rear rack and tail lamp (the brake light lights over it)
+                Vector3 bc = new Vector3(0f, .83f, .6f), bs = new Vector3(.34f, .2f, .25f);
+                m.Box(a, Cell(Trim), bc - new Vector3(0f, bs.y / 2f, 0f), new Vector3(bs.x, .012f, bs.z));
+                foreach (int s in new[] { -1, 1 })
+                {
+                    m.Box(a, Cell(Trim), bc + new Vector3(s * bs.x / 2f, 0f, 0f), new Vector3(.012f, bs.y, bs.z));
+                    m.Box(a, Cell(Trim), bc + new Vector3(0f, 0f, s * bs.z / 2f), new Vector3(bs.x, bs.y, .012f));
+                }
+                m.Box(a, Cell(Headlight), new Vector3(0f, .9f, .45f), new Vector3(.12f, .08f, .06f));
+                m.Box(a, Cell(Trim), new Vector3(0f, .78f, -.62f), new Vector3(.2f, .022f, .34f));
+                m.Box(a, Cell(Taillight), new Vector3(0f, .74f, -.8f), new Vector3(.1f, .05f, .03f));
+                m.Box(a, Cell(Plate), new Vector3(0f, .63f, -.78f), new Vector3(.16f, .1f, .015f));
+
+                // rider with a helmet: legs are separate (BikeRig), resting on the pedals
+                var o = outfits[0];
+                m.Box(o, OCell(Pants), new Vector3(0f, 1f, -.24f), new Vector3(.32f, .15f, .24f));
+                m.Box(o, OCell(Shirt), new Vector3(0f, 1.27f, -.17f), new Vector3(.36f, .5f, .22f), Quaternion.Euler(14f, 0f, 0f));
+                m.Box(o, OCell(Skin), new Vector3(0f, 1.55f, -.09f), new Vector3(.1f, .08f, .1f));
+                m.Ball(o, OCell(Skin), new Vector3(0f, 1.66f, -.07f), new Vector3(.1f, .12f, .11f));
+                m.Ball(o, OCell(Helmet), new Vector3(0f, 1.71f, -.1f), new Vector3(.135f, .12f, .145f));
+                m.Box(o, OCell(Visor), new Vector3(0f, 1.66f, .03f), new Vector3(.19f, .05f, .04f));
+                foreach (int s in new[] { -1, 1 })
+                {
+                    Vector3 sh = new Vector3(s * .21f, 1.46f, -.12f), el = new Vector3(s * .25f, 1.24f, .1f), hand = new Vector3(s * .26f, 1.03f, .28f);
+                    m.Beam(o, OCell(Shirt), sh, el, .1f, .1f);
+                    m.Beam(o, OCell(Skin), el, hand, .075f, .075f);
+                }
+            },
+            Wheels = new[] { (new Vector3(0f, .25f, .55f), .25f, .065f), (new Vector3(0f, .25f, -.55f), .25f, .065f) },
+            Brake = new[] { new Vector3(0f, .74f, -.81f) },
+            BrakeSize = new Vector3(.1f, .05f, .02f),
+            BlinkL = new Vector3[0],
+        };
     }
 
     // bicycle crank centre (bottom bracket) and the rider's hips: BikeRig and the frame share them
@@ -1328,7 +1434,7 @@ public static class TrafficBuilder
     }
 
     // crank with pedals, and the rider's legs (thigh at the hip, shin at the knee) that TrafficVehicle bends onto the pedals
-    static void BikeRig(Transform root, TrafficVehicle tv, List<TrafficColorSlot> slots)
+    static void BikeRig(Transform root, TrafficVehicle tv, List<TrafficColorSlot> slots, bool electric)
     {
         var a = atlasMat;
         var o = outfits[0];
@@ -1371,7 +1477,8 @@ public static class TrafficBuilder
             slots.Add(new TrafficColorSlot { renderer = sh.GetComponent<MeshRenderer>(), index = 0, palette = TrafficPalette.Outfit });
         }
         tv.thighs = thighs; tv.shins = shins;
-        tv.SpinWheels(0f);   // legs onto the pedals in the saved prefab
+        if (electric) tv.RestFeet();   // feet resting on level pedals
+        else tv.SpinWheels(0f);        // legs onto the pedals in the saved prefab
     }
 
     static GameObject CopyMeshObj(string name, Transform parent, Mesh mesh, MeshRenderer like, Vector3 localPos)

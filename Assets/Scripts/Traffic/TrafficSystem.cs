@@ -49,6 +49,7 @@ public class TrafficSystem : MonoBehaviour
         public Vector3 pos, fwd;
         public float enterTime, waitSince = -1f, stillTime, blockedTime;
         public bool mayGo = true, braking;
+        public bool lead;    // nobody ahead of it in its lane (this frame): the one at the front of a queue
         public string why;   // what it's waiting for (for debugging)
         public int whySeg;
     }
@@ -73,6 +74,7 @@ public class TrafficSystem : MonoBehaviour
     TrafficLightController[] lights;
     bool[] crosswalkWaiting;   // someone has been waiting a while to cross (crosswalks without a signal)
     int[] laneIds, pedEdgeIds;
+    bool[] scooterOk;          // per segment: a scooter may use it (not the campus, nor a lane whose only ways on lead there)
     float[] laneCum, pedEdgeCum;
     System.Random rng;
     Camera cam;
@@ -99,15 +101,18 @@ public class TrafficSystem : MonoBehaviour
         FindPlayer();
         BindLights();
         BuildSpawnTables();
+        BuildScooterTable();
         crosswalkWaiting = new bool[network.crosswalks.Length];
 
         cars = new Car[vehiclePrefabs.Length > 0 ? vehicleCount : 0];
+        var kinds = AllotKinds(cars.Length);
         for (int i = 0; i < cars.Length; i++)
         {
-            var view = Instantiate(vehiclePrefabs[PickWeighted()], transform);
+            var view = Instantiate(vehiclePrefabs[kinds[i]], transform);
             view.name = view.name.Replace("(Clone)", "") + "_" + i;
             var c = new Car { view = view, tr = view.transform, halfLen = view.length / 2f, halfW = view.width / 2f };
-            if (view.bicycle) { c.accMax = 1f; c.decComf = 2.5f; c.headway = 1f; c.minGap = 1f; }
+            if (view.bicycle && view.electric) { c.accMax = 1.5f; c.decComf = 3f; c.headway = 1f; c.minGap = 1f; }
+            else if (view.bicycle) { c.accMax = 1f; c.decComf = 2.5f; c.headway = 1f; c.minGap = 1f; }
             else if (view.scooter) { c.accMax = 2.6f; c.decComf = 3.5f; c.headway = .9f; c.minGap = 1.2f; }
             else { c.accMax = 1.8f; c.decComf = 3f; c.headway = 1.3f; c.minGap = 2f; }
             view.gameObject.SetActive(false);
@@ -178,24 +183,66 @@ public class TrafficSystem : MonoBehaviour
         }
     }
 
+    // Which segments a scooter may use: not the campus lanes (機車不能進校園), and not a lane from which every way on
+    // leads only there (大學路 westbound's outer lane is right-turn-only at 神農路, into the roundabout and the campus),
+    // nor the ways into such lanes: worked back until nothing changes.
+    void BuildScooterTable()
+    {
+        var segs = network.segments;
+        scooterOk = new bool[segs.Length];
+        for (int i = 0; i < segs.Length; i++) scooterOk[i] = !segs[i].noScooter;
+        for (bool changed = true; changed;)
+        {
+            changed = false;
+            for (int i = 0; i < segs.Length; i++)
+            {
+                if (!scooterOk[i]) continue;
+                var sg = segs[i];
+                if (sg.next == null || sg.next.Length == 0) continue;   // leaves the map (or a dead end): fine
+                bool any = false;
+                foreach (int n in sg.next) if (n >= 0 && n < segs.Length && scooterOk[n]) { any = true; break; }
+                if (!any) { scooterOk[i] = false; changed = true; }
+            }
+        }
+    }
+
     // more traffic on the bigger roads (神農路 most: it's where the game happens)
     static float RankWeight(int rank) => rank switch { >= 5 => 2.5f, 4 => 3.5f, 3 => 1.5f, 2 => .7f, _ => .5f };
 
     float Rand() => (float)rng.NextDouble();
     float Rand(float a, float b) => a + (b - a) * (float)rng.NextDouble();
 
-    int PickWeighted()
+    // which kind each of the n vehicles is: as close to vehicleWeights as n allows (not drawn at random, so the mix
+    // the group chose holds every time: 60 vehicles at bicycles .2, e-bikes .2, scooters .35, cars .25 →
+    // 12 + 12 + 21 + 15), in a shuffled order
+    int[] AllotKinds(int n)
     {
+        int k = vehiclePrefabs.Length;
+        var kinds = new int[n];
+        if (k == 0 || n == 0) return kinds;
         float sum = 0f;
-        for (int i = 0; i < vehiclePrefabs.Length; i++) sum += i < vehicleWeights.Length ? vehicleWeights[i] : 1f;
-        float r = Rand() * sum;
-        for (int i = 0; i < vehiclePrefabs.Length; i++)
+        for (int i = 0; i < k; i++) sum += Weight(i);
+        var count = new int[k];
+        var rest = new float[k];
+        int given = 0;
+        for (int i = 0; i < k; i++)
         {
-            r -= i < vehicleWeights.Length ? vehicleWeights[i] : 1f;
-            if (r <= 0f) return i;
+            float exact = sum > 0f ? n * Weight(i) / sum : n / (float)k;
+            count[i] = Mathf.FloorToInt(exact); rest[i] = exact - count[i]; given += count[i];
         }
-        return vehiclePrefabs.Length - 1;
+        for (; given < n; given++)   // the rest to the largest remainders
+        {
+            int best = 0;
+            for (int i = 1; i < k; i++) if (rest[i] > rest[best]) best = i;
+            count[best]++; rest[best] = -1f;
+        }
+        int m = 0;
+        for (int i = 0; i < k; i++) for (int j = 0; j < count[i]; j++) kinds[m++] = i;
+        for (int i = n - 1; i > 0; i--) { int j = rng.Next(i + 1); (kinds[i], kinds[j]) = (kinds[j], kinds[i]); }
+        return kinds;
     }
+
+    float Weight(int i) => i < vehicleWeights.Length ? Mathf.Max(0f, vehicleWeights[i]) : 1f;
 
     static int PickCum(float[] cum, float r)
     {
@@ -240,6 +287,7 @@ public class TrafficSystem : MonoBehaviour
         UpdateFrustum();
         blinkClock += dt;
         UpdateCrosswalks();
+        FindLeads();
         for (int i = 0; i < cars.Length; i++)
         {
             var c = cars[i];
@@ -284,25 +332,48 @@ public class TrafficSystem : MonoBehaviour
 
     // ───────────────────────── vehicles ─────────────────────────
 
-    int Choose(int seg)
+    // which vehicles are at the front of their lane (someone beside it, passing or being passed, doesn't count as in front)
+    void FindLeads()
+    {
+        for (int i = 0; i < cars.Length; i++)
+        {
+            var c = cars[i];
+            if (!c.active) continue;
+            c.lead = true;
+            for (int j = 0; j < cars.Length; j++)
+            {
+                var o = cars[j];
+                if (j == i || !o.active || o.seg != c.seg || o.s <= c.s) continue;
+                if (Mathf.Abs(c.lateral - o.lateral) > c.halfW + o.halfW + .2f) continue;
+                c.lead = false; break;
+            }
+        }
+    }
+
+    int Choose(int seg, Car car)
     {
         if (seg < 0) return -1;
         var s = network.segments[seg];
         if (s.next == null || s.next.Length == 0) return -1;
         if (s.connection) return s.next[0];
+        bool scooter = car.view.scooter;
         float sum = 0f;
-        foreach (int n in s.next) sum += ChoiceWeight(n);
+        foreach (int n in s.next) sum += ChoiceWeight(n, scooter);
+        if (sum <= 0f) scooter = false;   // nowhere a scooter may go (no such lane): rather than stop for good, go anyway
+        if (!scooter) { sum = 0f; foreach (int n in s.next) sum += ChoiceWeight(n, false); }
         float r = Rand() * sum;
-        foreach (int n in s.next) { r -= ChoiceWeight(n); if (r <= 0f) return n; }
+        foreach (int n in s.next) { float w = ChoiceWeight(n, scooter); if (w <= 0f) continue; r -= w; if (r <= 0f) return n; }
+        for (int i = s.next.Length - 1; i >= 0; i--) if (ChoiceWeight(s.next[i], scooter) > 0f) return s.next[i];
         return s.next[s.next.Length - 1];
     }
 
-    float ChoiceWeight(int conn)
+    float ChoiceWeight(int conn, bool scooter)
     {
         var c = network.segments[conn];
         int to = c.next != null && c.next.Length > 0 ? c.next[0] : -1;
         if (to < 0) return TurnWeight(c.turn);
         var t = network.segments[to];
+        if (scooter && !scooterOk[to]) return 0f;   // 機車不能進校園 (nor into a lane that only goes there)
         return TurnWeight(c.turn) * RankWeight(t.rank) * Mathf.Sqrt(t.busy);   // drawn towards the shop street
     }
 
@@ -322,6 +393,7 @@ public class TrafficSystem : MonoBehaviour
             int seg = laneIds[PickCum(laneCum, Rand() * laneCum[laneCum.Length - 1])];
             var sg = segs[seg];
             if (c.view.bicycle && !sg.connection && sg.laneIndex != sg.laneCount - 1) continue;   // bicycles start in the outer lane
+            if (c.view.scooter && !scooterOk[seg]) continue;                                       // 機車不能進校園
             float s = Rand(c.halfLen + 2f, sg.length - c.halfLen - 4f);
             int hint = 0;
             Vector3 pos = TrafficNetwork.Sample(sg.p, sg.d, s, ref hint, out Vector3 dir);
@@ -338,8 +410,8 @@ public class TrafficSystem : MonoBehaviour
             if (!clear) continue;
 
             c.seg = seg; c.s = s; c.hint = hint;
-            c.next = Choose(seg); c.after = Choose(c.next);
-            c.factor = c.view.bicycle ? Rand(.8f, 1.2f) : c.view.scooter ? Rand(.95f, 1.15f) : Rand(.85f, 1.05f);
+            c.next = Choose(seg, c); c.after = Choose(c.next, c);
+            c.factor = c.view.bicycle ? (c.view.electric ? Rand(.85f, 1.1f) : Rand(.8f, 1.2f)) : c.view.scooter ? Rand(.95f, 1.15f) : Rand(.85f, 1.05f);
             // bicycles ride along the right edge; scooters keep to the right of the outer lane, or anywhere in an inner one
             bool outer = sg.laneIndex == sg.laneCount - 1;
             c.lateral = c.view.bicycle ? (outer ? Rand(.95f, 1.3f) : Rand(.6f, 1f))
@@ -452,7 +524,7 @@ public class TrafficSystem : MonoBehaviour
                 else
                 {
                     // just passed a bicycle: stay over until clear of it
-                    if (o.view.bicycle && !c.view.bicycle && c.s - o.s < c.halfLen + o.halfLen + 1.5f) wantLateral = Mathf.Min(wantLateral, c.lateral);
+                    if (Overtakes(c, o) && c.s - o.s < c.halfLen + o.halfLen + 1.5f) wantLateral = Mathf.Min(wantLateral, c.lateral);
                     continue;
                 }
             }
@@ -463,8 +535,9 @@ public class TrafficSystem : MonoBehaviour
             {
                 // side by side in the lane (passing, or being passed): not in each other's way
                 if (!segs[o.seg].connection && Mathf.Abs(c.lateral - o.lateral) > c.halfW + o.halfW + .2f) continue;
-                // a bicycle ahead in the lane: move over and pass it inside the lane (cars and scooters; not in junctions)
-                if (o.view.bicycle && !c.view.bicycle && o.seg == c.seg && !sg.connection && gap < 30f)
+                // a bicycle ahead in the lane: move over and pass it inside the lane (cars, scooters, and e-bikes past
+                // pedal bicycles; not in junctions)
+                if (Overtakes(c, o) && o.seg == c.seg && !sg.connection && gap < 30f)
                     wantLateral = Mathf.Min(wantLateral, Mathf.Max(o.lateral - c.halfW - o.halfW - PassMargin, -PassLimit));
                 if (gap < 80f) acc = Mathf.Min(acc, Idm(c, v0, gap - c.halfLen - o.halfLen, o.speed));
                 continue;
@@ -480,22 +553,34 @@ public class TrafficSystem : MonoBehaviour
         foreach (var p in peds)
             if (!creep && p.active && p.state == PedState.Walk && p.blockedTime < .3f && network.pedEdges[p.edge].crosswalk >= 0)
                 acc = Mathf.Min(acc, Probe(c, v0, p.pos, p.fwd, 0f, .3f, .3f));
-        bool dodgePlayer = false;
         if (playerTr)
         {
             float pa = Probe(c, v0, playerPos, playerFwd, Vector3.Dot(playerVel, playerFwd), 1f, .4f, .1f);
             acc = Mathf.Min(acc, pa);
-            // the player stopped in the way: ease over to pass (a scooter more than a car)
-            if (pa < 0f && playerVel.sqrMagnitude < .25f && !sg.connection)
+            // the player stopped in or near our path: pass beside it inside the lane (a scooter or bicycle can go further
+            // over than a car), the way a bicycle is passed, staying over until clear past it. (Easing over only while
+            // the player was in the way, then drifting back, left a vehicle hovering at the edge of clear: stuck for good
+            // behind a player parked at the kerb, as at the start by the Hi-Life.) In junctions too: a player standing in
+            // one held up everything turning past it for good.
+            if (playerVel.sqrMagnitude < .25f)
             {
-                dodgePlayer = true;
-                float side = (playerPos.x - c.pos.x) * c.fwd.z - (playerPos.z - c.pos.z) * c.fwd.x;   // + = on our right
-                float lim = c.view.scooter || c.view.bicycle ? 1.2f : .6f;
-                c.lateral = Mathf.MoveTowards(c.lateral, side > 0f ? -lim : lim, dt * .8f);
+                float rx = playerPos.x - c.pos.x, rz = playerPos.z - c.pos.z;
+                float ahead = rx * c.fwd.x + rz * c.fwd.z;
+                float side = rx * c.fwd.z - rz * c.fwd.x;   // + = on our right
+                // the player's half width across our path (wider when it stands at an angle: as Probe sees it) and some room
+                float cosA = Mathf.Abs(playerFwd.x * c.fwd.x + playerFwd.z * c.fwd.z), sinA = Mathf.Abs(playerFwd.x * c.fwd.z - playerFwd.z * c.fwd.x);
+                float need = c.halfW + sinA * 1f + cosA * .4f + .25f;
+                if (ahead > -(c.halfLen + 1.5f) && ahead < 20f && Mathf.Abs(side) < need + .3f)
+                {
+                    float lim = c.view.scooter || c.view.bicycle ? 1.2f : .6f;
+                    float playerLat = c.lateral + side;
+                    if (side > 0f) wantLateral = Mathf.Min(wantLateral, Mathf.Max(playerLat - need, -lim));
+                    else wantLateral = Mathf.Max(wantLateral, Mathf.Min(playerLat + need, lim));
+                }
             }
         }
-        // otherwise drift to where it likes to ride (or over, to pass a bicycle) — quicker out than back
-        if (!dodgePlayer && c.lateral != wantLateral)
+        // drift to where it likes to ride (or over, to pass a bicycle or the player) — quicker out than back
+        if (c.lateral != wantLateral)
             c.lateral = Mathf.MoveTowards(c.lateral, wantLateral, dt * (wantLateral < c.lateral ? 1f : .5f));
 
         // stop line, junction rules
@@ -525,6 +610,11 @@ public class TrafficSystem : MonoBehaviour
         c.braking = acc < -.8f || c.speed < .3f;
         c.stillTime = c.speed < .2f ? c.stillTime + dt : 0f;
 
+        // first in line at the end of a lane that leaves the map, held there because the player is watching
+        // (MayEnter stops it short of the end, so the check below never sees it): leave after a while all the same,
+        // or it waits for good and the queue behind it backs up over the crosswalks and junctions
+        if (c.next < 0 && sg.sink && c.stillTime > 8f && sg.length - c.s - c.halfLen < 5f) { Despawn(c); return; }
+
         while (c.s >= segs[c.seg].length)
         {
             var cur = segs[c.seg];
@@ -537,7 +627,7 @@ public class TrafficSystem : MonoBehaviour
                 break;
             }
             c.s -= cur.length;
-            c.seg = c.next; c.next = c.after; c.after = Choose(c.next);
+            c.seg = c.next; c.next = c.after; c.after = Choose(c.next, c);
             c.hint = 0;
             c.enterTime = Time.time; c.waitSince = -1f;
         }
@@ -550,6 +640,9 @@ public class TrafficSystem : MonoBehaviour
             blink = turnSeg.turn == TrafficNetwork.Turn.Right ? 1 : turnSeg.turn == TrafficNetwork.Turn.Left || turnSeg.turn == TrafficNetwork.Turn.UTurn ? -1 : 0;
         c.view.SetLights(c.braking, blink, Mathf.Repeat(blinkClock + index * .13f, .8f) < .4f);
     }
+
+    // c passes o inside the lane: a bicycle, by anything faster than it (a car, a scooter, or an e-bike past a pedal bicycle)
+    static bool Overtakes(Car c, Car o) => o.view.bicycle && (!c.view.bicycle || (c.view.electric && !o.view.electric));
 
     const float PassMargin = .35f, PassLimit = 1.05f;   // side clearance when passing a bicycle; how far left of the lane centre to go
 
@@ -640,16 +733,30 @@ public class TrafficSystem : MonoBehaviour
         {
             int cs = conn.conflicts[k];
             var other = segs[cs];
+            bool merge = conn.next.Length > 0 && other.next != null && other.next.Length > 0 && other.next[0] == conn.next[0];
             float myClear = Mathf.Sqrt(2f * Mathf.Max(1f, remain + conn.conflictS[k] + c.halfLen) / c.accMax) + 1.2f;
             foreach (var o in cars)
             {
                 if (!o.active || o == c) continue;
                 if (o.seg == cs)
                 {
+                    if (merge)
+                    {
+                        // both run into the same lane (the merge is at the far end): fall in behind it once its tail will
+                        // be past the merge well before our nose gets there, like a zip. (Waiting until it's all the way
+                        // through starved the other lane for good when one lane fed a steady stream: 神農路 into the
+                        // roundabout.) Once we're in, we follow it (whoever came in first goes on).
+                        float oTail = conn.conflictOtherS[k] - o.s + o.halfLen, myNose = remain - c.halfLen + conn.conflictS[k];
+                        if (oTail < myNose - 3f) continue;
+                        blockName = "merge"; blockSeg = cs; return true;
+                    }
                     if (o.s < conn.conflictOtherS[k] + o.halfLen + 1.5f) { blockName = "inside"; blockSeg = cs; return true; }   // in the junction, not past us yet
                     continue;
                 }
                 if (o.next != cs || segs[o.seg].connection) continue;
+                // standing behind someone else in its lane: it can't go before the one in front does, so it isn't the
+                // one to wait for (waiting for it while the one in front waits for us locked whole junctions up)
+                if (!o.lead && o.speed < 1.5f) continue;
                 float oRemain = segs[o.seg].length - o.s - o.halfLen;
                 // courtesy: someone on the smaller road has been waiting at the line a long while (longer than us): let them out
                 if (other.level < conn.level && o.speed < 1.5f && segs[o.seg].signalGroup < 0 && oRemain < 3f && o.waitSince >= 0f && Time.time - o.waitSince > 10f && (c.waitSince < 0f || o.waitSince < c.waitSince) &&
