@@ -110,6 +110,20 @@
 - 招牌文字用 TextMeshPro，字型是開源的 Noto Sans TC Bold（`Assets/Fonts`，SIL OFL 授權，檔案只保留招牌用到的字；字型圖集 2048×1024，1024×1024 只放得下約 230 個字，2026/12/6 不夠用了）。擷取子集時別漏掉全形空白 U+3000（好幾個招牌用它隔開字）。新增店名用到新的字時，要從完整的 Noto Sans TC 重新擷取字型子集（例如 `pyftsubset`），否則新字會顯示成方框
 - 首頁與暫停選單用另一個子集 `Assets/Fonts/NotoSansTC-Bold-UI.otf`，收錄的字列在 `NotoSansTC-Bold-UI-chars.txt`。選單文字用到新字時：把字加進這個 txt → 用 `pyftsubset NotoSansTC-Bold.otf --text-file=NotoSansTC-Bold-UI-chars.txt --text="<ASCII 可見字元>" --output-file=Assets/Fonts/NotoSansTC-Bold-UI.otf --layout-features='*'` 重新擷取 → 再執行 Tools → 首頁 → 建立首頁與暫停選單（缺字會在 Console 出現警告）
 
+## 樹木與畫面（寫實化，2026/12/8）
+- **樹木**：`Assets/Prefabs/Tree.prefab` 的內容換成程式產生的寫實樹（樹幹有根部、分枝、細枝，樹冠是一叢叢葉片卡；3 個 LOD 淡入淡出），由 `Assets/Editor/TreeBuilder.cs`（Tools → 樹木 → 重新產生樹木模型）產生：網格 `Assets/Trees/TreeMeshes.asset`、貼圖 `Assets/Trees/Textures/`（葉片圖集、樹皮、樹皮法線，全部程式畫的，不是照片）、材質 `Assets/Materials/Trees/Tree_Leaves.mat`／`Tree_Bark.mat`（重新執行會保留材質上的手動調整）、Shader `Assets/Trees/Shaders/`（`FinalProject/Foliage`、`FinalProject/Bark`，共用 `TreeCommon.hlsl`）
+  - Prefab 根物件沒變，所以場景與各產生器（ShennongRoad、DistrictRoads、店家…）裡的 Tree 實例會**自動**換成新樹，不用重新執行那些產生器；樹幹底部有 CapsuleCollider（`Trunk_Collider`）
+  - 每棵樹的顏色、樹冠形狀（高矮胖瘦、歪斜、凹凸）、搖動的時間差是 Shader 依樹的位置算的，所以同一個 Prefab 種出來每棵都不一樣；**移動樹就會變樣子**是正常的
+  - 調整（不用重新產生）：Project 點 `Assets/Materials/Trees/Tree_Leaves.mat` → Inspector：`Tint A`／`Tint B`（樹葉顏色範圍）、`Color Variation`、`Wind Strength`／`Wind Speed`（風）、`Shape Variation`（每棵樹形狀差多少）、`Translucency`（逆光透亮）；樹幹顏色在 `Tree_Bark.mat`（兩個材質的風要設一樣，樹幹和樹葉才會一起動）
+  - 改樹的大小、枝數、葉量：改 `TreeBuilder.cs` 的 `Street`（樹種設定）再執行選單
+- **校園的舊樹**（校門區、寧靜湖一帶用圓柱＋球做的樹）由 Tools → 樹木 → 換掉校園的舊樹（`Assets/Editor/TreeBuilder.Campus.cs`）換成 Tree.prefab：新樹放在場景根物件 `CampusTrees`，舊樹只是把 MeshRenderer 關掉（沒有刪除，碰撞體不變）；合併過的 `_Baked_` 網格也一樣關掉，裡面不是樹的東西（綠籬等）會重新打開。**重新執行校園產生器（`CCU_Gate_Additions`、`CCU_CampusBridge_Additions`）讓舊樹又出現時，再執行一次這個選單**（會整組換掉 `CampusTrees`）
+- **光影與後處理**：Tools → 畫面 → 套用寫實光影設定（`Assets/Editor/LookBuilder.cs`）：
+  - URP 設定檔 `Assets/Settings/UniversalRP.asset`：陰影距離 120 m、2 層 cascade、柔和陰影、4× MSAA，後處理設定 `Assets/Settings/WorldVolumeProfile.asset`（掛在 URP 設定檔上當全域預設，**場景裡不用放 Volume**）：ACES 色調、曝光／對比／飽和度微調、Bloom、暗角
+  - `Assets/Settings/UniversalRenderer.asset` 原本 `Post Process Data` 是空的（2D 範本留下的），所以之前後處理完全沒作用；工具會補上 URP 內建的
+  - 場景：遠景薄霧（Lighting 視窗 → Environment → Fog，ExponentialSquared 0.0021）；`RiderCamera`（PlayerMotorcycle Prefab）與場景攝影機開啟 Post Processing
+  - 調整：Project 點 `Assets/Settings/WorldVolumeProfile.asset` → Inspector 直接改（例如 Color Adjustments 的 Post Exposure 調亮暗）；工具會覆寫這些值，要固定下來就改 `LookBuilder.cs` 最上面的常數
+- 網頁版注意：這些都是一般的 URP 功能，WebGL 可以用；若網頁版太慢，先把 `UniversalRP.asset` 的 MSAA 降到 2× 或關掉、陰影距離改小（例如 80 m），再把 Bloom 關掉。樹在 Play 模式全地圖 572 棵、編輯器裡約 3 ms／幀
+
 ## 車流與行人 NPC
 - 由 `Assets/Editor/TrafficBuilder.cs`（Tools → 交通 → 建立車流與行人）產生：車輛與行人模型 `Assets/Prefabs/Traffic/`（網格 `Assets/Traffic/TrafficMeshes.asset`、材質 `Assets/Materials/Traffic/`）、路網 `Assets/Traffic/TrafficNetwork.asset`、場景根物件 `Traffic`（`TrafficSystem`）。重新執行會整組換掉（數量設定會保留）；只改路網用 Tools → 交通 → 只更新路網
 - 車流：沿車道走（不換車道），跟車用 IDM，B／C／S 依 `TrafficLightController` 停紅燈（神農路方向 = mainRoad），沒有紅綠燈的路口依道路等級讓路（大學路 > 神農路 > 裕農路／富農路 > 三興路、公園路 > 其他；左轉讓對向直行；小路車在停止線等超過 10 秒、而且比大路車等得久，大路車會停下來讓它，兩邊都停著時等比較久的先走，避免大學路口卡死），行人在自己的路徑上會停（斑馬線上其他地方有人不會整排停），也會停下來讓玩家；路口不擋路（出口塞住就不進路口）。車種與比例（小組決定：**腳踏車最多、機車其次、汽車最少**）：腳踏車 45%（淑女車＋前籃，騎士會踩踏板，最高約 16 km/h，只從外側車道出現、貼著車道最右邊騎）、機車 35%（含騎士，偏外側車道右邊）、汽車合計 20%（轎車 9、休旅車 5、計程車 3、發財車 3）；比例在 `TrafficBuilder` 的 `Cars()`（各車的 `Weight`），改完要重新執行 Tools → 交通 → 建立車流與行人。汽車、機車遇到前面的腳踏車會在車道內往左讓開超過去（不換車道）。原點路口照分隔島只能右進右出；大學路外側車道在神農路口只能右轉
