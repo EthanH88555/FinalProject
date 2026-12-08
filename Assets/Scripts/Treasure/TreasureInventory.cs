@@ -11,6 +11,7 @@ public enum TreasureSource { Pickup, LevelReward, Debug }
 /// </summary>
 public static class TreasureInventory
 {
+    public const int EquipmentLimit = 5;
     static readonly List<TreasureData> owned = new();
 
     public static IReadOnlyList<TreasureData> Owned => owned;
@@ -24,7 +25,7 @@ public static class TreasureInventory
 
     public static bool Add(TreasureData t, TreasureSource source)
     {
-        if (!t || owned.Contains(t)) return false;
+        if (!t || owned.Contains(t) || owned.Count >= EquipmentLimit) return false;
         owned.Add(t);
         PlayerStats.Recalculate();
         Added?.Invoke(t, source);

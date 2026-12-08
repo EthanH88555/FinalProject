@@ -43,7 +43,7 @@ public static class LookBuilder
     const float Contrast = 6f;
     const float Saturation = -4f;         // ACES already adds colour; keeps the lawns from glowing
     const float Temperature = 6f;
-    const float BloomThreshold = 1.05f, BloomIntensity = .35f, BloomScatter = .6f;
+    const float BloomThreshold = 1.05f, BloomIntensity = 0f, BloomScatter = .6f; // prevent riding headlights from washing out the road
     const float VignetteIntensity = .16f;
 
     [MenuItem("Tools/畫面/套用寫實光影設定")]

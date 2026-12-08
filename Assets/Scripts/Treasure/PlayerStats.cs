@@ -63,10 +63,10 @@ public static class PlayerStats
         TopSpeedMultiplier = Mathf.Max(.1f, (1f + speed / 100f) * (1f + top / 100f));
         AccelerationMultiplier = Mathf.Max(.1f, (1f + speed / 100f) * (1f + accel / 100f));
         SteeringMultiplier = Mathf.Max(.1f, 1f + steer / 100f);
-        HitboxScale = Mathf.Clamp(hitbox, .3f, 2f);
-        DodgeChance = Mathf.Clamp01(dodge / 100f);
+        HitboxScale = Mathf.Clamp(hitbox, .6f, 2f);
+        DodgeChance = Mathf.Clamp(dodge / 100f, 0, .5f);
         ObstacleBounceChance = Mathf.Clamp01(bounce / 100f);
-        PedestrianBounceChance = Mathf.Clamp01(pedBounce / 100f);
+        PedestrianBounceChance = Mathf.Clamp(pedBounce / 100f, 0, .5f);
         HornRangeMultiplier = Mathf.Max(0f, 1f + horn / 100f);
         PedestrianSpeedFactor = Mathf.Clamp01(pedSpeed);
         Abilities = abilities;

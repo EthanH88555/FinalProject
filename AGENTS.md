@@ -118,11 +118,11 @@
   - 改樹的大小、枝數、葉量：改 `TreeBuilder.cs` 的 `Street`（樹種設定）再執行選單
 - **校園的舊樹**（校門區、寧靜湖一帶用圓柱＋球做的樹）由 Tools → 樹木 → 換掉校園的舊樹（`Assets/Editor/TreeBuilder.Campus.cs`）換成 Tree.prefab：新樹放在場景根物件 `CampusTrees`，舊樹只是把 MeshRenderer 關掉（沒有刪除，碰撞體不變）；合併過的 `_Baked_` 網格也一樣關掉，裡面不是樹的東西（綠籬等）會重新打開。**重新執行校園產生器（`CCU_Gate_Additions`、`CCU_CampusBridge_Additions`）讓舊樹又出現時，再執行一次這個選單**（會整組換掉 `CampusTrees`）
 - **光影與後處理**：Tools → 畫面 → 套用寫實光影設定（`Assets/Editor/LookBuilder.cs`）：
-  - URP 設定檔 `Assets/Settings/UniversalRP.asset`：陰影距離 120 m、2 層 cascade、柔和陰影、4× MSAA，後處理設定 `Assets/Settings/WorldVolumeProfile.asset`（掛在 URP 設定檔上當全域預設，**場景裡不用放 Volume**）：ACES 色調、曝光／對比／飽和度微調、Bloom、暗角
+  - URP 設定檔 `Assets/Settings/UniversalRP.asset`：陰影距離 120 m、2 層 cascade、柔和陰影、4× MSAA，後處理設定 `Assets/Settings/WorldVolumeProfile.asset`（掛在 URP 設定檔上當全域預設，**場景裡不用放 Volume**）：ACES 色調、曝光／對比／飽和度微調、暗角；Bloom 已於 2026/12/8 關閉以消除騎乘白光。
   - `Assets/Settings/UniversalRenderer.asset` 原本 `Post Process Data` 是空的（2D 範本留下的），所以之前後處理完全沒作用；工具會補上 URP 內建的
   - 場景：遠景薄霧（Lighting 視窗 → Environment → Fog，ExponentialSquared 0.0021）；`RiderCamera`（PlayerMotorcycle Prefab）與場景攝影機開啟 Post Processing
   - 調整：Project 點 `Assets/Settings/WorldVolumeProfile.asset` → Inspector 直接改（例如 Color Adjustments 的 Post Exposure 調亮暗）；工具會覆寫這些值，要固定下來就改 `LookBuilder.cs` 最上面的常數
-- 網頁版注意：這些都是一般的 URP 功能，WebGL 可以用；若網頁版太慢，先把 `UniversalRP.asset` 的 MSAA 降到 2× 或關掉、陰影距離改小（例如 80 m），再把 Bloom 關掉。樹在 Play 模式全地圖 572 棵、編輯器裡約 3 ms／幀
+- 網頁版注意：這些都是一般的 URP 功能，WebGL 可以用；若網頁版太慢，先把 `UniversalRP.asset` 的 MSAA 降到 2× 或關掉、陰影距離改小（例如 80 m），Bloom 維持關閉。樹在 Play 模式全地圖 572 棵、編輯器裡約 3 ms／幀
 
 ## 車流與行人 NPC
 - 由 `Assets/Editor/TrafficBuilder.cs`（Tools → 交通 → 建立車流與行人）產生：車輛與行人模型 `Assets/Prefabs/Traffic/`（網格 `Assets/Traffic/TrafficMeshes.asset`、材質 `Assets/Materials/Traffic/`）、路網 `Assets/Traffic/TrafficNetwork.asset`、場景根物件 `Traffic`（`TrafficSystem`）。重新執行會整組換掉（數量設定會保留）；只改路網用 Tools → 交通 → 只更新路網
@@ -179,9 +179,9 @@
 - 新增大型素材（3D 模型、音效）之前要先設定好 Git LFS
 
 ## 關卡與寶物（規劃中，依「中正交通地獄_開發規格書」；PDF 不在專案裡，內容整理在這裡）
-- 三關連續、同一張地圖（見「場景與資料夾」）：第 1 關 出生點（萊爾富門口；規格書原本寫民雄車站，**小組決定改成現在的出生點**）→ 大吃、第 2 關 大吃 → 活動中心、第 3 關 活動中心 → 工學院。「大吃」在地圖上的位置還沒定；工學院在校園裡，校園內部還沒做
-- 玩家帶著 **10 份餐點**；被撞扣多少、送達怎麼算等規則**還沒給**（之後小組提供），先不要自己定
-- 寶物取得（小組決定）：**過一關隨機抽一個**，或**隨機掉落在路上**讓玩家撿；寶物**會帶到下一關**（場景不會重新載入時用執行期的狀態保存即可，若之後改成重新載入場景，要放在不會被銷毀的地方）
+- 三關共用同一張地圖：新版企劃第一關為大吃萊爾富 → 隨機大吃店家取餐，第二關店家 → 活動中心，第三關活動中心 → 工學院。第一關已完成可測試版本；第二、三關尚未接續，工學院區域還沒做。
+- 玩家帶著 **10 份餐點**。2026/12/8 新版《中正的交通地獄 內部開發企劃書》已定義碰撞懲罰；第一關實作與測試方式見下方「第一關：大吃取餐戰」。
+- 寶物取得：新版企劃改為**過關有 50% 機率抽一個**，最多持有／裝備 5 個；寶物會保留至下一關，失敗清空。路上掉落功能仍暫時停用（`TreasureDrops.dropsEnabled = false`）。
 - 每關有自己的寶物池；效果裡的「血量上限」= 外送數量上限。等級 S > A > B > D（規格書沒有 C 級）
   - **第 1 關**
     - S 大士爺的庇護平安符：抵擋一次「汽車」的致命撞擊（完全免傷），觸發後 3 秒無敵（每局限一次）
@@ -217,12 +217,32 @@
   - 規格書沒給數字、我們先定的（在寶物表裡註明 guess，可改）：測速照相機底片「解除極速限制」= 極速再 +25%（加上 +20% 移動速度，極速 60 → 90 km/h）、赤炸鍋「起步加速度微幅變慢」= -15%、愛麻的麥克風 喇叭範圍 +50%、泡菜鍋 轉向 +10%
   - 測試（Play 模式中）：Tools → 寶物 → 測試：在附近掉一個寶物／直接拿到一個寶物／過關（抽一個寶物、進下一關）／清空寶物、回到第 1 關
   - 寶物文字用另一個字型子集 `Assets/Fonts/NotoSansTC-Bold-Treasure.otf`（字表 `NotoSansTC-Bold-Treasure-chars.txt`，= 寶物表與 HUD 用到的字）；改寶物名稱或說明用到新字時，把字加進字表、用 `pyftsubset NotoSansTC-Bold.otf --text-file=Assets/Fonts/NotoSansTC-Bold-Treasure-chars.txt --text="<ASCII 可見字元>" --output-file=Assets/Fonts/NotoSansTC-Bold-Treasure.otf --layout-features='*'` 重新擷取，再執行產生器（缺字會在 Console 警告）
-- 還沒有的系統：送餐、血量（外送份數）與碰撞扣血、喇叭、護盾／無敵、逆向電動車（車流裡沒有）、讓車流讓開的功能（逼退、摩西分海）、關卡流程。做好後讀 `PlayerStats` 接上對應的寶物效果
+- 第一關已接上取餐、血量與扣餐、喇叭、護盾／無敵、閃避與喇叭退讓。尚待第二、三關：逆向電動車、摩西分海、完整關卡銜接；繼續使用 `PlayerStats` 的對應能力。
+
+## 第一關：大吃取餐戰（已實作，2026/12/8）
+- 從萊爾富原出生點出發，隨機抽 **七里香／阿湯哥湯包／a咖美食**。2026/12/9 依使用者要求改成：主幹道旁找空停車格 → 減速至 3 km/h 以下按 E 停車下車 → WASD 步行到店員面前按 E → 完成向右避障領餐闖關 → 走回原機車按 E 上車，才結算第一關。60 秒路上倒數包含步行去程／回程；櫃檯互動時暫停倒數、車流與音效，另記領餐耗時及失誤。不再停靠 1.2 秒自動過關。
+- `Assets/Resources/LevelOneSystem.prefab` 在有玩家的第一關場景自動產生；不需要改主地圖場景。設定在 `Assets/Resources/LevelOneConfig.asset`（店名、來源物件路徑、取餐座標／範圍、限時、車流）；`Assets/Editor/DeliveryLevelBuilder.cs` 的 Tools → 第一關 → 建立大吃取餐戰會重設這些預設值並重建這個 Prefab，不重建道路／店家。
+- 2026/12/9 使用者要求大量增加沿線車流：執行時目標 **130 輛車、80 位行人**；機車 60%、腳踏車 20%、汽車 20%，汽車上限 42 km/h、機車 45 km/h。第一關主幹道生成權重乘 7，玩家會行經的北上外側再乘 2；縮短生成時的空車距，但仍保留車身長度與安全間距，不在玩家面前突然生成。AI 紅綠燈、讓路與防塞車保留，原有車流 Prefab 與路網不變。
+- 碰撞：行人／腳踏車 -1 份、剩 70% 速度、硬直 0.2 秒；機車 -2、40%、0.5 秒；汽車 -3、後彈、1 秒。無敵時間 1.25 秒。固定障礙物暫用輕碰 -1 份；地面接觸與低於 1.4 m/s 的靜止擠壓不扣餐。餐點或時間歸零失敗並清空本局寶物；可重試或回主選單。
+- 空白鍵／手把 LB 改為喇叭，S／↓／LT 煞車，倒退上限依企劃書改為 4 km/h（第一關執行時套用）。喇叭基礎 8 m，有 HornPush 寶物時前車會退讓。已接上第一關相關寶物的閃避、障礙物免傷、致命汽車防護等效果。
+- `GameProgress.CompleteLevel()` 現為 **50%** 機率抽過關寶物；裝備／持有最多 5 個。Hitbox 下限 60%、閃避與行人免傷率上限 50%。第一關結算會保留獎勵並將內部關卡推進到 2，但目前沒有「繼續第二關」按鈕；第二、三關路線與玩法仍待實作。重試會清空本局並回到第 1 關。
+- HUD、取餐狀態與結算介面在 `Assets/Scripts/Delivery/`；中文字型是已獲允許加入的開源 Noto Sans CJK TC Bold 子集，在 `Assets/Delivery/Fonts/`，附 OFL 授權。新介面文字加字要更新子集與 SDF。
+- 騎乘白光：`WorldVolumeProfile.asset` 的 Bloom intensity 設為 0；`LookBuilder.BloomIntensity` 同步為 0，避免重建後恢復刺眼泛光。其他色調與曝光保留。
+- `DeliveryImpactEffects` 在實際扣餐時產生橘色火花、撞擊聲、短暫鏡頭震動、紅色邊框與扣餐數字；無敵期間不重複播放。火花材質由第一關設定引用，避免打包時遺漏 Shader。
+- `DeliveryInventoryUI` 顯示 5 格裝備框；TAB 開啟全部 21 種可取得道具的圖鑑，點選查看效果及取得關卡，未取得道具仍顯示。`TreasureIcon` 用 UI 幾何形狀繪製圖示。查看時暫停時間、車流與音效，TAB／ESC 關閉恢復；不改原寶物資料與抽取機率。
+- `DeliveryParking` 讀取現有主幹道兩側的 `ParkingPad`，按原有每米一格拆出停車格，以碰撞查詢排除已停車或被阻擋的格子；不移除或挪動原機車。目標附近空格加綠色細框。距離空格 3.2 m 內、速度不超過 3 km/h 時可按 E 對正停入；a咖同樣停主幹道旁，不在側街另建車位。
+- `DeliveryTraversal` 使用有碰撞的 CharacterController 步行（3.4 m/s，Shift 快走 5 m/s），共用原攝影機及 AudioListener，下車隱藏騎士手臂與時速表、關閉引擎聲，停好的原車保留碰撞。小地圖與車流感知改跟隨步行玩家，上車再跟回原車。店員是既有行人模型的獨立複本 `Assets/Delivery/Prefabs/Shopkeeper.prefab`，設定由第一關建置工具生成，不改原 NPC Prefab。
+- `PickupInteraction` + `PickupChallenge`：2026/12/9 改為**唯一的自動向右避障闖關**，舊五種小遊戲已移除。按 Enter／開始闖關後，領餐按鈕以 105 UI 單位/秒向右，W/S 或上下方向鍵／手把左搖桿控制高度（260 單位/秒）；五道交錯牆與四顆上下移動的紅球。牆、球及上下邊界均會致死，0.7 秒後自動從起點重來。抵達最右端才可點「確認領餐」或按 Enter，不會直接給餐。模擬有子步進以防低幀率穿牆。死亡次數記為失誤；世界與路上倒數保持暫停。
+- `ThrottleSound` 已停用額外的油門音樂播放：Awake 停止音源並清除 clip，保留舊元件以便現有 Prefab 正常載入；原有 EngineAudio 引擎聲、喇叭與碰撞聲保留。
+- `DeliveryLaneEnforcement`：第一關神農路只允許靠停車格的東側外側車道（中心 x 至少 5.05，含邊線容錯）；進入內側／對向車道會顯示違規，持續 0.65 秒扣 1 份外賣，之後每 3 秒再扣一次。違規扣餐獨立於碰撞無敵與閃避，歸零一樣失敗。主幹道範圍外、靠邊停車、步行及路口橫向進出不誤扣；暫停時不計時。不新增道路或硬牆。
+- 驗證：Tools → 第一關 → 檢查核心規則；另有明確本機請求檔才會跑的 `DeliveryLevelPlayCheck`，用暫時 Play 狀態檢查倒數、暫停、扣餐、無敵、取餐成功、獎勵、重試、逾時失敗，不儲存測試位置或地圖。報告在 `Library/DeliveryLevelWork/`，不要上傳。
+- `DeliveryPolishPlayCheck` 另檢查關閉泛光、難度設定與活躍車流、21 張道具卡、5 格裝備上限、物品欄暫停／恢復及碰撞回饋。僅有本機 `PolishQA.request` 才會執行，不儲存測試道具或玩家位置。
+- 整合檢查為 `DeliveryPickupPlayCheck`，明確本機 `Library/DeliveryLevelWork/PickupQA.request` 才會跑；目前檢查避障路線可解、牆／球／邊界死亡、重來、終點確認、音樂停用與引擎保留、實際主幹道車流量、違規扣餐間隔與豁免、停車步行取餐返回上車。測試只改暫時 Play 狀態，不儲存地圖。
 
 ## 待辦
 - 車流／行人擴充：校園內、窄巷的車流，換車道，行人號誌燈與倒數
 - 周邊道路旁的建築（目前留草地）、新路口的紅綠燈（目前只有路燈）
 - 路邊店家：東側校門十字路口→大學路（缺照片）、神農一街東段北側富成屋拉麵一帶（缺照片）、神農一街原點以西與其他支線兩側、建築後方的背景建築；裕農路以西的店面（已依空拍圖做好，缺街景照片，外觀與沒有店名的幾間之後再照照片改）
-- 送餐玩法（10 份餐點，規則待小組提供）、上下車、關卡流程；寶物的特殊效果等這些系統做好再接上（見「關卡與寶物」）
+- 第二、三關送餐路線、上下車、完整三關流程；其餘寶物特殊效果（見「關卡與寶物」）
 - 行人號誌、倒數計時器
 - 網頁版引擎聲修正、觸控操作

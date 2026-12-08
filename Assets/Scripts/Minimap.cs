@@ -21,6 +21,7 @@ public class Minimap : MonoBehaviour
     [SerializeField] float northInset = 2f;      // UI units from the ring towards the centre
 
     public RectTransform Window => window;
+    public void Follow(Transform activePlayer){target=activePlayer;}
 
     /// <summary>Where a world point shows in the circle (UI units from its centre, before the circle cuts it off).</summary>
     public Vector2 WorldToWindow(Vector3 world)

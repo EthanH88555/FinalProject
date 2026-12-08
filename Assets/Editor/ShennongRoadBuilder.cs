@@ -312,6 +312,7 @@ public static class ShennongRoadBuilder
             groundN.transform.localPosition = new Vector3(0f, 0f, 260f);    // original Ground ends at z = 200; this covers 200 .. 320
             groundN.transform.localScale = new Vector3(40f, 1f, 12f);        // (the turned campus's own ground now reaches ~295)
             groundN.GetComponent<Renderer>().sharedMaterial = grass;
+            CCULakeGrassFix.ClipGeneratedGround(groundN);
             SavePrefab(root);
         }
         finally { Object.DestroyImmediate(root); }

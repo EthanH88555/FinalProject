@@ -28,7 +28,7 @@ public static class GameProgress
     {
         if (Finished) return null;
         var db = TreasureDatabase.Load();
-        var reward = db ? db.Draw(Level) : null;
+        var reward = db && UnityEngine.Random.value < .5f && TreasureInventory.Owned.Count < TreasureInventory.EquipmentLimit ? db.Draw(Level) : null;
         if (reward) TreasureInventory.Add(reward, TreasureSource.LevelReward);
         if (Level < LevelCount) Level++;
         else Finished = true;

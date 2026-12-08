@@ -142,7 +142,7 @@
       }
     },
     "com.unity.dt.app-ui": {
-      "version": "2.2.4",
+      "version": "2.3.0",
       "depth": 1,
       "source": "registry",
       "dependencies": {
@@ -343,7 +343,7 @@
       }
     },
     "com.unity.visualscripting": {
-      "version": "1.9.12",
+      "version": "1.9.13",
       "depth": 0,
       "source": "registry",
       "dependencies": {

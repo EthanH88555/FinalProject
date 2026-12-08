@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Arcade scooter for the delivery rider, seen from the rider's eyes.
-/// W / Up / right trigger = throttle, S / Down / Space / left trigger = brake (hold when stopped to roll back),
+/// W / Up / right trigger = throttle, S / Down / left trigger = brake (hold when stopped to roll back), Space = horn,
 /// A D / Left Right / left stick = steer, mouse / right stick = look around, C = look straight ahead.
 /// Esc opens the pause menu (or just releases the cursor without one), left click locks it again.
 /// Treasures change top speed, acceleration, steering and the hitbox through PlayerStats.
@@ -48,11 +48,35 @@ public class MotorcycleController : MonoBehaviour
     Vector3 eyeOffset;
     float speed, steer, lean, wheelSpin, lookYaw, lookPitch;
     float throttleInput, brakeInput, steerInput;
+    float staggerUntil, hitBoostUntil;
 
     public float SpeedKmh => speed * 3.6f;
     public float MaxSpeedKmh => maxSpeedKmh * PlayerStats.TopSpeedMultiplier;
     public float Throttle01 => throttleInput;
     public float SteerInput => steerInput;
+    public bool IsParked { get; private set; }
+    public void SetParked(bool parked)
+    {
+        StopForDelivery();IsParked=parked;
+        if(parked){rb.interpolation=RigidbodyInterpolation.None;rb.collisionDetectionMode=CollisionDetectionMode.Discrete;rb.isKinematic=true;}
+        else{rb.isKinematic=false;rb.collisionDetectionMode=CollisionDetectionMode.Continuous;rb.interpolation=RigidbodyInterpolation.Interpolate;}
+    }
+    public void ConfigureDeliveryDriving() => reverseSpeedKmh = 4f;
+
+    public void ApplyDeliveryImpact(float retained, float stagger, bool knockback)
+    {
+        bool boost = PlayerStats.Has(TreasureAbility.HitBoost);
+        staggerUntil = Time.time + (boost ? 0 : stagger);
+        if (boost) hitBoostUntil = Time.time + 2;
+        else speed *= retained;
+        if (knockback && !boost) speed = -1.2f;
+        var v = transform.forward * speed; v.y = rb.linearVelocity.y; rb.linearVelocity = v;
+    }
+    public void StopForDelivery()
+    {
+        speed = throttleInput = brakeInput = steerInput = 0;
+        if(rb&&!rb.isKinematic) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+    }
 
     void Awake()
     {
@@ -106,7 +130,7 @@ public class MotorcycleController : MonoBehaviour
 
     void Update()
     {
-        if (PauseMenu.IsPaused) return; // pause menu owns the cursor and input
+        if (IsParked || PauseMenu.IsPaused || DeliveryLevel.ControlsBlocked || DeliveryInventoryUI.BlocksInput) return;
         HandleCursor();
         ReadDriveInput();
         HandleLook();
@@ -115,9 +139,11 @@ public class MotorcycleController : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (IsParked || PauseMenu.IsPaused || DeliveryLevel.ControlsBlocked || DeliveryInventoryUI.BlocksInput) return;
         float dt = Time.fixedDeltaTime;
         float maxFwd = MaxSpeedKmh / 3.6f, maxRev = reverseSpeedKmh / 3.6f;
         float accel = acceleration * PlayerStats.AccelerationMultiplier;
+        if (Time.time < hitBoostUntil) { accel *= 1.35f; maxFwd *= 1.15f; }
         float agility = PlayerStats.SteeringMultiplier;
 
         // if we hit something, take on the speed the body actually has
@@ -160,10 +186,11 @@ public class MotorcycleController : MonoBehaviour
     {
         throttleInput = brakeInput = steerInput = 0f;
         var kb = Keyboard.current;
+        if (Time.time < staggerUntil) return;
         if (kb != null)
         {
             if (kb.wKey.isPressed || kb.upArrowKey.isPressed) throttleInput = 1f;
-            if (kb.sKey.isPressed || kb.downArrowKey.isPressed || kb.spaceKey.isPressed) brakeInput = 1f;
+            if (kb.sKey.isPressed || kb.downArrowKey.isPressed) brakeInput = 1f;
             if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) steerInput += 1f;
             if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) steerInput -= 1f;
         }

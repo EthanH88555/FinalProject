@@ -72,6 +72,7 @@ public class PauseMenu : MonoBehaviour
 
     void Update()
     {
+        if (DeliveryLevel.IsResult || DeliveryInventoryUI.BlocksInput || PickupInteraction.BlocksInput) return;
         if (IsPaused)
         {
             if (Time.frameCount == pausedFrame) return; // the key that opened the menu must not close it
@@ -98,6 +99,7 @@ public class PauseMenu : MonoBehaviour
 
     public void Pause()
     {
+        if (DeliveryLevel.IsResult || DeliveryInventoryUI.BlocksInput || PickupInteraction.BlocksInput) return;
         if (IsPaused) return;
         pausedFrame = Time.frameCount;
         SetPaused(true);

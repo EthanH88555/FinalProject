@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fdce69b62a59d944960027a2e260daf, type: 3}
+  m_Name: LevelOneConfig
+  m_EditorClassIdentifier: Assembly-CSharp::DeliveryLevelConfig
+  timeLimit: 60
+  stopSpeedKmh: 8
+  pickupSeconds: 1.2
+  shops:
+  - displayName: "\u4E03\u91CC\u9999"
+    sourceObjectPath: "ShennongShops/E2_\u539F\u9EDE\u5230\u6821\u9580\u8DEF\u53E3_\u6771\u5074/\u4E03\u91CC\u9999"
+    pickupPoint: {x: 8.75, y: 0.02, z: 26.5}
+    storefrontPoint: {x: 19.8, y: 0.15, z: 26.5}
+    counterPoint: {x: 19.25, y: 0.15, z: 26.5}
+    counterForward: {x: -1, y: 0, z: 0}
+    radius: 3.5
+  - displayName: "\u963F\u6E6F\u54E5\u6E6F\u5305"
+    sourceObjectPath: "ShennongShops/E2_\u539F\u9EDE\u5230\u6821\u9580\u8DEF\u53E3_\u6771\u5074/\u963F\u6E6F\u54E5_\u9E7D\u9165\u96DE"
+    pickupPoint: {x: 8.75, y: 0.02, z: 17.3}
+    storefrontPoint: {x: 19.8, y: 0.15, z: 17.3}
+    counterPoint: {x: 19.25, y: 0.15, z: 17.3}
+    counterForward: {x: -1, y: 0, z: 0}
+    radius: 3.5
+  - displayName: "a\u5496\u7F8E\u98DF"
+    sourceObjectPath: "ShennongShops/N2_\u795E\u8FB2\u4E00\u8857\u6771\u6BB5_\u5357\u5074/a\u5496\u7F8E\u98DF_\u963F\u6885\u7C21\u9910"
+    pickupPoint: {x: 36, y: 0.15, z: -6}
+    storefrontPoint: {x: 36, y: 0.15, z: -7.5}
+    counterPoint: {x: 36, y: 0.15, z: -5.7}
+    counterForward: {x: 0, y: 0, z: 1}
+    radius: 3.5
+  font: {fileID: 11400000, guid: e11254921b883b74084973bf380fb545, type: 2}
+  markerSprite: {fileID: 21300000, guid: c1a54cc190d064a2487d6a2ff1e64b52, type: 3}
+  markerMaterial: {fileID: 2100000, guid: 7463e1455a6bdff489e03bbc65574e88, type: 2}
+  impactMaterial: {fileID: 2100000, guid: cdd192454caa13841a712e822c54c5dc, type: 2}
+  shopkeeperPrefab: {fileID: 8161925654751683005, guid: bce7e76511158c34c9a1bc219288f1c3, type: 3}
+  vehicles: 130
+  pedestrians: 80
+  carMaxKmh: 42
+  scooterMaxKmh: 45
+  scooterShare: 0.6
+  bicycleShare: 0.2
