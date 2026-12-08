@@ -17,9 +17,25 @@ public class TrafficLightController : MonoBehaviour
         public Renderer[] green;
     }
 
+    /// <summary>Pedestrian signal heads: a standing figure (red) and a walking figure (green).</summary>
+    [Serializable]
+    public class PedestrianGroup
+    {
+        public Renderer[] stop;
+        public Renderer[] walk;
+    }
+
     [Header("Signal heads")]
     [SerializeField] SignalGroup mainRoad = new SignalGroup();
     [SerializeField] SignalGroup crossStreet = new SignalGroup();
+
+    [Header("Pedestrian signals")]
+    [Tooltip("Crosswalks over the cross street: walk while the main road has green.")]
+    [SerializeField] PedestrianGroup pedWithMain = new PedestrianGroup();
+    [Tooltip("Crosswalks over the main road: walk while the cross street has green.")]
+    [SerializeField] PedestrianGroup pedWithCross = new PedestrianGroup();
+    [Tooltip("The walking figure blinks for this many seconds before its green ends.")]
+    [SerializeField] float pedBlinkTime = 6f;
 
     [Header("Lens materials")]
     [SerializeField] Material redOn, redOff, yellowOn, yellowOff, greenOn, greenOff;
@@ -36,6 +52,9 @@ public class TrafficLightController : MonoBehaviour
     public Light CrossStreet { get; private set; }
     /// <summary>Seconds until the current phase changes.</summary>
     public float TimeLeftInPhase { get; private set; }
+    /// <summary>True in the yellow and all-red right after this side's green (0 = main road, 1 = cross street): the time
+    /// the junction is cleared before the other side goes.</summary>
+    public bool Clearing(int group) => group == 0 ? phase == 1 || phase == 2 : phase == 4 || phase == 5;
 
     public event Action Changed;
 
@@ -78,7 +97,16 @@ public class TrafficLightController : MonoBehaviour
     {
         t = Mathf.Repeat(t + Time.deltaTime, CycleLength());
         Tick();
+        // the walking figure blinks near the end of its green (no allocation: only swaps the shared materials)
+        if (phase == 0 || phase == 3)
+        {
+            var g = phase == 0 ? pedWithMain : pedWithCross;
+            bool on = TimeLeftInPhase > pedBlinkTime || Mathf.Repeat(TimeLeftInPhase, .8f) > .4f;
+            if (on != pedLit) { pedLit = on; Set(g.walk, on ? greenOn : greenOff); }
+        }
     }
+
+    bool pedLit = true;
 
     void Tick()
     {
@@ -98,6 +126,9 @@ public class TrafficLightController : MonoBehaviour
         CrossStreet = Phases[p, 1];
         Show(mainRoad, MainRoad);
         Show(crossStreet, CrossStreet);
+        ShowPed(pedWithMain, MainRoad == Light.Green);
+        ShowPed(pedWithCross, CrossStreet == Light.Green);
+        pedLit = true;
         Changed?.Invoke();
     }
 
@@ -106,6 +137,12 @@ public class TrafficLightController : MonoBehaviour
         Set(g.red, light == Light.Red ? redOn : redOff);
         Set(g.yellow, light == Light.Yellow ? yellowOn : yellowOff);
         Set(g.green, light == Light.Green ? greenOn : greenOff);
+    }
+
+    void ShowPed(PedestrianGroup g, bool walk)
+    {
+        Set(g.stop, walk ? redOff : redOn);
+        Set(g.walk, walk ? greenOn : greenOff);
     }
 
     static void Set(Renderer[] renderers, Material m)

@@ -110,7 +110,8 @@ public static class ShennongRoadBuilder
         public bool Minor;           // narrow lane: no crosswalk or median opening on the main road
         public bool Crossing;        // mid-block crosswalk only (no side street); Hw = half the crosswalk width
         public bool NoSidewalk;      // side street without sidewalks: asphalt out to hw + 3.25, where the main road's sidewalks stop
-        public bool MedianSignals;   // the main road's signals stand on the median noses (see MedianSignals), not on the corners
+        public bool MedianSignals;   // the main road's signals stand on the median noses (see BuildJunctionSignals), not on the corners
+        public bool CornerSignals;   // a signal pole on each of the four corners, with pedestrian heads for the four crosswalks
         public bool Full => West && East && !Minor;
         // where the main road's sidewalks, kerbs and gutters stop, measured from the centre (the side street's asphalt edge)
         public float Sw => NoSidewalk ? Hw + 3.25f : Hw;
@@ -126,7 +127,7 @@ public static class ShennongRoadBuilder
                        NoSidewalk = true, MedianSignals = true },   // 公園路北 has no sidewalks (2026/12/6); signals on the median (street view)
         new Junction { Name = "T_ParkCrosswalk", Z = -120f, Hw = 2f, Crossing = true },
         new Junction { Name = "C_ParkRdSouth_Korean", Z = -189.5f, Hw = 7f, West = true, East = true, Lights = true,
-                       NoSidewalk = true, MedianSignals = true },
+                       NoSidewalk = true, MedianSignals = true, CornerSignals = true },   // corner poles + pedestrian heads (2026/12/8)
         new Junction { Name = "S_Sanxing_HiLife", Z = -240.5f, Hw = 5f, West = true, East = true, Lights = true, MedianSignals = true },   // C–S: 30 m crosswalk to crosswalk; signals after street view (2026/12/7)
     };
 
@@ -885,6 +886,7 @@ public static class ShennongRoadBuilder
             Box("Tactile", g, s * DaxueCw0, s * DaxueCw1, .15f, .16f, W + k + .3f, W + k + .9f, tactile, false);
         }
         BuildDaxueIslands(g);
+        BuildDaxueSignals(g);
         void BusBay(float x0, float x1, float z0, float z1)
         {
             Box("BusBay", g, x0, x1, .025f, .035f, z0, z0 + .15f, yellow, false);
@@ -961,6 +963,92 @@ public static class ShennongRoadBuilder
         LaneArrow(g, new Vector2(u, (mid + .25f + j0 - .45f) / 2f), Vector2.left, true, true, false);
         LaneArrow(g, new Vector2(u, (j1 + W - .5f) / 2f), Vector2.left, false, false, true);
         return n;
+    }
+
+    // Signals at the Daxue junction (小組決定 2026/12/8: the three crosswalks get lights), in the style of B / C / S: poles
+    // on the four refuge noses (junction side of the crosswalks across Daxue Rd). Daxue Rd is the main
+    // road (mainRoad); Shennong Rd northbound and the roundabout's way out are the cross street (crossStreet).
+    //   far side for each way of Daxue Rd: the east nose of the eastbound island and the west nose of the westbound one carry
+    //   a T top, an arm each way over both lanes of their way (middle and side lane, either side of the island), a head over
+    //   each lane; the other two noses carry a short arm with one head over the middle lane (near side);
+    //   no heads on the poles themselves (taken off 2026/12/8, 小組決定): Shennong northbound and the roundabout's way out have
+    //   no head of their own here (the controller still runs their phases; the traffic obeys them).
+    // Parts from SignalKit (the street view style of B / C / S); only the controller comes from the template. Returns it.
+    const string DaxueSignalGroup = "TrafficLights";
+    static readonly float[] DaxueSignalLanes = { 2.375f, 8.875f, 13.125f, 19.625f };   // z' of the lane centres: EB side, EB middle, WB middle, WB side
+    const float DaxueMainGreen = 25f, DaxueCrossGreen = 22f;   // seconds of green: 大學路 / 神農路 and the roundabout's way out
+
+    static TrafficLightController BuildDaxueSignals(Transform daxue)
+    {
+        var src = FindTemplate("/StreetFurniture/TrafficLights");
+        var tl = Object.Instantiate(src, daxue);
+        tl.name = DaxueSignalGroup;
+        tl.SetActive(true);
+        tl.transform.localPosition = new Vector3(0f, 0f, DaxueW / 2f);   // the junction's centre (TrafficSystem binds the nearest controller)
+        tl.transform.localRotation = Quaternion.identity;
+        foreach (Transform c in tl.transform.Cast<Transform>().ToList()) Object.DestroyImmediate(c.gameObject);
+
+        var ctrl = tl.GetComponent<TrafficLightController>();
+        var k = SignalKit.Begin(ctrl);
+        // the shop street (神農路) brings the most traffic: a longer green for it than at B / C / S (30 / 15)
+        k.so.FindProperty("mainGreen").floatValue = DaxueMainGreen;
+        k.so.FindProperty("crossGreen").floatValue = DaxueCrossGreen;
+
+        float mid = DaxueW / 2f;
+        float poleX = DaxueCw0 - .2f - .65f;   // on the nose, just short of its flat end (the crosswalk side)
+        foreach (var (island, s) in new[] { (0, 1), (0, -1), (1, -1), (1, 1) })
+        {
+            var (z0, z1) = DaxueIslands[island];
+            bool eb = island == 0;                     // eastbound island (south half)
+            bool far = eb ? s > 0 : s < 0;             // far side of the junction for this island's way
+            float poleZ = (z0 + z1) / 2f;
+            var p = SignalKit.Pole(k, tl.transform, $"Signal_{(eb ? "South" : "North")}{(s > 0 ? "East" : "West")}",
+                                   new Vector3(s * poleX, RefugeIsland.NoseH, poleZ - mid));
+            var faceMain = eb ? Vector3.left : Vector3.right;          // eastbound traffic comes from the west: heads look west
+            if (far)
+            {
+                // a T top: an arm each way over the lanes either side of the island, a head over each lane
+                float a = eb ? DaxueSignalLanes[0] : DaxueSignalLanes[2], b = eb ? DaxueSignalLanes[1] : DaxueSignalLanes[3];
+                SignalKit.Arm(k, p, "Arm_0", Vector3.back, poleZ - a + .45f);
+                SignalKit.Head(k, p, "SignalHead_0", SignalKit.Under(Vector3.back, poleZ - a), faceMain, "mainRoad");
+                SignalKit.Arm(k, p, "Arm_1", Vector3.forward, b - poleZ + .45f);
+                SignalKit.Head(k, p, "SignalHead_1", SignalKit.Under(Vector3.forward, b - poleZ), faceMain, "mainRoad");
+            }
+            else
+            {
+                // near side: a short arm over the middle lane (the island's inner side), one head
+                var dir = eb ? Vector3.forward : Vector3.back;
+                SignalKit.Arm(k, p, "Arm", dir, 2.5f);
+                SignalKit.Head(k, p, "SignalHead_0", SignalKit.Under(dir, 2.05f), faceMain, "mainRoad");
+            }
+        }
+        SignalKit.End(k);
+        return ctrl;
+    }
+
+    // Adds (or replaces) only DaxueRoad_Sec1/TrafficLights in the existing prefab; nothing else in the prefab or the scene changes.
+    [MenuItem("Tools/神農路/建立大學路口紅綠燈")]
+    static void DaxueSignalsMenu()
+    {
+        try
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+            var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            int heads;
+            try
+            {
+                var daxue = root.transform.Find("DaxueRoad_Sec1") ?? throw new Exception(PrefabPath + " 裡找不到 DaxueRoad_Sec1，請先執行「建立圓環到三興路的街廓」。");
+                foreach (Transform c in daxue.Cast<Transform>().ToList())
+                    if (c.name == DaxueSignalGroup) Object.DestroyImmediate(c.gameObject);
+                var ctrl = BuildDaxueSignals(daxue);
+                heads = ctrl.GetComponentsInChildren<Transform>().Count(t => t.name.StartsWith("SignalHead"));
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+                if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+            Debug.Log($"大學路口紅綠燈完成：4 支燈桿、{heads} 個燈頭（{PrefabPath} → DaxueRoad_Sec1/{DaxueSignalGroup}）。車流要重新執行 Tools → 交通 → 只更新路網。");
+        }
+        catch (Exception e) { EditorUtility.DisplayDialog("大學路口紅綠燈", e.Message, "OK"); throw; }
     }
 
     // A lane arrow in Daxue's frame, like the district roads' (DistrictRoadsBuilder.ArrowShape): shaft 3 m × 0.22 m and a
@@ -1428,85 +1516,118 @@ public static class ShennongRoadBuilder
             tl.name = "TrafficLights";
             tl.SetActive(true);
             tl.transform.position = new Vector3(0f, 0f, z);
-            void Pole(string n, float x, float dz) => tl.transform.Find(n).localPosition = new Vector3(x, .15f, dz);
-            Pole("Signal_Northbound", 10.9f, sw + 4.75f);
-            Pole("Signal_Southbound", -10.9f, -(sw + 4.75f));
-            // no side street sidewalk: on the main road's sidewalk, just past the side street's asphalt
-            float sx = j.NoSidewalk ? 16.1f : 17.3f, sz = j.NoSidewalk ? sw + .6f : hw + 1.5f;
-            Pole("Signal_Eastbound", sx, -sz);
-            Pole("Signal_Westbound", -sx, sz);
-            if (j.MedianSignals) MedianSignals(tl.transform, sw + 5.5f + .6f);
+            BuildJunctionSignals(tl.transform, j);
         }
     }
 
-    // Junctions B, C and S after the street view: the main road's signals stand on the two median noses, on red-and-white striped
-    // poles. Each pole has a long arm over the lanes that face it (the far-side signal: south pole → southbound lanes,
-    // heads facing north; north pole → northbound lanes, facing south), a short arm with one head over the other lanes
-    // (near-side signal for the oncoming direction), and one head for the side street (south pole faces west, for the
-    // eastbound traffic; north pole faces east, for the westbound). tl: the junction's TrafficLights (copied from the
-    // original junction's template), dz: the poles' distance from the junction centre. New heads join the controller.
-    public static void MedianSignals(Transform tl, float dz)
+    // Junctions B, C and S after the street view photos (Google 2024/2: 129 神農路 for the median, 302 公園路 for the
+    // kerbside poles); parts from SignalKit. Rebuilds everything under the junction's TrafficLights (the controller keeps
+    // its timing and lens materials).
+    //   Median noses (MedianSignals): a pole on each nose with a T top. The long arm reaches over the lanes on the pole's
+    //   own side of the junction, one head over their middle facing the traffic coming up to it (north nose → southbound
+    //   lanes, facing north: the photo); the short arm over the other lanes carries one head facing the other way (far
+    //   side for that traffic). A head on the pole for the side street (north nose faces east, for the westbound traffic;
+    //   south nose faces west, for the eastbound), and a control cabinet on a yellow-and-black base behind the pole.
+    //   Side street (kerbside poles): the pole bends into one long arm over the side street's lanes, a head at its tip with
+    //   lights on both faces (both ways of the side street). Two poles, on the south-east and north-west corners.
+    //   CornerSignals (C): a pole on each of the four corners instead, beside both crosswalks: south-east / north-west arm
+    //   over the side street as above, north-east / south-west arm over the main road's lanes leaving the junction (heads
+    //   facing the main road's traffic, both faces); on every pole two pedestrian heads, one facing across each crosswalk.
+    static void BuildJunctionSignals(Transform tl, Junction j)
     {
-        var red = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/SignalPoleRed.mat");
-        if (!red)
+        foreach (Transform c in tl.Cast<Transform>().ToList()) Object.DestroyImmediate(c.gameObject);
+        var k = SignalKit.Begin(tl.GetComponent<TrafficLightController>());
+        float sw = j.Sw, hw = j.Hw;
+        Transform KerbPole(string name, Vector3 pos, Vector3 armDir, float armLen, Vector3 face, string group)
         {
-            red = new Material(AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/LineWhite.mat")) { name = "SignalPoleRed" };
-            red.SetColor("_BaseColor", new Color(.78f, .12f, .12f));
-            AssetDatabase.CreateAsset(red, "Assets/Materials/SignalPoleRed.mat");
+            var p = SignalKit.Pole(k, tl, name, pos);
+            SignalKit.Arm(k, p, "Arm", armDir, armLen);
+            SignalKit.Head(k, p, "SignalHead_0", SignalKit.Under(armDir, armLen - .45f), face, group, group);
+            return p;
         }
-        var whiteMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/LineWhite.mat");
-        var ctrl = tl.GetComponent<TrafficLightController>();
-        var so = new SerializedObject(ctrl);
-        void Join(Transform head, string group)
+        if (j.MedianSignals)
         {
-            foreach (var (lens, field) in new[] { ("Red", "red"), ("Yellow", "yellow"), ("Green", "green") })
+            float nose = sw + 5.5f + .6f;                  // on the median nose, just past the crosswalk and stop line
+            foreach (int n in new[] { 1, -1 })            // 1: north nose
             {
-                var r = head.Find(lens)?.GetComponent<Renderer>();
-                if (!r) continue;
-                var arr = so.FindProperty($"{group}.{field}");
-                arr.InsertArrayElementAtIndex(arr.arraySize);
-                arr.GetArrayElementAtIndex(arr.arraySize - 1).objectReferenceValue = r;
+                var p = SignalKit.Pole(k, tl, n > 0 ? "Signal_NorthNose" : "Signal_SouthNose", new Vector3(0f, .2f, n * nose));
+                Vector3 face = new Vector3(0f, 0f, n), longDir = new Vector3(-n, 0f, 0f);
+                SignalKit.Arm(k, p, "Arm_Long", longDir, 5.75f);
+                SignalKit.Head(k, p, "SignalHead_0", SignalKit.Under(longDir, 5.25f), face, "mainRoad");   // over the lane line 5.25
+                SignalKit.Arm(k, p, "Arm_Short", -longDir, 2.5f);
+                SignalKit.Head(k, p, "SignalHead_Near", SignalKit.Under(-longDir, 2.05f), -face, "mainRoad");
+                SignalKit.Cabinet(k, tl, new Vector3(0f, .2f, n * (nose + 1.7f)), Vector3.forward);
             }
         }
-        foreach (var (name, n, crossName, crossDx) in new[] { ("Signal_Southbound", -1, "Signal_Eastbound", -.2f), ("Signal_Northbound", 1, "Signal_Westbound", .2f) })
+        else
         {
-            var sig = tl.Find(name);
-            // move to the median nose and mirror the arm across the pole (it used to reach in from the kerb)
-            foreach (Transform c in sig) c.localPosition = Vector3.Scale(c.localPosition, new Vector3(-1f, 1f, 1f));
-            sig.localPosition = new Vector3(0f, .2f, n * dz);
-            var pole = sig.Find("Pole");
-            // red-and-white striped sleeve at the foot of the pole
-            for (int k = 0; k < 8; k++)
-            {
-                var band = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                band.name = "PoleStripe";
-                Object.DestroyImmediate(band.GetComponent<Collider>());
-                band.transform.SetParent(sig, false);
-                band.transform.localPosition = new Vector3(pole.localPosition.x, .3f + k * .25f + .125f, pole.localPosition.z);
-                band.transform.localScale = new Vector3(pole.localScale.x + .06f, .25f, pole.localScale.z + .06f);
-                band.GetComponent<Renderer>().sharedMaterial = k % 2 == 0 ? red : whiteMat;
-            }
-            // short arm on the other side with one head for the oncoming lanes (facing the other way)
-            var near = Object.Instantiate(sig.gameObject, tl).transform;
-            near.name = name + "_Near";
-            near.localPosition = sig.localPosition;
-            foreach (var c in near.Cast<Transform>().ToList())
-                if (c.name == "Pole" || c.name == "PoleStripe" || c.name == "SignalHead_1") Object.DestroyImmediate(c.gameObject);
-            near.localRotation = Quaternion.Euler(0f, 180f, 0f);            // arm to the other side, heads facing the other way
-            var arm = near.Find("Arm");
-            float sign = Mathf.Sign(arm.localPosition.x);
-            arm.localPosition = new Vector3(sign * 2.2f, arm.localPosition.y, arm.localPosition.z);
-            arm.localScale = new Vector3(arm.localScale.x, arm.localScale.y, 4.4f);   // the arm cube lies along its local z (turned 90°)
-            foreach (Transform h in near) if (h.name.StartsWith("SignalHead")) Join(h, "mainRoad");
-            // the side street's head on the pole, copied from the kerbside signal it serves (same facing)
-            var src = tl.Find(crossName).GetComponentsInChildren<Transform>().First(t => t.name.StartsWith("SignalHead"));
-            var cross = Object.Instantiate(src.gameObject, sig).transform;
-            cross.name = "SignalHead_Cross";
-            cross.rotation = src.rotation;
-            cross.localPosition = new Vector3(pole.localPosition.x + crossDx * 1.6f, 4.3f, pole.localPosition.z);
-            Join(cross, "crossStreet");
+            // on the kerbs beside the far crosswalk, an arm over the lanes coming up to it
+            foreach (int n in new[] { 1, -1 })
+                KerbPole(n > 0 ? "Signal_Northbound" : "Signal_Southbound", new Vector3(n * 10.9f, .15f, n * (sw + 4.75f)),
+                         new Vector3(-n, 0f, 0f), 6.4f, new Vector3(0f, 0f, -n), "mainRoad");
         }
-        so.ApplyModifiedPropertiesWithoutUndo();
+        if (j.CornerSignals)
+        {
+            const float c = 11.1f;                         // on the corner, between the two crosswalks' ends
+            foreach (var (sx, sz) in new[] { (1, 1), (1, -1), (-1, 1), (-1, -1) })
+            {
+                string name = $"Signal_{(sz > 0 ? "North" : "South")}{(sx > 0 ? "East" : "West")}";
+                var pos = new Vector3(sx * c, .15f, sz * c);
+                var p = sx == -sz
+                    ? KerbPole(name, pos, new Vector3(0f, 0f, -sz), c - hw / 2f + .45f, new Vector3(-sx, 0f, 0f), "crossStreet")
+                    : KerbPole(name, pos, new Vector3(-sx, 0f, 0f), c - 5.25f + .45f, new Vector3(0f, 0f, -sz), "mainRoad");
+                SignalKit.PedHead(k, p, "PedHead_SideStreet", 2.75f, new Vector3(0f, 0f, -sz), "pedWithMain");
+                SignalKit.PedHead(k, p, "PedHead_MainRoad", 2.75f, new Vector3(-sx, 0f, 0f), "pedWithCross");
+            }
+        }
+        else
+        {
+            // no side street sidewalk: on the main road's sidewalk, just past the side street's asphalt
+            float sx = j.NoSidewalk ? 16.1f : 17.3f, sz = j.NoSidewalk ? sw + .6f : hw + 1.5f;
+            KerbPole("Signal_SouthEast", new Vector3(sx, .15f, -sz), Vector3.forward, sz - hw / 2f + .45f, Vector3.left, "crossStreet");
+            KerbPole("Signal_NorthWest", new Vector3(-sx, .15f, sz), Vector3.back, sz - hw / 2f + .45f, Vector3.right, "crossStreet");
+        }
+        SignalKit.End(k);
+    }
+
+    // Rebuilds the signals of B, C, S and the 大學路口 in the existing prefab, and the parts of the StreetLight / MedianLight
+    // prefabs; nothing else in the prefab or the scene changes.
+    [MenuItem("Tools/神農路/重建紅綠燈與路燈（街景樣式）")]
+    static void SignalsMenu()
+    {
+        try
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+            SignalKit.ResetMeshes();
+            SignalKit.StyleMaterials();
+            SignalKit.RebuildStreetLights();
+            var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            var done = new List<string>();
+            try
+            {
+                foreach (var j in Junctions.Where(j => j.Lights))
+                {
+                    var tl = root.GetComponentsInChildren<Transform>(true)
+                                 .FirstOrDefault(t => t.name == "TrafficLights" && t.parent && t.parent.name == "Junction_" + j.Name)
+                             ?? throw new Exception($"{PrefabPath} 裡找不到 Junction_{j.Name}/TrafficLights。");
+                    BuildJunctionSignals(tl, j);
+                    done.Add(j.Name.Substring(0, 1));
+                }
+                var daxue = root.transform.Find("DaxueRoad_Sec1");
+                if (daxue)
+                {
+                    foreach (Transform c in daxue.Cast<Transform>().ToList())
+                        if (c.name == DaxueSignalGroup) Object.DestroyImmediate(c.gameObject);
+                    BuildDaxueSignals(daxue);
+                    done.Add("大學路口");
+                }
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+                if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+            Debug.Log($"紅綠燈與路燈完成：{string.Join("、", done)} 的紅綠燈（{PrefabPath}），路燈 Prefab（StreetLight、MedianLight）。車流要重新執行 Tools → 交通 → 只更新路網。");
+        }
+        catch (Exception e) { EditorUtility.DisplayDialog("紅綠燈與路燈", e.Message, "OK"); throw; }
     }
 
     static void Copy(string path, Transform parent, float dz, bool clipToRoad = true)
