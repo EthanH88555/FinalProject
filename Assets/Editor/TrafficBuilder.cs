@@ -1146,7 +1146,7 @@ public static partial class TrafficBuilder
     {
         var scene = EditorSceneManager.GetActiveScene();
         var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == InstanceName);
-        int cars = 60, people = 50, campusBikes = 36;
+        int cars = 60, people = 50, campusBikes = 120;
         float campusOut = .65f;
         if (old)
         {
