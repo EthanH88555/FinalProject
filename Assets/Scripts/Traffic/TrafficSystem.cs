@@ -569,7 +569,8 @@ public class TrafficSystem : MonoBehaviour
             int hint = 0;
             Vector3 pos = TrafficNetwork.Sample(sg.p, sg.d, s, ref hint, out Vector3 dir);
             float dist = FlatDist(pos, playerPos);
-            if (dist > vehicleRadius || dist < (initial ? 25f : 70f)) continue;
+            // students also turn up close behind the player (out of view), so the rush is round the player, not only far off
+            if (dist > vehicleRadius || dist < (initial ? 25f : c.campus ? 30f : 70f)) continue;
             if (!initial && dist < 160f && Visible(pos, 3f)) continue;
             bool clear = true;
             foreach (var o in cars)
