@@ -549,7 +549,8 @@ public class TrafficSystem : MonoBehaviour
             foreach (var o in cars) if (o.active && o.campus) { around++; if (o.outbound) goingOut++; }
             wantOut = goingOut < campusBikeOutShare * (around + 1);
         }
-        for (int attempt = 0; attempt < (initial ? 40 : 6); attempt++)
+        // campus bicycles try harder: their start lanes run the length of 大吃 and the campus avenue, mostly far from the player
+        for (int attempt = 0; attempt < (initial ? 40 : c.campus ? 16 : 6); attempt++)
         {
             int seg;
             bool outbound = false;
