@@ -571,7 +571,8 @@ public class TrafficSystem : MonoBehaviour
             float dist = FlatDist(pos, playerPos);
             // students also turn up close behind the player (out of view), so the rush is round the player, not only far off
             if (dist > vehicleRadius || dist < (initial ? 25f : c.campus ? 30f : 70f)) continue;
-            if (!initial && dist < 160f && Visible(pos, 3f)) continue;
+            // in view only far off (a bicycle 90 m away is tiny, so students may appear there; at 萊爾富 there is no 大吃 behind the player)
+            if (!initial && dist < (c.campus ? 90f : 160f) && Visible(pos, 3f)) continue;
             bool clear = true;
             foreach (var o in cars)
             {
