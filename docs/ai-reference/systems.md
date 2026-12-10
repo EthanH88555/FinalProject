@@ -28,7 +28,7 @@
   - `Traffic/`：NPC 車流與行人（`TrafficSystem`、`TrafficNetwork`、`TrafficVehicle`、`Pedestrian`），見 [車流與行人 NPC](traffic.md)
   - `FirstPersonController.cs`：走路用的玩家控制（Player 物件目前停用，之後做「下車送餐」）
 - `PlayerMotorcycle.prefab` 裡由工具產生的部分（重新執行只會換掉這些物件，Prefab 其他地方不受影響）：
-  - Tools → 機車 → 建立騎士手臂（`Assets/Editor/RiderArmsBuilder.cs`）：`Lean/RiderArms`、`Lean/Steering/HandL`、`HandR`；外套是橘色（配合保冰箱，虛構，不用真實外送平台的配色），材質在 `Assets/Materials/Rider*.mat`
+  - Tools → 機車 → 建立騎士手臂（`Assets/Editor/RiderArmsBuilder.cs`）：`Lean/RiderArms`、`Lean/Steering/HandL`、`HandR`；外套是橘色（配合保冰箱，虛構，不用真實外送平台的配色），材質在 `Assets/Materials/Rider*.mat`。袖子與手套是平滑網格（2026/12/10 寫實化：袖子往手肘收窄、上臂有反光帶與深色滾邊、前臂有袖口；手套有手背、指節，四指包住握把、拇指在握把下方），網格存在 `Assets/Prefabs/RiderArmsMeshes.asset`（重新執行會整個重做）；骨頭仍是樞紐在關節、沿 +Y 延伸，`RiderArms` 的 IK 不用改
   - Tools → 小地圖 → 重新產生小地圖（`Assets/Editor/MinimapBuilder.cs`）：重新畫地圖圖片 `Assets/UI/Minimap/MinimapMap.png`，並換掉 `MinimapHUD`。**地圖（道路、建築）有改動後要重新執行**，否則小地圖還是舊的
     - 畫法是導航地圖風格（扁平色塊）：依**材質名稱**分類（Asphalt／Line → 道路、Sidewalk／Curb／Slab → 人行道、Grass／Lawn／Hedge → 綠地、Water → 水），其他材質中高於 2.5 m 的算建築（會加外框），矮而寬的算鋪面，細小的（路燈、招牌、機車）和樹冠不畫。新做的東西若顏色分錯，改腳本最上面的 `MaterialKinds`
     - 名稱是 `Ground` 或 `Ground_…` 的大地面墊在最底層；範圍是 x -335～290、z -290～710，新區域超出範圍要改 `WorldRect`
