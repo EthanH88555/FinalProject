@@ -513,6 +513,7 @@ public class TrafficSystem : MonoBehaviour
             count++;
             if (Rand() * count < 1f) best = cn;   // one of the good ones, evenly
         }
+        if (there && best < 0) car.arrived = true;   // the end of 大吃 (萊爾富): it eats here, not further on
         return best;
     }
 
