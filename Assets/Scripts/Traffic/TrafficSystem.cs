@@ -98,6 +98,7 @@ public class TrafficSystem : MonoBehaviour
     int[] campusInIds = new int[0], campusOutIds = new int[0], campusDist, dachiDist;
     float[] campusInCum, campusOutCum;
     bool[] inDachi;
+    int campusInSeg = -1;
     const string CampusInLane = "圓環_進校園", CampusOutLane = "圓環_出校園";
     const float DachiNorth = 74f, DachiSouth = -250f, DachiHalfWidth = 12f;   // 大吃 = 神農路 楊家豆漿 → 萊爾富
     System.Random rng;
@@ -262,6 +263,7 @@ public class TrafficSystem : MonoBehaviour
             Vector3 mid = TrafficNetwork.Sample(sg.p, sg.d, sg.length * .5f, ref h, out _);
             inDachi[i] = mid.z <= DachiNorth && mid.z >= DachiSouth && Mathf.Abs(mid.x) < DachiHalfWidth;
         }
+        campusInSeg = campusIn;
         campusDist = LanesTo(i => i == campusIn);
         dachiDist = LanesTo(i => inDachi[i]);
 
@@ -538,13 +540,23 @@ public class TrafficSystem : MonoBehaviour
     {
         if (laneIds.Length == 0) return false;
         var segs = network.segments;
+        // a campus bicycle: whichever way keeps the ones about at campusBikeOutShare going to eat (those going back stay
+        // around longer: queued at the junction, then the long avenue, so drawing at that share would leave too few)
+        bool wantOut = false;
+        if (c.campus)
+        {
+            int around = 0, goingOut = 0;
+            foreach (var o in cars) if (o.active && o.campus) { around++; if (o.outbound) goingOut++; }
+            wantOut = goingOut < campusBikeOutShare * (around + 1);
+        }
         for (int attempt = 0; attempt < (initial ? 40 : 6); attempt++)
         {
             int seg;
             bool outbound = false;
             if (c.campus)
             {
-                outbound = campusInIds.Length == 0 || (campusOutIds.Length > 0 && Rand() < campusBikeOutShare);
+                // now and then the other way, in case there's nowhere near the player to start this way
+                outbound = campusInIds.Length == 0 || (campusOutIds.Length > 0 && (attempt % 3 == 2 ? Rand() < campusBikeOutShare : wantOut));
                 var ids = outbound ? campusOutIds : campusInIds;
                 var cum = outbound ? campusOutCum : campusInCum;
                 seg = ids[PickCum(cum, Rand() * cum[cum.Length - 1])];
@@ -682,6 +694,8 @@ public class TrafficSystem : MonoBehaviour
         }
         // a student at the shop they rode to (大吃): parked and gone in to eat, once out of sight
         if (c.campus && c.arrived && !seen) { Despawn(c); SpawnCar(c, false); return; }
+        // a student back on the campus, 60 m in: gone to class, once out of sight
+        if (c.campus && !c.outbound && c.seg == campusInSeg && c.s > 60f && !seen) { Despawn(c); SpawnCar(c, false); return; }
 
         // desired speed: this segment's, and slow enough to take the next one
         float v0 = Desired(c, c.seg);
