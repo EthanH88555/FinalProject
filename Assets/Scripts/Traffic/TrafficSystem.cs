@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -23,6 +24,11 @@ public class TrafficSystem : MonoBehaviour
     [SerializeField] float[] vehicleWeights = new float[0];
     [SerializeField, Range(0, 150)] int vehicleCount = 60;
     [SerializeField] float vehicleRadius = 190f;
+
+    // 正中午：學生騎腳踏車進出校園，大部分是去大吃（神農路 楊家豆漿 → 萊爾富）吃飯。這些車另外算，不在 vehicleCount 裡
+    [Header("Campus bicycles (正中午進出校園、去大吃吃飯)")]
+    [SerializeField, Range(0, 80)] int campusBikeCount = 36;
+    [SerializeField, Range(0f, 1f)] float campusBikeOutShare = .65f;   // 往大吃吃飯的比例（其餘是吃完回校園的）
 
     [Header("Pedestrians")]
     [SerializeField] Pedestrian pedestrianPrefab;
@@ -58,6 +64,10 @@ public class TrafficSystem : MonoBehaviour
         public int passSeg;
         public float passTarget, passUntil, nextPassTry, latVel, passStart;
         public Car passAround;
+        // a campus bicycle (campusBikeCount): outbound = riding to 大吃 to eat (eatLeft m more along it, then it has
+        // arrived: parked at a shop, gone once out of sight); else back to the campus
+        public bool campus, outbound, arrived;
+        public float eatLeft;
     }
 
     enum PedState { Walk, Wait, Browse }
@@ -83,6 +93,13 @@ public class TrafficSystem : MonoBehaviour
     int[] laneIds, pedEdgeIds;
     bool[] scooterOk;          // per segment: a scooter may use it (not the campus, nor a lane whose only ways on lead there)
     float[] laneCum, pedEdgeCum;
+    // campus bicycles: where they start (in = going back to the campus, out = from it to 大吃), and per lane how many
+    // lanes it is to the campus (圓環_進校園) / to 大吃 (int.MaxValue = can't get there), and whether it is in 大吃
+    int[] campusInIds = new int[0], campusOutIds = new int[0], campusDist, dachiDist;
+    float[] campusInCum, campusOutCum;
+    bool[] inDachi;
+    const string CampusInLane = "圓環_進校園", CampusOutLane = "圓環_出校園";
+    const float DachiNorth = 74f, DachiSouth = -250f, DachiHalfWidth = 12f;   // 大吃 = 神農路 楊家豆漿 → 萊爾富
     System.Random rng;
     Camera cam;
     readonly Plane[] frustum = new Plane[6];
@@ -115,15 +132,22 @@ public class TrafficSystem : MonoBehaviour
         BuildSpawnTables();
         BuildScooterTable();
         BuildPassTable();
+        BuildCampusTables();
         crosswalkWaiting = new bool[network.crosswalks.Length];
 
-        cars = new Car[vehiclePrefabs.Length > 0 ? vehicleCount : 0];
-        var kinds = AllotKinds(cars.Length);
+        int general = vehiclePrefabs.Length > 0 ? vehicleCount : 0;
+        bool anyBike = false;
+        foreach (var v in vehiclePrefabs) if (v && v.bicycle) anyBike = true;
+        int campusBikes = anyBike && campusInIds.Length + campusOutIds.Length > 0 ? campusBikeCount : 0;
+        cars = new Car[general + campusBikes];
+        var kinds = AllotKinds(general, false);
+        var bikeKinds = AllotKinds(campusBikes, true);
         for (int i = 0; i < cars.Length; i++)
         {
-            var view = Instantiate(vehiclePrefabs[kinds[i]], transform);
-            view.name = view.name.Replace("(Clone)", "") + "_" + i;
-            var c = new Car { view = view, tr = view.transform, halfLen = view.length / 2f, halfW = view.width / 2f };
+            bool campus = i >= general;
+            var view = Instantiate(vehiclePrefabs[campus ? bikeKinds[i - general] : kinds[i]], transform);
+            view.name = view.name.Replace("(Clone)", "") + (campus ? "_校園_" : "_") + i;
+            var c = new Car { view = view, tr = view.transform, halfLen = view.length / 2f, halfW = view.width / 2f, campus = campus };
             if (view.bicycle && view.electric) { c.accMax = 1.5f; c.decComf = 3f; c.headway = 1f; c.minGap = 1f; }
             else if (view.bicycle) { c.accMax = 1f; c.decComf = 2.5f; c.headway = 1f; c.minGap = 1f; }
             else if (view.scooter) { c.accMax = 2.6f; c.decComf = 3.5f; c.headway = .9f; c.minGap = 1.2f; }
@@ -219,6 +243,93 @@ public class TrafficSystem : MonoBehaviour
         }
     }
 
+    // Campus bicycles (正中午進出校園): how many lanes each lane is from the campus and from 大吃, which lanes are in 大吃,
+    // and where they start: going back in = 圓環_進校園, the lanes one step before it, and 大吃's lanes that lead there
+    // northwards (done eating); going out = 圓環_出校園, the lane on from it towards 大吃, and 大吃's southbound lanes.
+    void BuildCampusTables()
+    {
+        var segs = network.segments;
+        int n = segs.Length;
+        inDachi = new bool[n];
+        int campusIn = -1, campusOut = -1;
+        for (int i = 0; i < n; i++)
+        {
+            var sg = segs[i];
+            if (sg.name == CampusInLane) campusIn = i;
+            if (sg.name == CampusOutLane) campusOut = i;
+            if (sg.connection || sg.rank != 4 || sg.p == null || sg.p.Length == 0) continue;   // 神農路's lanes
+            int h = 0;
+            Vector3 mid = TrafficNetwork.Sample(sg.p, sg.d, sg.length * .5f, ref h, out _);
+            inDachi[i] = mid.z <= DachiNorth && mid.z >= DachiSouth && Mathf.Abs(mid.x) < DachiHalfWidth;
+        }
+        campusDist = LanesTo(i => i == campusIn);
+        dachiDist = LanesTo(i => inDachi[i]);
+
+        var inIds = new List<int>(); var inW = new List<float>();
+        var outIds = new List<int>(); var outW = new List<float>();
+        for (int i = 0; i < n; i++)
+        {
+            var sg = segs[i];
+            if (sg.connection || sg.length <= 10f || sg.laneIndex != sg.laneCount - 1) continue;   // bicycles: the outer lane
+            bool south = sg.p[sg.p.Length - 1].z < sg.p[0].z;
+            if (i == campusIn || campusDist[i] == 1 || (inDachi[i] && !south && campusDist[i] < int.MaxValue))
+            { inIds.Add(i); inW.Add(sg.length); }
+            if (i == campusOut || (inDachi[i] && south)
+                || (campusOut >= 0 && dachiDist[i] == 1 && FollowsLane(campusOut, i)))
+            { outIds.Add(i); outW.Add(sg.length); }
+        }
+        campusInIds = inIds.ToArray(); campusInCum = Cumulate(inW);
+        campusOutIds = outIds.ToArray(); campusOutCum = Cumulate(outW);
+        if (campusBikeCount > 0 && (campusIn < 0 || campusOut < 0))
+            Debug.LogWarning($"TrafficSystem: 路網裡找不到 {CampusInLane}／{CampusOutLane}，校園腳踏車只會用找得到的那一邊");
+    }
+
+    // per lane: how many lanes on it takes to reach one where goal holds (0 = it is one; int.MaxValue = never)
+    int[] LanesTo(System.Func<int, bool> goal)
+    {
+        var segs = network.segments;
+        var dist = new int[segs.Length];
+        for (int i = 0; i < segs.Length; i++) dist[i] = !segs[i].connection && goal(i) ? 0 : int.MaxValue;
+        for (bool changed = true; changed;)
+        {
+            changed = false;
+            for (int i = 0; i < segs.Length; i++)
+            {
+                var sg = segs[i];
+                if (sg.connection || dist[i] == 0 || sg.next == null) continue;
+                foreach (int cn in sg.next)
+                {
+                    int to = Target(cn);
+                    if (to >= 0 && dist[to] < int.MaxValue && dist[to] + 1 < dist[i]) { dist[i] = dist[to] + 1; changed = true; }
+                }
+            }
+        }
+        return dist;
+    }
+
+    // the lane a connection leads to (-1 = none)
+    int Target(int conn)
+    {
+        if (conn < 0) return -1;
+        var c = network.segments[conn];
+        return c.next != null && c.next.Length > 0 ? c.next[0] : -1;
+    }
+
+    bool FollowsLane(int from, int lane)
+    {
+        var sg = network.segments[from];
+        if (sg.next != null) foreach (int cn in sg.next) if (Target(cn) == lane) return true;
+        return false;
+    }
+
+    static float[] Cumulate(List<float> w)
+    {
+        var cum = new float[w.Count];
+        float acc = 0f;
+        for (int i = 0; i < w.Count; i++) { acc += w[i]; cum[i] = acc; }
+        return cum;
+    }
+
     // more traffic on the bigger roads (神農路 most: it's where the game happens)
     static float RankWeight(int rank) => rank switch { >= 5 => 2.5f, 4 => 3.5f, 3 => 1.5f, 2 => .7f, _ => .5f };
 
@@ -228,19 +339,20 @@ public class TrafficSystem : MonoBehaviour
     // which kind each of the n vehicles is: as close to vehicleWeights as n allows (not drawn at random, so the mix
     // the group chose holds every time: 60 vehicles at bicycles .2, e-bikes .2, scooters .35, cars .25 →
     // 12 + 12 + 21 + 15), in a shuffled order
-    int[] AllotKinds(int n)
+    int[] AllotKinds(int n, bool bicyclesOnly)
     {
         int k = vehiclePrefabs.Length;
         var kinds = new int[n];
         if (k == 0 || n == 0) return kinds;
+        System.Func<int, float> weight = i => bicyclesOnly && !(vehiclePrefabs[i] && vehiclePrefabs[i].bicycle) ? 0f : Weight(i);
         float sum = 0f;
-        for (int i = 0; i < k; i++) sum += Weight(i);
+        for (int i = 0; i < k; i++) sum += weight(i);
         var count = new int[k];
         var rest = new float[k];
         int given = 0;
         for (int i = 0; i < k; i++)
         {
-            float exact = sum > 0f ? n * Weight(i) / sum : n / (float)k;
+            float exact = sum > 0f ? n * weight(i) / sum : n / (float)k;
             count[i] = Mathf.FloorToInt(exact); rest[i] = exact - count[i]; given += count[i];
         }
         for (; given < n; given++)   // the rest to the largest remainders
@@ -370,6 +482,7 @@ public class TrafficSystem : MonoBehaviour
         var s = network.segments[seg];
         if (s.next == null || s.next.Length == 0) return -1;
         if (s.connection) return s.next[0];
+        if (car.campus) { int cn = CampusChoice(seg, car); if (cn >= 0) return cn; }
         bool scooter = car.view.scooter;
         float sum = 0f;
         foreach (int n in s.next) sum += ChoiceWeight(n, scooter);
@@ -379,6 +492,28 @@ public class TrafficSystem : MonoBehaviour
         foreach (int n in s.next) { float w = ChoiceWeight(n, scooter); if (w <= 0f) continue; r -= w; if (r <= 0f) return n; }
         for (int i = s.next.Length - 1; i >= 0; i--) if (ChoiceWeight(s.next[i], scooter) > 0f) return s.next[i];
         return s.next[s.next.Length - 1];
+    }
+
+    // a campus bicycle's way on from lane seg, or -1 for the usual choice. Going back: the way nearer the campus. Going to
+    // eat: nearer 大吃, and once there, along it (staying on 神農路) until it gets to its shop; mostly, not always.
+    int CampusChoice(int seg, Car car)
+    {
+        var s = network.segments[seg];
+        if (car.outbound && car.arrived) return -1;
+        int[] dist = car.outbound ? dachiDist : campusDist;
+        bool there = car.outbound && inDachi[seg];
+        if (!there && dist[seg] == int.MaxValue) return -1;
+        if (Rand() < (car.outbound ? .12f : .05f)) return -1;   // some go elsewhere
+        int best = -1, count = 0;
+        foreach (int cn in s.next)
+        {
+            int to = Target(cn);
+            if (to < 0) continue;
+            if (!(there ? inDachi[to] : dist[to] < dist[seg])) continue;
+            count++;
+            if (Rand() * count < 1f) best = cn;   // one of the good ones, evenly
+        }
+        return best;
     }
 
     float ChoiceWeight(int conn, bool scooter)
@@ -404,7 +539,16 @@ public class TrafficSystem : MonoBehaviour
         var segs = network.segments;
         for (int attempt = 0; attempt < (initial ? 40 : 6); attempt++)
         {
-            int seg = laneIds[PickCum(laneCum, Rand() * laneCum[laneCum.Length - 1])];
+            int seg;
+            bool outbound = false;
+            if (c.campus)
+            {
+                outbound = campusInIds.Length == 0 || (campusOutIds.Length > 0 && Rand() < campusBikeOutShare);
+                var ids = outbound ? campusOutIds : campusInIds;
+                var cum = outbound ? campusOutCum : campusInCum;
+                seg = ids[PickCum(cum, Rand() * cum[cum.Length - 1])];
+            }
+            else seg = laneIds[PickCum(laneCum, Rand() * laneCum[laneCum.Length - 1])];
             var sg = segs[seg];
             if (c.view.bicycle && !sg.connection && sg.laneIndex != sg.laneCount - 1) continue;   // bicycles start in the outer lane
             if (c.view.scooter && !scooterOk[seg]) continue;                                       // 機車不能進校園
@@ -424,11 +568,13 @@ public class TrafficSystem : MonoBehaviour
             if (!clear) continue;
 
             c.seg = seg; c.s = s; c.hint = hint;
+            c.outbound = outbound; c.arrived = false;
+            c.eatLeft = Rand(20f, 260f);   // how far along 大吃 its shop is (from where it starts, if it starts there)
             c.next = Choose(seg, c); c.after = Choose(c.next, c);
             c.factor = c.view.bicycle ? (c.view.electric ? Rand(.85f, 1.1f) : Rand(.8f, 1.2f)) : c.view.scooter ? Rand(.95f, 1.15f) : Rand(.85f, 1.05f);
             // bicycles ride along the right edge; scooters keep to the right of the outer lane, or anywhere in an inner one
             bool outer = sg.laneIndex == sg.laneCount - 1;
-            c.lateral = c.view.bicycle ? (outer ? Rand(.95f, 1.3f) : Rand(.6f, 1f))
+            c.lateral = c.view.bicycle ? (outer ? (c.campus ? Rand(.6f, 1.3f) : Rand(.95f, 1.3f)) : Rand(.6f, 1f))   // students: two abreast at times
                 : c.view.scooter ? (outer ? Rand(.5f, 1.1f) : Rand(-.6f, .6f)) : Rand(-.15f, .15f);
             c.baseLateral = c.lateral;
             c.bikeShift = 0f;
@@ -533,6 +679,8 @@ public class TrafficSystem : MonoBehaviour
         {
             Despawn(c); SpawnCar(c, false); return;
         }
+        // a student at the shop they rode to (大吃): parked and gone in to eat, once out of sight
+        if (c.campus && c.arrived && !seen) { Despawn(c); SpawnCar(c, false); return; }
 
         // desired speed: this segment's, and slow enough to take the next one
         float v0 = Desired(c, c.seg);
@@ -668,6 +816,7 @@ public class TrafficSystem : MonoBehaviour
         c.speed = Mathf.Max(0f, c.speed + acc * dt);
         float ds = (oldSpeed + c.speed) * .5f * dt;
         c.s += ds;
+        if (c.campus && c.outbound && !c.arrived && inDachi[c.seg] && (c.eatLeft -= ds) <= 0f) c.arrived = true;
         c.braking = acc < -.8f || c.speed < .3f;
         c.stillTime = c.speed < .2f ? c.stillTime + dt : 0f;
 

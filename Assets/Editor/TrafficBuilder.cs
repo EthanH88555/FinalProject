@@ -1638,7 +1638,8 @@ public static class TrafficBuilder
     {
         var scene = EditorSceneManager.GetActiveScene();
         var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == InstanceName);
-        int cars = 60, people = 50;
+        int cars = 60, people = 50, campusBikes = 36;
+        float campusOut = .65f;
         if (old)
         {
             var oldSys = old.GetComponent<TrafficSystem>();
@@ -1647,6 +1648,8 @@ public static class TrafficBuilder
                 var so0 = new SerializedObject(oldSys);
                 cars = so0.FindProperty("vehicleCount").intValue;
                 people = so0.FindProperty("pedestrianCount").intValue;
+                var cb = so0.FindProperty("campusBikeCount"); if (cb != null) campusBikes = cb.intValue;
+                var co = so0.FindProperty("campusBikeOutShare"); if (co != null) campusOut = co.floatValue;
             }
             Undo.DestroyObjectImmediate(old);
         }
@@ -1662,6 +1665,8 @@ public static class TrafficBuilder
         so.FindProperty("vehicleCount").intValue = cars;
         so.FindProperty("pedestrianPrefab").objectReferenceValue = ped.GetComponent<Pedestrian>();
         so.FindProperty("pedestrianCount").intValue = people;
+        so.FindProperty("campusBikeCount").intValue = campusBikes;
+        so.FindProperty("campusBikeOutShare").floatValue = campusOut;
         SetArray(so.FindProperty("carPaints"), carPaints);
         SetArray(so.FindProperty("scooterPaints"), scooterPaints);
         SetArray(so.FindProperty("outfits"), outfits);
