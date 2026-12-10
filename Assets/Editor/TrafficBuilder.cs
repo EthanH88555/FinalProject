@@ -18,7 +18,7 @@ using Turn = TrafficNetwork.Turn;
 /// lines measured in the scene. Junctions are found where the centre lines meet. Roads that are added or moved there
 /// must be changed here too, then run this again.
 /// </summary>
-public static class TrafficBuilder
+public static partial class TrafficBuilder
 {
     const string ScenePath = "Assets/Scenes/FirstPerson_CCU_Gate.unity";
     const string DataDir = "Assets/Traffic";
@@ -40,6 +40,28 @@ public static class TrafficBuilder
     {
         try { Debug.Log(BuildNetworkOnly()); }
         catch (Exception e) { EditorUtility.DisplayDialog("車流與行人", e.Message, "OK"); throw; }
+    }
+
+    [MenuItem("Tools/交通/只重做車輛與行人模型（不動場景）")]
+    static void MenuModels()
+    {
+        try { Debug.Log(BuildModelsOnly()); }
+        catch (Exception e) { EditorUtility.DisplayDialog("車流與行人", e.Message, "OK"); throw; }
+    }
+
+    // Remakes the vehicle and pedestrian prefabs, their meshes and materials in place (same files, so the scene's
+    // Traffic object keeps pointing at them): the scene is not opened, changed or saved.
+    public static string BuildModelsOnly()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        Folders();
+        Materials();
+        StartMeshes();
+        var prefabs = BuildVehicles();
+        BuildPedestrian();
+        AssetDatabase.SaveAssets();
+        int tris = meshes.Sum(m => { int t = 0; for (int i = 0; i < m.subMeshCount; i++) t += (int)m.GetIndexCount(i) / 3; return t; });
+        return $"車輛與行人模型完成：{prefabs.Count} 種車輛、行人模型（網格合計 {tris:N0} 個三角形）；場景沒有修改。";
     }
 
     static void CheckScene()
@@ -844,10 +866,19 @@ public static class TrafficBuilder
         Bed = 8, Seat = 9, Amber = 10, TaxiSign = 12, Floor = 13;
     static readonly int[] AtlasColors =
     {
-        0x1C2430, 0x18191B, 0xB9BDC2, 0x3A3D42,
-        0xF3F1E4, 0x8E1414, 0xF2F2EE, 0x232427,
-        0x8B9097, 0x2A2A2D, 0xD98A1C, 0x2A2C30,
-        0xF6F6F2, 0x2F3236, 0x4A4D52, 0x6B6F75,
+        0x1B242C, 0x1A1B1D, 0xC9CDD2, 0x3A3D42,
+        0xE8EDF2, 0x8A0F12, 0xF2F2EE, 0x26282B,
+        0x8B9097, 0x1E1E20, 0xD98A1C, 0x2C2E31,
+        0xF6F6F2, 0x2F3236, 0xA8ADB3, 0x6B6F75,
+    };
+    // metallic, smoothness of each cell: glass, rubber, chrome, trim / lens, tail lens, plate, plastic /
+    // bed, seat leather, amber lens, dark frame / taxi sign, floor mat, alloy, spare
+    static readonly Vector2[] AtlasGloss =
+    {
+        new Vector2(.35f, .95f), new Vector2(0f, .12f), new Vector2(.9f, .9f), new Vector2(.3f, .5f),
+        new Vector2(.5f, .95f), new Vector2(0f, .92f), new Vector2(0f, .3f), new Vector2(0f, .3f),
+        new Vector2(.3f, .45f), new Vector2(0f, .35f), new Vector2(0f, .9f), new Vector2(.2f, .45f),
+        new Vector2(0f, .5f), new Vector2(0f, .2f), new Vector2(.7f, .7f), new Vector2(0f, .45f),
     };
     // outfit cells (4 × 2): shirt, trousers, skin, hair / shoes, helmet, visor, bag
     const int Shirt = 0, Pants = 1, Skin = 2, Hair = 3, Shoes = 4, Helmet = 5, Visor = 6;
@@ -874,14 +905,14 @@ public static class TrafficBuilder
         return m;
     }
 
-    static Texture2D Palette(string name, int w, int h, Color[] cells)
+    static Texture2D Palette(string name, int w, int h, Color[] cells, bool linear = false)
     {
         string path = $"{DataDir}/{name}.asset";
         var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-        if (!t || t.width != w || t.height != h)
+        if (!t || t.width != w || t.height != h || t.isDataSRGB == linear)
         {
             if (t) AssetDatabase.DeleteAsset(path);
-            t = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = name };
+            t = new Texture2D(w, h, TextureFormat.RGBA32, false, linear) { name = name };
             AssetDatabase.CreateAsset(t, path);
         }
         t.filterMode = FilterMode.Point;
@@ -895,16 +926,21 @@ public static class TrafficBuilder
     static void Materials()
     {
         atlasTex = Palette("TrafficAtlas", 4, 4, AtlasColors.Select(C).ToArray());
-        atlasMat = Mat("Traffic_VehicleParts", Color.white, .45f, atlasTex);
+        atlasMat = Mat("Traffic_VehicleParts", Color.white, 1f, atlasTex);
+        var gloss = Palette("TrafficAtlasGloss", 4, 4, AtlasGloss.Select(g => new Color(g.x, 0f, 0f, g.y)).ToArray(), true);
+        atlasMat.SetTexture("_MetallicGlossMap", gloss);
+        atlasMat.SetFloat("_Metallic", 1f);
+        atlasMat.SetFloat("_SmoothnessTextureChannel", 0f);
+        atlasMat.EnableKeyword("_METALLICSPECGLOSSMAP");
         glowRed = Mat("Traffic_BrakeLight", C(0xFF2A1A), .5f, null, C(0xFF2010) * 2.2f);
         glowAmber = Mat("Traffic_Blinker", C(0xFFA21C), .5f, null, C(0xFF9010) * 2.2f);
-        taxiYellow = Mat("Traffic_Paint_TaxiYellow", C(0xF4C20D), .62f);
+        taxiYellow = Mat("Traffic_Paint_TaxiYellow", C(0xF4C20D), .8f);
         var paints = new (string, int)[]
         {
             ("White", 0xEDEDEA), ("Pearl", 0xDAD7CE), ("Silver", 0xA9ADB2), ("Grey", 0x5D6167), ("Black", 0x16171A),
             ("NavyBlue", 0x1F2E4F), ("Red", 0x9C1B1E), ("DarkGreen", 0x2E4236), ("Champagne", 0xB9A887), ("SkyBlue", 0x6C8FB4),
         };
-        carPaints = paints.Select(p => Mat("Traffic_Paint_" + p.Item1, C(p.Item2), .62f)).ToArray();
+        carPaints = paints.Select(p => Mat("Traffic_Paint_" + p.Item1, C(p.Item2), .8f)).ToArray();   // clear coat
         // extra weight on white / silver / black, as on the road
         carPaints = carPaints.Concat(new[] { carPaints[0], carPaints[0], carPaints[2], carPaints[4] }).ToArray();
         var sc = new (string, int)[]
@@ -912,7 +948,7 @@ public static class TrafficBuilder
             ("White", 0xEEEEEA), ("Black", 0x1B1C1F), ("Red", 0xB3242A), ("Blue", 0x2B5C9E), ("Mint", 0x9FD3C0),
             ("Grey", 0x7C8086), ("Yellow", 0xE6C23A), ("Cream", 0xE9DDBF),
         };
-        scooterPaints = sc.Select(p => Mat("Traffic_Scooter_" + p.Item1, C(p.Item2), .55f)).ToArray();
+        scooterPaints = sc.Select(p => Mat("Traffic_Scooter_" + p.Item1, C(p.Item2), .72f)).ToArray();
 
         int[] shirts = { 0xF2F2F0, 0x1E1F24, 0x3A5F9A, 0xB23A3A, 0x5E8C5A, 0xE8C547, 0x8C6BB1, 0xE38B5A, 0x9BB7D4, 0x6E6E73, 0xD9A3B5, 0x2F4F4F, 0xC9B79C, 0x4F7FB0 };
         int[] trousers = { 0x22252B, 0x2F3E5C, 0x4A5A78, 0x7A6A55, 0x3B3B3E, 0xBFB29A, 0x5B4636 };
@@ -946,72 +982,9 @@ public static class TrafficBuilder
 
     static readonly List<Mesh> meshes = new List<Mesh>();
 
-    sealed class MK
+    // the shared mesh builder (ProcMesh), saved into the traffic mesh asset
+    sealed class MK : ProcMesh
     {
-        readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
-        readonly List<Vector2> uv = new List<Vector2>();
-        readonly List<Material> mats = new List<Material>();
-        readonly List<List<int>> tris = new List<List<int>>();
-        public Vector3 Pivot;   // subtracted from every vertex
-
-        List<int> T(Material m)
-        {
-            int k = mats.IndexOf(m);
-            if (k < 0) { mats.Add(m); tris.Add(new List<int>()); k = mats.Count - 1; }
-            return tris[k];
-        }
-
-        // a flat polygon (convex, any winding) facing `outward`
-        public void Face(Material m, Vector2 uvc, Vector3 outward, params Vector3[] p)
-        {
-            var t = T(m);
-            Vector3 nn = Vector3.Cross(p[1] - p[0], p[2] - p[0]);
-            bool flip = Vector3.Dot(nn, outward) < 0f;
-            int b = v.Count;
-            foreach (var q in p) { v.Add(q - Pivot); n.Add(outward.normalized); uv.Add(uvc); }
-            for (int i = 1; i + 1 < p.Length; i++)
-            {
-                if (flip) { t.Add(b); t.Add(b + i + 1); t.Add(b + i); }
-                else { t.Add(b); t.Add(b + i); t.Add(b + i + 1); }
-            }
-        }
-
-        public void Box(Material m, Vector2 uvc, Vector3 c, Vector3 size, Quaternion? rot = null)
-        {
-            var r = rot ?? Quaternion.identity;
-            Vector3 h = size / 2f;
-            Vector3 P(float x, float y, float z) => c + r * new Vector3(x * h.x, y * h.y, z * h.z);
-            Face(m, uvc, r * Vector3.right, P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), P(1, -1, 1));
-            Face(m, uvc, r * Vector3.left, P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1));
-            Face(m, uvc, r * Vector3.up, P(-1, 1, -1), P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1));
-            Face(m, uvc, r * Vector3.down, P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1));
-            Face(m, uvc, r * Vector3.forward, P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1));
-            Face(m, uvc, r * Vector3.back, P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), P(1, -1, -1));
-        }
-
-        // a box from a to b, w wide and h thick
-        public void Beam(Material m, Vector2 uvc, Vector3 a, Vector3 b, float w, float h)
-        {
-            Vector3 d = b - a;
-            var up = Mathf.Abs(Vector3.Dot(d.normalized, Vector3.up)) > .95f ? Vector3.forward : Vector3.up;
-            Box(m, uvc, (a + b) / 2f, new Vector3(w, h, d.magnitude), Quaternion.LookRotation(d, up));
-        }
-
-        // a convex side profile (z, y) extruded across x0 … x1
-        public void Prism(Material m, Vector2 uvc, Vector2[] prof, float x0, float x1)
-        {
-            Vector2 cen = Vector2.zero; foreach (var q in prof) cen += q; cen /= prof.Length;
-            Face(m, uvc, Vector3.left, prof.Select(q => new Vector3(x0, q.y, q.x)).ToArray());
-            Face(m, uvc, Vector3.right, prof.Select(q => new Vector3(x1, q.y, q.x)).ToArray());
-            for (int i = 0; i < prof.Length; i++)
-            {
-                Vector2 a = prof[i], b = prof[(i + 1) % prof.Length];
-                Vector2 e = b - a, o = new Vector2(e.y, -e.x);
-                if (Vector2.Dot(o, (a + b) / 2f - cen) < 0f) o = -o;
-                Face(m, uvc, new Vector3(0f, o.y, o.x), new Vector3(x0, a.y, a.x), new Vector3(x0, b.y, b.x), new Vector3(x1, b.y, b.x), new Vector3(x1, a.y, a.x));
-            }
-        }
-
         // a cylinder lying along x (a wheel)
         public void Wheel(Material m, Vector2 uvc, Vector3 c, float radius, float width, int segs = 14)
         {
@@ -1044,44 +1017,12 @@ public static class TrafficBuilder
             }
         }
 
-        public void Ball(Material m, Vector2 uvc, Vector3 c, Vector3 radii, int lon = 10, int lat = 7)
-        {
-            var t = T(m);
-            int b = v.Count;
-            for (int j = 0; j <= lat; j++)
-            {
-                float th = Mathf.PI * j / lat;
-                for (int i = 0; i <= lon; i++)
-                {
-                    float ph = Mathf.PI * 2f * i / lon;
-                    var d = new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
-                    v.Add(c + Vector3.Scale(d, radii) - Pivot);
-                    n.Add(new Vector3(d.x / radii.x, d.y / radii.y, d.z / radii.z).normalized);
-                    uv.Add(uvc);
-                }
-            }
-            for (int j = 0; j < lat; j++)
-                for (int i = 0; i < lon; i++)
-                {
-                    int a = b + j * (lon + 1) + i, a2 = a + lon + 1;
-                    t.Add(a); t.Add(a + 1); t.Add(a2); t.Add(a + 1); t.Add(a2 + 1); t.Add(a2);
-                }
-        }
-
-        public Material[] Materials => mats.ToArray();
-
         public Mesh Build(string name)
         {
-            var mesh = new Mesh { name = name };
-            mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv);
-            mesh.subMeshCount = tris.Count;
-            for (int i = 0; i < tris.Count; i++) mesh.SetTriangles(tris[i], i);
-            mesh.RecalculateBounds();
+            var mesh = CreateMesh(name);
             SaveMesh(mesh);
             return mesh;
         }
-
-        public int IndexOf(Material m) => mats.IndexOf(m);
     }
 
     static GameObject MeshObj(string name, Transform parent, MK mk, Vector3 localPos, bool shadows = true)
@@ -1146,32 +1087,30 @@ public static class TrafficBuilder
                 col.size = new Vector3(car.W, car.H, car.L); col.center = new Vector3(0f, car.H / 2f, 0f);
 
                 var paint = car.Paint ? car.Paint : twoWheel ? scooterPaints[0] : carPaints[0];
-                var mk = new MK();
-                car.Body(mk, paint);
-                var body = MeshObj("Body", root.transform, mk, Vector3.zero);
-                var r = body.GetComponent<MeshRenderer>();
+                StartLods();
+                LodObj("Body", root.transform, mk => car.Body(mk, paint), Vector3.zero);
                 var slots = new List<TrafficColorSlot>();
-                if (!car.Paint) slots.Add(new TrafficColorSlot { renderer = r, index = mk.IndexOf(paint), palette = twoWheel ? TrafficPalette.ScooterPaint : TrafficPalette.CarPaint });
-                int oi = mk.IndexOf(outfits[0]);
-                if (oi >= 0) slots.Add(new TrafficColorSlot { renderer = r, index = oi, palette = TrafficPalette.Outfit });
 
                 // wheels (separate, so they turn)
                 var wheels = new List<Transform>();
+                GameObject firstWheel = null;
                 for (int i = 0; i < car.Wheels.Length; i++)
                 {
                     var (c, rad, w) = car.Wheels[i];
-                    var wm = new MK();
-                    if (car.Bicycle && !car.Electric) SpokedWheel(wm, rad, w);
-                    else
+                    if (firstWheel && Mathf.Approximately(rad, car.Wheels[0].r) && Mathf.Approximately(w, car.Wheels[0].w))
                     {
-                        wm.Wheel(atlasMat, Cell(Tire), Vector3.zero, rad, w);
-                        wm.Wheel(atlasMat, Cell(Rim), Vector3.zero, rad * .58f, w + .012f, 10);
+                        wheels.Add(CopyLod("Wheel_" + i, root.transform, firstWheel, c).transform);
+                        continue;
                     }
-                    wheels.Add(MeshObj("Wheel_" + i, root.transform, wm, c).transform);
+                    var go = LodObj("Wheel_" + i, root.transform, wm => WheelMesh(wm, car, rad, w), c);
+                    if (!firstWheel) firstWheel = go;
+                    wheels.Add(go.transform);
                 }
                 tv.wheels = wheels.ToArray();
                 tv.wheelRadius = car.Wheels[0].r;
                 if (car.Bicycle) BikeRig(root.transform, tv, slots, car.Electric);
+                FinishLods(root);
+                slots.AddRange(Slots(root, car.Paint ? null : paint, twoWheel ? TrafficPalette.ScooterPaint : TrafficPalette.CarPaint));
                 tv.colorSlots = slots.ToArray();
 
                 // lights (a pedal bicycle has none: only a reflector in its body; an e-bike has a brake light)
@@ -1199,437 +1138,6 @@ public static class TrafficBuilder
             finally { Object.DestroyImmediate(root); }
         }
         return list;
-    }
-
-    // How often each kind appears (小組決定 2026/12/8): bicycles and e-bikes together most, then scooters, cars (all four
-    // kinds together) least. TrafficSystem gives each kind its share of the vehicles exactly (not at random).
-    //   bicycle .20 + e-bike .20 = .40 · scooter .35 · cars .25 (sedan .11, SUV .06, taxi .04, small truck .04)
-    static IEnumerable<Car> Cars()
-    {
-        var a = atlasMat;
-        // ── sedan ──
-        void Sedan(MK m, Material paint, bool taxi)
-        {
-            m.Prism(paint, Vector2.zero, new[] { new Vector2(-2.25f, .32f), new Vector2(2.25f, .32f), new Vector2(2.28f, .75f), new Vector2(1f, .92f),
-                new Vector2(-1.9f, .95f), new Vector2(-2.28f, .85f) }, -.89f, .89f);
-            m.Prism(a, Cell(Glass), new[] { new Vector2(-1.75f, .93f), new Vector2(.95f, .93f), new Vector2(.38f, 1.41f), new Vector2(-1.05f, 1.42f) }, -.78f, .78f);
-            m.Box(paint, Vector2.zero, new Vector3(0f, 1.43f, -.33f), new Vector3(1.48f, .05f, 1.42f));
-            m.Box(paint, Vector2.zero, new Vector3(0f, 1.17f, -.3f), new Vector3(1.58f, .5f, .12f));
-            Lamps(m, 2.26f, -2.27f, .68f, .78f, .62f);
-            m.Box(a, Cell(BlackPlastic), new Vector3(0f, .38f, 2.2f), new Vector3(1.8f, .14f, .18f));
-            m.Box(a, Cell(BlackPlastic), new Vector3(0f, .38f, -2.2f), new Vector3(1.8f, .14f, .18f));
-            m.Box(a, Cell(Plate), new Vector3(0f, .5f, 2.3f), new Vector3(.5f, .13f, .03f));
-            m.Box(a, Cell(Plate), new Vector3(0f, .58f, -2.3f), new Vector3(.5f, .13f, .03f));
-            foreach (int s in new[] { -1, 1 }) m.Box(a, Cell(BlackPlastic), new Vector3(s * .97f, 1f, .85f), new Vector3(.12f, .1f, .18f));
-            if (taxi) m.Box(a, Cell(TaxiSign), new Vector3(0f, 1.54f, -.35f), new Vector3(.62f, .17f, .26f));
-        }
-        void Lamps(MK m, float zf, float zr, float yf, float yr, float x)
-        {
-            foreach (int s in new[] { -1, 1 })
-            {
-                m.Box(a, Cell(Headlight), new Vector3(s * x, yf, zf), new Vector3(.32f, .1f, .06f));
-                m.Box(a, Cell(Taillight), new Vector3(s * x, yr, zr), new Vector3(.34f, .1f, .06f));
-            }
-        }
-        (Vector3, float, float)[] Four(float x, float y, float zf, float zr, float r, float w) =>
-            new[] { (new Vector3(-x, y, zf), r, w), (new Vector3(x, y, zf), r, w), (new Vector3(-x, y, zr), r, w), (new Vector3(x, y, zr), r, w) };
-
-        yield return new Car
-        {
-            Name = "Car_Sedan", L = 4.55f, W = 1.8f, H = 1.46f, Weight = .11f, Body = (m, p) => Sedan(m, p, false),
-            Wheels = Four(.78f, .31f, 1.38f, -1.38f, .31f, .21f),
-            Brake = new[] { new Vector3(-.62f, .78f, -2.3f), new Vector3(.62f, .78f, -2.3f) },
-            BlinkL = new[] { new Vector3(-.82f, .68f, 2.27f), new Vector3(-.84f, .78f, -2.29f) },
-        };
-        yield return new Car
-        {
-            Name = "Car_Taxi", L = 4.55f, W = 1.8f, H = 1.63f, Weight = .04f, Paint = taxiYellow, Body = (m, p) => Sedan(m, p, true),
-            Wheels = Four(.78f, .31f, 1.38f, -1.38f, .31f, .21f),
-            Brake = new[] { new Vector3(-.62f, .78f, -2.3f), new Vector3(.62f, .78f, -2.3f) },
-            BlinkL = new[] { new Vector3(-.82f, .68f, 2.27f), new Vector3(-.84f, .78f, -2.29f) },
-        };
-        // ── SUV / hatchback ──
-        yield return new Car
-        {
-            Name = "Car_SUV", L = 4.65f, W = 1.86f, H = 1.72f, Weight = .06f,
-            Body = (m, p) =>
-            {
-                m.Prism(p, Vector2.zero, new[] { new Vector2(-2.3f, .42f), new Vector2(2.3f, .42f), new Vector2(2.33f, .95f), new Vector2(1.35f, 1.08f),
-                    new Vector2(-2.27f, 1.1f), new Vector2(-2.33f, 1f) }, -.92f, .92f);
-                m.Prism(a, Cell(Glass), new[] { new Vector2(-2.2f, 1.07f), new Vector2(1.2f, 1.07f), new Vector2(.55f, 1.65f), new Vector2(-2.05f, 1.67f) }, -.82f, .82f);
-                m.Box(p, Vector2.zero, new Vector3(0f, 1.69f, -.75f), new Vector3(1.66f, .06f, 2.62f));
-                m.Box(p, Vector2.zero, new Vector3(0f, 1.36f, -.42f), new Vector3(1.66f, .58f, .14f));
-                m.Box(p, Vector2.zero, new Vector3(0f, 1.36f, -1.55f), new Vector3(1.66f, .58f, .12f));
-                foreach (int s in new[] { -1, 1 })
-                {
-                    m.Box(a, Cell(BlackPlastic), new Vector3(s * .6f, 1.75f, -.75f), new Vector3(.05f, .05f, 2.2f));
-                    m.Box(a, Cell(BlackPlastic), new Vector3(s * 1f, 1.15f, .95f), new Vector3(.12f, .11f, .18f));
-                    m.Box(a, Cell(Headlight), new Vector3(s * .64f, .82f, 2.31f), new Vector3(.34f, .11f, .06f));
-                    m.Box(a, Cell(Taillight), new Vector3(s * .68f, .98f, -2.32f), new Vector3(.3f, .14f, .06f));
-                }
-                m.Box(a, Cell(BlackPlastic), new Vector3(0f, .48f, 2.27f), new Vector3(1.86f, .16f, .14f));
-                m.Box(a, Cell(BlackPlastic), new Vector3(0f, .48f, -2.27f), new Vector3(1.86f, .16f, .14f));
-                m.Box(a, Cell(Plate), new Vector3(0f, .64f, 2.34f), new Vector3(.5f, .13f, .03f));
-                m.Box(a, Cell(Plate), new Vector3(0f, .74f, -2.34f), new Vector3(.5f, .13f, .03f));
-            },
-            Wheels = Four(.8f, .35f, 1.45f, -1.45f, .35f, .24f),
-            Brake = new[] { new Vector3(-.68f, .98f, -2.35f), new Vector3(.68f, .98f, -2.35f) },
-            BrakeSize = new Vector3(.3f, .14f, .04f),
-            BlinkL = new[] { new Vector3(-.86f, .82f, 2.31f), new Vector3(-.88f, .98f, -2.33f) },
-        };
-        // ── small truck (發財車) ──
-        yield return new Car
-        {
-            Name = "Truck_Light", L = 4.8f, W = 1.72f, H = 2f, Weight = .04f,
-            Body = (m, p) =>
-            {
-                m.Prism(p, Vector2.zero, new[] { new Vector2(.95f, .5f), new Vector2(2.35f, .5f), new Vector2(2.4f, 1.05f), new Vector2(2.3f, 1.95f),
-                    new Vector2(.95f, 1.98f) }, -.85f, .85f);
-                m.Beam(a, Cell(Glass), new Vector3(0f, 1.2f, 2.4f), new Vector3(0f, 1.86f, 2.322f), 1.5f, .03f);
-                foreach (int s in new[] { -1, 1 })
-                {
-                    m.Box(a, Cell(Glass), new Vector3(s * .855f, 1.55f, 1.72f), new Vector3(.02f, .55f, .95f));
-                    m.Box(a, Cell(Headlight), new Vector3(s * .6f, .85f, 2.39f), new Vector3(.3f, .12f, .05f));
-                    m.Box(a, Cell(Taillight), new Vector3(s * .72f, .7f, -2.36f), new Vector3(.2f, .1f, .05f));
-                    m.Box(a, Cell(Bed), new Vector3(s * .84f, 1.07f, -.72f), new Vector3(.04f, .38f, 3.2f));
-                    m.Box(a, Cell(BlackPlastic), new Vector3(s * .95f, 1.45f, 2.1f), new Vector3(.1f, .14f, .1f));
-                }
-                m.Box(a, Cell(Glass), new Vector3(0f, 1.6f, .94f), new Vector3(1.3f, .42f, .02f));
-                m.Box(a, Cell(BlackPlastic), new Vector3(0f, .55f, -.65f), new Vector3(1.25f, .28f, 3.4f));
-                m.Box(a, Cell(Bed), new Vector3(0f, .84f, -.72f), new Vector3(1.72f, .08f, 3.22f));
-                m.Box(a, Cell(Bed), new Vector3(0f, 1.07f, -2.31f), new Vector3(1.72f, .38f, .04f));
-                m.Box(a, Cell(Bed), new Vector3(0f, 1.2f, .9f), new Vector3(1.72f, .6f, .05f));
-                m.Box(a, Cell(BlackPlastic), new Vector3(0f, .55f, 2.38f), new Vector3(1.74f, .15f, .12f));
-                m.Box(a, Cell(Plate), new Vector3(0f, .7f, 2.42f), new Vector3(.5f, .13f, .03f));
-                m.Box(a, Cell(Plate), new Vector3(0f, .58f, -2.34f), new Vector3(.5f, .13f, .03f));
-            },
-            Wheels = Four(.72f, .3f, 1.6f, -1.5f, .3f, .2f),
-            Brake = new[] { new Vector3(-.72f, .7f, -2.39f), new Vector3(.72f, .7f, -2.39f) },
-            BrakeSize = new Vector3(.2f, .1f, .03f),
-            BlinkL = new[] { new Vector3(-.82f, .85f, 2.39f), new Vector3(-.82f, .82f, -2.37f) },
-        };
-        // ── scooter with rider ──
-        {
-            yield return new Car
-            {
-                Name = "Scooter_Rider", L = 1.85f, W = .72f, H = 1.75f, Weight = .35f, Scooter = true,
-                Body = (m, p) =>
-                {
-                    m.Box(a, Cell(Floor), new Vector3(0f, .3f, .22f), new Vector3(.36f, .1f, .6f));
-                    m.Box(p, Vector2.zero, new Vector3(0f, .52f, -.36f), new Vector3(.42f, .4f, .9f));
-                    m.Box(a, Cell(Seat), new Vector3(0f, .77f, -.36f), new Vector3(.34f, .1f, .78f));
-                    m.Box(p, Vector2.zero, new Vector3(0f, .7f, .56f), new Vector3(.44f, .8f, .14f));
-                    m.Beam(a, Cell(BlackPlastic), new Vector3(0f, .25f, .66f), new Vector3(0f, 1.08f, .5f), .07f, .07f);
-                    m.Box(a, Cell(BlackPlastic), new Vector3(0f, 1.08f, .5f), new Vector3(.66f, .05f, .06f));
-                    m.Box(a, Cell(Headlight), new Vector3(0f, .98f, .6f), new Vector3(.16f, .08f, .06f));
-                    m.Box(a, Cell(Taillight), new Vector3(0f, .64f, -.82f), new Vector3(.18f, .07f, .04f));
-                    m.Box(a, Cell(Plate), new Vector3(0f, .48f, -.83f), new Vector3(.2f, .12f, .02f));
-                    var o = outfits[0];
-                    // rider: thighs on the seat, shins down to the floor board, leaning a little forward
-                    foreach (int s in new[] { -1, 1 })
-                    {
-                        m.Beam(o, OCell(Pants), new Vector3(s * .11f, .88f, -.36f), new Vector3(s * .14f, .9f, .12f), .15f, .15f);
-                        m.Beam(o, OCell(Pants), new Vector3(s * .14f, .88f, .12f), new Vector3(s * .14f, .4f, .2f), .12f, .13f);
-                        m.Box(o, OCell(Shoes), new Vector3(s * .14f, .38f, .27f), new Vector3(.11f, .07f, .22f));
-                        m.Beam(o, OCell(Shirt), new Vector3(s * .2f, 1.38f, -.27f), new Vector3(s * .26f, 1.18f, .04f), .1f, .1f);
-                        m.Beam(o, OCell(Skin), new Vector3(s * .26f, 1.18f, .04f), new Vector3(s * .29f, 1.1f, .44f), .08f, .08f);
-                    }
-                    m.Box(o, OCell(Pants), new Vector3(0f, .9f, -.4f), new Vector3(.34f, .16f, .24f));
-                    m.Box(o, OCell(Shirt), new Vector3(0f, 1.17f, -.33f), new Vector3(.38f, .56f, .23f), Quaternion.Euler(14f, 0f, 0f));
-                    m.Ball(o, OCell(Skin), new Vector3(0f, 1.55f, -.2f), new Vector3(.095f, .11f, .1f));
-                    m.Ball(o, OCell(Helmet), new Vector3(0f, 1.61f, -.24f), new Vector3(.14f, .13f, .15f));
-                    m.Box(o, OCell(Visor), new Vector3(0f, 1.56f, -.11f), new Vector3(.2f, .06f, .05f));
-                },
-                Wheels = new[] { (new Vector3(0f, .21f, .62f), .21f, .1f), (new Vector3(0f, .21f, -.62f), .21f, .1f) },
-                Brake = new[] { new Vector3(0f, .64f, -.84f) },
-                BrakeSize = new Vector3(.18f, .07f, .03f),
-                BlinkL = new[] { new Vector3(-.3f, 1.06f, .52f), new Vector3(-.17f, .64f, -.84f) },
-                BlinkSize = new Vector3(.05f, .05f, .05f),
-            };
-        }
-        // ── bicycle with rider (step-through city bike: front basket, rear rack, chain guard) ──
-        yield return new Car
-        {
-            Name = "Bicycle_Rider", L = 1.75f, W = .6f, H = 1.8f, Weight = .20f, Bicycle = true, MaxSpeed = 4.5f,   // ≈ 16 km/h
-            Body = (m, p) =>
-            {
-                Vector3 bb = BikeCrank, seat = new Vector3(0f, .83f, -.2f), h0 = new Vector3(0f, .66f, .43f), h1 = new Vector3(0f, .9f, .37f);
-                const float axleY = .33f, rearZ = -.52f, frontZ = .53f;
-                // frame
-                m.Beam(p, Vector2.zero, bb, new Vector3(0f, .43f, .14f), .055f, .055f);
-                m.Beam(p, Vector2.zero, new Vector3(0f, .43f, .14f), h0, .055f, .055f);
-                m.Beam(p, Vector2.zero, bb, seat, .045f, .045f);
-                m.Beam(p, Vector2.zero, h0, h1, .05f, .05f);
-                foreach (int s in new[] { -1, 1 })
-                {
-                    m.Beam(p, Vector2.zero, new Vector3(s * .035f, bb.y, bb.z), new Vector3(s * .06f, axleY, rearZ), .025f, .025f);
-                    m.Beam(p, Vector2.zero, new Vector3(s * .03f, seat.y - .03f, seat.z), new Vector3(s * .06f, axleY, rearZ), .022f, .022f);
-                    m.Beam(p, Vector2.zero, new Vector3(s * .03f, h0.y, h0.z), new Vector3(s * .055f, axleY, frontZ), .028f, .028f);
-                    // rear rack stays
-                    m.Beam(a, Cell(Trim), new Vector3(s * .065f, .73f, -.58f), new Vector3(s * .065f, axleY, rearZ), .015f, .015f);
-                }
-                // chain guard over the chain ring (right side)
-                m.Box(p, Vector2.zero, new Vector3(.085f, bb.y + .01f, -.25f), new Vector3(.015f, .13f, .56f));
-                m.Wheel(a, Cell(Trim), new Vector3(.065f, bb.y, bb.z), .1f, .012f, 12);
-                // saddle, bars, basket, rack, lamp, reflector
-                m.Beam(a, Cell(Trim), seat, new Vector3(0f, .95f, -.24f), .028f, .028f);
-                m.Box(a, Cell(Seat), new Vector3(0f, .985f, -.25f), new Vector3(.17f, .07f, .27f));
-                m.Beam(a, Cell(Trim), h1, new Vector3(0f, 1f, .32f), .03f, .03f);
-                m.Box(a, Cell(Trim), new Vector3(0f, 1.01f, .31f), new Vector3(.5f, .025f, .025f));
-                foreach (int s in new[] { -1, 1 }) m.Box(a, Cell(BlackPlastic), new Vector3(s * .25f, 1.01f, .29f), new Vector3(.1f, .036f, .036f));
-                Vector3 bc = new Vector3(0f, .86f, .59f), bs = new Vector3(.34f, .22f, .26f);
-                m.Box(a, Cell(Trim), bc - new Vector3(0f, bs.y / 2f, 0f), new Vector3(bs.x, .012f, bs.z));
-                foreach (int s in new[] { -1, 1 })
-                {
-                    m.Box(a, Cell(Trim), bc + new Vector3(s * bs.x / 2f, 0f, 0f), new Vector3(.012f, bs.y, bs.z));
-                    m.Box(a, Cell(Trim), bc + new Vector3(0f, 0f, s * bs.z / 2f), new Vector3(bs.x, bs.y, .012f));
-                }
-                m.Box(a, Cell(Headlight), new Vector3(0f, .9f, .445f), new Vector3(.07f, .06f, .05f));
-                m.Box(a, Cell(Trim), new Vector3(0f, .74f, -.44f), new Vector3(.15f, .02f, .3f));
-                m.Box(a, Cell(Taillight), new Vector3(0f, .72f, -.6f), new Vector3(.08f, .04f, .02f));
-
-                // rider (no helmet, as most riders here): legs are separate (BikeRig) so they can pedal
-                var o = outfits[0];
-                m.Box(o, OCell(Pants), new Vector3(0f, 1f, -.24f), new Vector3(.32f, .15f, .24f));
-                m.Box(o, OCell(Shirt), new Vector3(0f, 1.27f, -.17f), new Vector3(.36f, .5f, .22f), Quaternion.Euler(18f, 0f, 0f));
-                m.Box(o, OCell(Skin), new Vector3(0f, 1.55f, -.08f), new Vector3(.1f, .08f, .1f));
-                m.Ball(o, OCell(Skin), new Vector3(0f, 1.66f, -.06f), new Vector3(.1f, .12f, .11f));
-                m.Ball(o, OCell(Hair), new Vector3(0f, 1.705f, -.075f), new Vector3(.108f, .09f, .113f));
-                foreach (int s in new[] { -1, 1 })
-                {
-                    Vector3 sh = new Vector3(s * .21f, 1.46f, -.11f), el = new Vector3(s * .25f, 1.24f, .1f), hand = new Vector3(s * .26f, 1.03f, .28f);
-                    m.Beam(o, OCell(Shirt), sh, el, .1f, .1f);
-                    m.Beam(o, OCell(Skin), el, hand, .075f, .075f);
-                }
-            },
-            Wheels = new[] { (new Vector3(0f, .33f, .53f), .33f, .04f), (new Vector3(0f, .33f, -.52f), .33f, .04f) },
-            Brake = new Vector3[0],
-            BlinkL = new Vector3[0],
-        };
-        // ── electric bicycle (電動自行車) with rider: low step-through frame, small cast wheels with mudguards, battery box
-        //    on the seat tube, front basket, rear rack with a brake light, mirrors. Rides like a bicycle (along the outer
-        //    lane's edge) but faster; the rider (helmeted, as the law asks) keeps the feet on level pedals ──
-        yield return new Car
-        {
-            Name = "EBike_Rider", L = 1.65f, W = .64f, H = 1.8f, Weight = .20f, Bicycle = true, Electric = true, MaxSpeed = 6.5f,   // ≈ 23 km/h (limit 25)
-            Body = (m, p) =>
-            {
-                Vector3 bb = BikeCrank, seat = new Vector3(0f, .83f, -.22f), head0 = new Vector3(0f, .6f, .41f), head1 = new Vector3(0f, .92f, .35f);
-                Vector3 low = new Vector3(0f, .3f, .13f);
-                const float axleY = .25f, rearZ = -.55f, frontZ = .55f, wheelR = .25f;
-                // frame: one thick tube down from the head and along low to the crank (step-through), the head tube, seat tube
-                m.Beam(p, Vector2.zero, head0, low, .085f, .1f);
-                m.Beam(p, Vector2.zero, low, bb + new Vector3(0f, .02f, -.02f), .085f, .1f);
-                m.Beam(p, Vector2.zero, head0, head1, .07f, .07f);
-                m.Beam(p, Vector2.zero, bb, seat, .05f, .05f);
-                // battery box on the seat tube, under the saddle
-                m.Box(p, Vector2.zero, new Vector3(0f, .55f, -.2f), new Vector3(.16f, .26f, .26f), Quaternion.Euler(-18f, 0f, 0f));
-                m.Box(a, Cell(BlackPlastic), new Vector3(0f, .55f, -.2f), new Vector3(.165f, .04f, .265f), Quaternion.Euler(-18f, 0f, 0f));
-                foreach (int s in new[] { -1, 1 })
-                {
-                    m.Beam(p, Vector2.zero, new Vector3(s * .04f, bb.y, bb.z - .04f), new Vector3(s * .07f, axleY, rearZ), .028f, .028f);   // chain stays
-                    m.Beam(p, Vector2.zero, new Vector3(s * .035f, .7f, -.28f), new Vector3(s * .07f, axleY, rearZ), .026f, .026f);   // seat stays
-                    m.Beam(a, Cell(Trim), new Vector3(s * .04f, head0.y, head0.z), new Vector3(s * .06f, axleY, frontZ), .03f, .03f);   // fork
-                    m.Beam(a, Cell(Trim), new Vector3(s * .085f, .77f, -.66f), new Vector3(s * .075f, axleY + .02f, rearZ), .015f, .015f);   // rack stays
-                }
-                // mudguards over both wheels (arcs of short beams round each axle)
-                void Guard(float z, float from, float to)
-                {
-                    const int n = 7;
-                    for (int i = 0; i < n; i++)
-                    {
-                        float a0 = Mathf.Lerp(from, to, i / (float)n) * Mathf.Deg2Rad, a1 = Mathf.Lerp(from, to, (i + 1) / (float)n) * Mathf.Deg2Rad;
-                        Vector3 q0 = new Vector3(0f, axleY + Mathf.Cos(a0) * (wheelR + .045f), z + Mathf.Sin(a0) * (wheelR + .045f));
-                        Vector3 q1 = new Vector3(0f, axleY + Mathf.Cos(a1) * (wheelR + .045f), z + Mathf.Sin(a1) * (wheelR + .045f));
-                        m.Beam(p, Vector2.zero, q0, q1, .1f, .014f);
-                    }
-                }
-                Guard(frontZ, -25f, 95f);
-                Guard(rearZ, 20f, -115f);
-                // chain guard (right), saddle, stem and bars with grips and mirrors
-                m.Box(p, Vector2.zero, new Vector3(.085f, bb.y + .01f, -.28f), new Vector3(.015f, .12f, .5f));
-                m.Wheel(a, Cell(Trim), new Vector3(.065f, bb.y, bb.z), .09f, .012f, 12);
-                m.Beam(a, Cell(Trim), seat, new Vector3(0f, .95f, -.24f), .03f, .03f);
-                m.Box(a, Cell(Seat), new Vector3(0f, .985f, -.25f), new Vector3(.21f, .08f, .3f));
-                m.Beam(a, Cell(Trim), head1, new Vector3(0f, 1f, .32f), .032f, .032f);
-                m.Box(a, Cell(Trim), new Vector3(0f, 1.01f, .31f), new Vector3(.54f, .026f, .026f));
-                foreach (int s in new[] { -1, 1 })
-                {
-                    m.Box(a, Cell(BlackPlastic), new Vector3(s * .25f, 1.01f, .29f), new Vector3(.1f, .04f, .04f));
-                    m.Beam(a, Cell(Trim), new Vector3(s * .2f, 1.02f, .31f), new Vector3(s * .27f, 1.22f, .3f), .012f, .012f);
-                    m.Box(a, Cell(BlackPlastic), new Vector3(s * .28f, 1.24f, .3f), new Vector3(.1f, .065f, .025f));
-                }
-                // front basket, lamp under the bars, rear rack and tail lamp (the brake light lights over it)
-                Vector3 bc = new Vector3(0f, .83f, .6f), bs = new Vector3(.34f, .2f, .25f);
-                m.Box(a, Cell(Trim), bc - new Vector3(0f, bs.y / 2f, 0f), new Vector3(bs.x, .012f, bs.z));
-                foreach (int s in new[] { -1, 1 })
-                {
-                    m.Box(a, Cell(Trim), bc + new Vector3(s * bs.x / 2f, 0f, 0f), new Vector3(.012f, bs.y, bs.z));
-                    m.Box(a, Cell(Trim), bc + new Vector3(0f, 0f, s * bs.z / 2f), new Vector3(bs.x, bs.y, .012f));
-                }
-                m.Box(a, Cell(Headlight), new Vector3(0f, .9f, .45f), new Vector3(.12f, .08f, .06f));
-                m.Box(a, Cell(Trim), new Vector3(0f, .78f, -.62f), new Vector3(.2f, .022f, .34f));
-                m.Box(a, Cell(Taillight), new Vector3(0f, .74f, -.8f), new Vector3(.1f, .05f, .03f));
-                m.Box(a, Cell(Plate), new Vector3(0f, .63f, -.78f), new Vector3(.16f, .1f, .015f));
-
-                // rider with a helmet: legs are separate (BikeRig), resting on the pedals
-                var o = outfits[0];
-                m.Box(o, OCell(Pants), new Vector3(0f, 1f, -.24f), new Vector3(.32f, .15f, .24f));
-                m.Box(o, OCell(Shirt), new Vector3(0f, 1.27f, -.17f), new Vector3(.36f, .5f, .22f), Quaternion.Euler(14f, 0f, 0f));
-                m.Box(o, OCell(Skin), new Vector3(0f, 1.55f, -.09f), new Vector3(.1f, .08f, .1f));
-                m.Ball(o, OCell(Skin), new Vector3(0f, 1.66f, -.07f), new Vector3(.1f, .12f, .11f));
-                m.Ball(o, OCell(Helmet), new Vector3(0f, 1.71f, -.1f), new Vector3(.135f, .12f, .145f));
-                m.Box(o, OCell(Visor), new Vector3(0f, 1.66f, .03f), new Vector3(.19f, .05f, .04f));
-                foreach (int s in new[] { -1, 1 })
-                {
-                    Vector3 sh = new Vector3(s * .21f, 1.46f, -.12f), el = new Vector3(s * .25f, 1.24f, .1f), hand = new Vector3(s * .26f, 1.03f, .28f);
-                    m.Beam(o, OCell(Shirt), sh, el, .1f, .1f);
-                    m.Beam(o, OCell(Skin), el, hand, .075f, .075f);
-                }
-            },
-            Wheels = new[] { (new Vector3(0f, .25f, .55f), .25f, .065f), (new Vector3(0f, .25f, -.55f), .25f, .065f) },
-            Brake = new[] { new Vector3(0f, .74f, -.81f) },
-            BrakeSize = new Vector3(.1f, .05f, .02f),
-            BlinkL = new Vector3[0],
-        };
-    }
-
-    // bicycle crank centre (bottom bracket) and the rider's hips: BikeRig and the frame share them
-    static readonly Vector3 BikeCrank = new Vector3(0f, .29f, -.04f);
-    const float BikeHipY = .99f, BikeHipZ = -.25f, BikeHipX = .1f;
-
-    // a bicycle wheel: hollow tyre and rim, spokes, hub
-    static void SpokedWheel(MK m, float r, float w)
-    {
-        const int n = 18;
-        static Vector3 P(float ang, float rr) => new Vector3(0f, Mathf.Cos(ang) * rr, Mathf.Sin(ang) * rr);
-        for (int i = 0; i < n; i++)
-        {
-            float a0 = i * Mathf.PI * 2f / n, a1 = (i + 1) * Mathf.PI * 2f / n;
-            m.Beam(atlasMat, Cell(Tire), P(a0, r - .02f), P(a1, r - .02f), w, .045f);
-            m.Beam(atlasMat, Cell(Rim), P(a0, r - .055f), P(a1, r - .055f), w * .6f, .025f);
-        }
-        for (int i = 0; i < 8; i++)
-        {
-            float a = i * Mathf.PI / 8f;
-            Vector3 d = new Vector3(0f, Mathf.Cos(a), Mathf.Sin(a)) * (r - .06f);
-            m.Beam(atlasMat, Cell(Rim), -d, d, .008f, .008f);
-        }
-        m.Wheel(atlasMat, Cell(Rim), Vector3.zero, .03f, .1f, 8);
-    }
-
-    // crank with pedals, and the rider's legs (thigh at the hip, shin at the knee) that TrafficVehicle bends onto the pedals
-    static void BikeRig(Transform root, TrafficVehicle tv, List<TrafficColorSlot> slots, bool electric)
-    {
-        var a = atlasMat;
-        var o = outfits[0];
-        float cr = tv.crankRadius;
-        var cm = new MK();
-        cm.Box(a, Cell(Trim), Vector3.zero, new Vector3(.19f, .03f, .03f));
-        foreach (int s in new[] { -1, 1 })   // left arm points down at rest (leg 0), right arm up (leg 1)
-        {
-            float y = s < 0 ? -cr : cr;
-            cm.Beam(a, Cell(Trim), new Vector3(s * .09f, 0f, 0f), new Vector3(s * .09f, y, 0f), .02f, .03f);
-            cm.Box(a, Cell(BlackPlastic), new Vector3(s * .14f, y, 0f), new Vector3(.09f, .025f, .07f));
-        }
-        tv.crank = MeshObj("Crank", root, cm, BikeCrank).transform;
-
-        var thighMk = new MK();
-        thighMk.Beam(o, OCell(Pants), Vector3.zero, new Vector3(0f, -tv.thighLength, 0f), .14f, .14f);
-        var shinMk = new MK();
-        shinMk.Beam(o, OCell(Pants), Vector3.zero, new Vector3(0f, -tv.shinLength + .05f, 0f), .11f, .12f);
-        shinMk.Box(o, OCell(Shoes), new Vector3(0f, -tv.shinLength + .02f, .05f), new Vector3(.1f, .07f, .22f));
-        var thighs = new Transform[2];
-        var shins = new Transform[2];
-        Mesh thighMesh = null, shinMesh = null;
-        for (int i = 0; i < 2; i++)
-        {
-            float x = i == 0 ? -BikeHipX : BikeHipX;
-            GameObject th, sh;
-            if (i == 0)
-            {
-                th = MeshObj("ThighL", root, thighMk, new Vector3(x, BikeHipY, BikeHipZ));
-                sh = MeshObj("ShinL", th.transform, shinMk, new Vector3(0f, -tv.thighLength, 0f));
-                thighMesh = th.GetComponent<MeshFilter>().sharedMesh; shinMesh = sh.GetComponent<MeshFilter>().sharedMesh;
-            }
-            else
-            {
-                th = CopyMeshObj("ThighR", root, thighMesh, thighs[0].GetComponent<MeshRenderer>(), new Vector3(x, BikeHipY, BikeHipZ));
-                sh = CopyMeshObj("ShinR", th.transform, shinMesh, shins[0].GetComponent<MeshRenderer>(), new Vector3(0f, -tv.thighLength, 0f));
-            }
-            thighs[i] = th.transform; shins[i] = sh.transform;
-            slots.Add(new TrafficColorSlot { renderer = th.GetComponent<MeshRenderer>(), index = 0, palette = TrafficPalette.Outfit });
-            slots.Add(new TrafficColorSlot { renderer = sh.GetComponent<MeshRenderer>(), index = 0, palette = TrafficPalette.Outfit });
-        }
-        tv.thighs = thighs; tv.shins = shins;
-        if (electric) tv.RestFeet();   // feet resting on level pedals
-        else tv.SpinWheels(0f);        // legs onto the pedals in the saved prefab
-    }
-
-    static GameObject CopyMeshObj(string name, Transform parent, Mesh mesh, MeshRenderer like, Vector3 localPos)
-    {
-        var go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = localPos;
-        go.AddComponent<MeshFilter>().sharedMesh = mesh;
-        var mr = go.AddComponent<MeshRenderer>();
-        mr.sharedMaterials = like.sharedMaterials;
-        mr.shadowCastingMode = like.shadowCastingMode;
-        return go;
-    }
-
-    // ═════════════════════════ pedestrian ═════════════════════════
-
-    static GameObject BuildPedestrian()
-    {
-        var o = outfits[0];
-        var root = new GameObject("Pedestrian");
-        try
-        {
-            var ped = root.AddComponent<Pedestrian>();
-            var rb = root.AddComponent<Rigidbody>();
-            rb.isKinematic = true; rb.useGravity = false;
-            var col = root.AddComponent<CapsuleCollider>();
-            col.radius = .25f; col.height = 1.7f; col.center = new Vector3(0f, .85f, 0f);
-
-            var body = new MK();
-            body.Box(o, OCell(Pants), new Vector3(0f, .91f, 0f), new Vector3(.33f, .16f, .2f));
-            body.Box(o, OCell(Shirt), new Vector3(0f, 1.17f, 0f), new Vector3(.37f, .54f, .22f));
-            body.Box(o, OCell(Skin), new Vector3(0f, 1.47f, 0f), new Vector3(.1f, .08f, .1f));
-            body.Ball(o, OCell(Skin), new Vector3(0f, 1.61f, .005f), new Vector3(.105f, .125f, .115f));
-            body.Ball(o, OCell(Hair), new Vector3(0f, 1.655f, -.012f), new Vector3(.113f, .095f, .118f));
-            var bodyGo = MeshObj("Body", root.transform, body, Vector3.zero);
-
-            var hair = new MK();
-            hair.Box(o, OCell(Hair), new Vector3(0f, 1.52f, -.085f), new Vector3(.21f, .3f, .07f));
-            ped.hairLong = MeshObj("HairLong", root.transform, hair, Vector3.zero);
-
-            var leg = new MK();
-            leg.Box(o, OCell(Pants), new Vector3(0f, -.41f, 0f), new Vector3(.13f, .82f, .15f));
-            leg.Box(o, OCell(Shoes), new Vector3(0f, -.845f, .045f), new Vector3(.12f, .07f, .25f));
-            var legL = MeshObj("LegL", root.transform, leg, new Vector3(-.09f, .88f, 0f));
-            var legR = new GameObject("LegR");
-            legR.transform.SetParent(root.transform, false);
-            legR.transform.localPosition = new Vector3(.09f, .88f, 0f);
-            legR.AddComponent<MeshFilter>().sharedMesh = legL.GetComponent<MeshFilter>().sharedMesh;
-            legR.AddComponent<MeshRenderer>().sharedMaterials = legL.GetComponent<MeshRenderer>().sharedMaterials;
-
-            var arm = new MK();
-            arm.Box(o, OCell(Shirt), new Vector3(0f, -.12f, 0f), new Vector3(.1f, .26f, .11f));
-            arm.Box(o, OCell(Skin), new Vector3(0f, -.39f, 0f), new Vector3(.075f, .3f, .085f));
-            var armL = MeshObj("ArmL", root.transform, arm, new Vector3(-.235f, 1.41f, 0f));
-            var armR = new GameObject("ArmR");
-            armR.transform.SetParent(root.transform, false);
-            armR.transform.localPosition = new Vector3(.235f, 1.41f, 0f);
-            armR.AddComponent<MeshFilter>().sharedMesh = armL.GetComponent<MeshFilter>().sharedMesh;
-            armR.AddComponent<MeshRenderer>().sharedMaterials = armL.GetComponent<MeshRenderer>().sharedMaterials;
-
-            ped.legL = legL.transform; ped.legR = legR.transform; ped.armL = armL.transform; ped.armR = armR.transform;
-            ped.colorSlots = new[] { bodyGo, ped.hairLong, legL, legR, armL, armR }
-                .Select(g => new TrafficColorSlot { renderer = g.GetComponent<MeshRenderer>(), index = 0, palette = TrafficPalette.Outfit }).ToArray();
-            return PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabDir}/Pedestrian.prefab");
-        }
-        finally { Object.DestroyImmediate(root); }
     }
 
     // ═════════════════════════ scene ═════════════════════════
