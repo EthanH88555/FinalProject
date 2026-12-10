@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// Every treasure and the draw odds. Lives at Assets/Resources/TreasureDatabase.asset, made by Tools → 寶物 →
@@ -13,7 +14,7 @@ public class TreasureDatabase : ScriptableObject
     public float weightS = 5f;
     public float weightA = 15f;
     public float weightB = 35f;
-    public float weightD = 45f;
+    [FormerlySerializedAs("weightD")] public float weightC = 45f;
 
     static TreasureDatabase cached;
 
@@ -28,15 +29,16 @@ public class TreasureDatabase : ScriptableObject
         TreasureTier.S => weightS,
         TreasureTier.A => weightA,
         TreasureTier.B => weightB,
-        _ => weightD,
+        _ => weightC,
     };
 
     static readonly List<TreasureData> candidates = new();
     static readonly int[] tierCount = new int[4];
 
     /// <summary>
-    /// A random treasure from a level's pool that the player doesn't have yet (and isn't in skip), or null when
-    /// none is left. A tier's chance is shared by the treasures still left in it; empty tiers drop out.
+    /// A random treasure from a level's pool that the player can get now (TreasureInventory.CanReceive) and isn't in
+    /// skip, or null when none is left. Treasures with a level-start drop chance never come from here. A tier's chance
+    /// is shared by the treasures still left in it; empty tiers drop out.
     /// </summary>
     public TreasureData Draw(int level, ICollection<TreasureData> skip = null)
     {
@@ -44,7 +46,8 @@ public class TreasureDatabase : ScriptableObject
         System.Array.Clear(tierCount, 0, tierCount.Length);
         foreach (var t in treasures)
         {
-            if (!t || t.level != level || TreasureInventory.Owns(t) || (skip != null && skip.Contains(t))) continue;
+            if (!t || t.level != level || t.levelStartDropChance > 0f || !TreasureInventory.CanReceive(t)
+                || (skip != null && skip.Contains(t))) continue;
             candidates.Add(t);
             tierCount[(int)t.tier]++;
         }
@@ -59,5 +62,13 @@ public class TreasureDatabase : ScriptableObject
             if (r <= 0f) return t;
         }
         return candidates[candidates.Count - 1];
+    }
+
+    /// <summary>The treasures of a level that drop only by the level-start roll.</summary>
+    public void LevelStartDrops(int level, List<TreasureData> into)
+    {
+        into.Clear();
+        foreach (var t in treasures)
+            if (t && t.level == level && t.levelStartDropChance > 0f) into.Add(t);
     }
 }

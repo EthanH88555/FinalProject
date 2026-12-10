@@ -1,3 +1,4 @@
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -41,8 +42,17 @@ public class MotorcycleController : MonoBehaviour
     [SerializeField] float defaultPitch = 6f;
     [SerializeField, Range(0f, 1f)] float cameraLeanFollow = 0.6f;
 
+    [Header("Bumps")]
+    [Tooltip("Edges lower than this above the bottom of the bike (road mesh rims, thin asphalt boxes, seams) are driven over instead of stopping the bike. Kerbs (0.15 m) still block.")]
+    [SerializeField] float stepHeight = 0.05f;
+
     Rigidbody rb;
     CapsuleCollider hitbox;
+    bool hardHit;   // touched a wall, kerb, car or person during the last physics step
+
+    // read by the contact callback, which may run off the main thread: plain values only
+    static EntityId bodyId;
+    static float bottomY, stepTop;
     float hitboxRadius, hitboxHeight;
     Vector3 hitboxCenter;
     Vector3 eyeOffset;
@@ -67,7 +77,11 @@ public class MotorcycleController : MonoBehaviour
             dynamicFriction = 0f, staticFriction = 0f,
             frictionCombine = PhysicsMaterialCombine.Minimum,
         };
-        foreach (var c in GetComponents<Collider>()) c.material = slick;
+        foreach (var c in GetComponents<Collider>())
+        {
+            c.material = slick;
+            c.hasModifiableContacts = true; // see ModifyContacts
+        }
 
         hitbox = GetComponent<CapsuleCollider>();
         if (hitbox != null)
@@ -86,12 +100,72 @@ public class MotorcycleController : MonoBehaviour
         LockCursor(true);
         PlayerStats.Changed += ApplyHitbox;
         ApplyHitbox();
+        bodyId = rb.GetEntityId();
+        UpdateBumpLevel();
+        Physics.ContactModifyEvent += ModifyContacts;
+        Physics.ContactModifyEventCCD += ModifyContacts;
     }
 
     void OnDisable()
     {
         LockCursor(false);
         PlayerStats.Changed -= ApplyHitbox;
+        Physics.ContactModifyEvent -= ModifyContacts;
+        Physics.ContactModifyEventCCD -= ModifyContacts;
+    }
+
+    // The road is many separate pieces: each road mesh has a 2 cm rim around it, thin asphalt boxes have edges,
+    // and where they meet (every junction, every seam) the bike's body caught on those edges and stopped dead.
+    // Contacts this low under the bike now only push it up, so it rolls over them like a tyre would.
+    void UpdateBumpLevel()
+    {
+        bottomY = rb.position.y; // the hitbox's bottom is at the bike's origin (ApplyHitbox keeps it there)
+        stepTop = stepHeight;
+    }
+
+    static void ModifyContacts(PhysicsScene scene, NativeArray<ModifiableContactPair> pairs)
+    {
+        for (int p = 0; p < pairs.Length; p++)
+        {
+            var pair = pairs[p];
+            // the solver pushes the first body along the normal; we want the push on the bike
+            float side;
+            if (pair.bodyEntityId == bodyId) side = 1f;
+            else if (pair.otherBodyEntityId == bodyId) side = -1f;
+            else continue;
+            for (int i = 0; i < pair.contactCount; i++)
+            {
+                Vector3 n = pair.GetNormal(i) * side;        // push on the bike
+                if (n.y > 0.999f || n.y < -0.2f) continue;     // flat ground already / something above
+                float h = pair.GetPoint(i).y - bottomY;
+                if (h > stepTop) continue;                     // a real kerb / wall / vehicle
+                float sep = pair.GetSeparation(i);
+                // A slope (speed hump, ramp) we are actually touching keeps its own normal, so we climb it smoothly.
+                // But even a flush seam gives a slanted "about to touch" contact (sep > 0) on its edge,
+                // and at 50 km/h that slant threw the bike 8 cm into the air: those push straight up.
+                if (n.y > 0.7f && sep <= 0f) continue;
+                // Steep low edges (2 cm road rims, thin asphalt boxes) push straight up too,
+                // and only by the height of the edge, not by how far the body poked in sideways.
+                pair.SetNormal(i, Vector3.up * side);          // writes straight into the physics data
+                pair.SetSeparation(i, Mathf.Max(sep, -Mathf.Clamp(h, 0f, stepTop)));
+            }
+        }
+    }
+
+    // only a real obstacle (higher than a bump: kerb, wall, car, person, speed hump) may take speed away
+    void OnCollisionEnter(Collision c) => CheckHit(c);
+    void OnCollisionStay(Collision c) => CheckHit(c);
+
+    void CheckHit(Collision c)
+    {
+        if (hardHit) return;
+        for (int i = 0; i < c.contactCount; i++)
+        {
+            var ct = c.GetContact(i);
+            // bottomY = where the bike was before this physics step (a kerb can already have lifted it);
+            // the round front end meets a kerb at a slant, so "not flat ground" is enough
+            if (ct.normal.y < 0.9f && ct.point.y - bottomY > stepHeight) { hardHit = true; return; }
+        }
     }
 
     // treasures can shrink (or grow) the body; its bottom stays on the ground
@@ -121,8 +195,10 @@ public class MotorcycleController : MonoBehaviour
         float agility = PlayerStats.SteeringMultiplier;
 
         // if we hit something, take on the speed the body actually has
+        // (not for bumps and road seams: those used to stop the bike out of nowhere)
         float actual = Vector3.Dot(rb.linearVelocity, transform.forward);
-        if (Mathf.Abs(actual) + 0.5f < Mathf.Abs(speed)) speed = actual;
+        if (hardHit && Mathf.Abs(actual) + 0.5f < Mathf.Abs(speed)) speed = actual;
+        hardHit = false;
 
         if (throttleInput > 0.01f)
         {
@@ -149,6 +225,7 @@ public class MotorcycleController : MonoBehaviour
         vel.y = rb.linearVelocity.y;
         rb.linearVelocity = vel;
         rb.angularVelocity = Vector3.zero;
+        UpdateBumpLevel();
 
         float lateral = speed * yawRate;
         float targetLean = Mathf.Clamp(-Mathf.Atan2(lateral, 9.81f) * Mathf.Rad2Deg, -maxLeanAngle, maxLeanAngle);

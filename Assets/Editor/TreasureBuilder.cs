@@ -37,14 +37,18 @@ public static class TreasureBuilder
     const string FontCharsPath = "Assets/Fonts/NotoSansTC-Bold-Treasure-chars.txt";
     const string CirclePath = "Assets/UI/Minimap/MinimapCircle.png";
 
-    // ───────────────────────── the treasures (from 中正交通地獄_開發規格書) ─────────────────────────
-    // Numbers the spec doesn't give (marked "guess") are ours: tune them here.
+    // ───────────────────────── the treasures (中正交通地獄_開發規格書, reworked by the team 2026/12/9) ─────────────────────────
+    // Timed parts by tier: S 20 s, A 15 s, B 10 s, C 5 s. 「外送 +N」 is added once, at once (may go over the limit).
+
+    const float TimeS = 20f, TimeA = 15f, TimeB = 10f, TimeC = 5f;
 
     sealed class T
     {
         public string id, name, text;
         public int level;
         public TreasureTier tier;
+        public bool oncePerRun;
+        public float levelStartDrop;
         public TreasureEffect e = new();
     }
 
@@ -58,56 +62,57 @@ public static class TreasureBuilder
     static T[] Treasures() => new[]
     {
         // level 1: start (萊爾富) → 大吃
-        Make("L1_S_PeaceCharm", 1, TreasureTier.S, "大士爺的庇護平安符", "抵擋一次「汽車」的致命撞擊（完全免傷），觸發後 3 秒無敵。（每局限一次）",
-            e => e.abilities = TreasureAbility.CarCrashGuard),
-        Make("L1_A_Goose", 1, TreasureTier.A, "正宗民雄鵝肉半隻", "外送數量上限大幅提升（血量上限 +3）。",
-            e => e.maxDeliveries = 3),
-        Make("L1_A_SpeedCamFilm", 1, TreasureTier.A, "大學路測速照相機底片", "機車極速限制解除，基礎移動速度 +20%。",
-            e => { e.speed = 20; e.topSpeed = 25; }),   // "limit lifted": +25 % top speed on top (guess)
-        Make("L1_B_IcedAmericano", 1, TreasureTier.B, "民雄星巴克的冰美式", "移動速度 +10%，且按喇叭時能逼退前方一定範圍內的車輛。",
-            e => { e.speed = 10; e.abilities = TreasureAbility.HornPush; }),
-        Make("L1_B_TaroBalls", 1, TreasureTier.B, "照記芋圓", "受到碰撞時有 10% 機率將障礙物彈開，不扣除外送份數。",
-            e => e.obstacleBounce = 10),
-        Make("L1_B_MeatBun", 1, TreasureTier.B, "羅記民雄肉包", "外送數量上限提升（血量上限 +2）。",
-            e => e.maxDeliveries = 2),
-        Make("L1_D_TeaEgg", 1, TreasureTier.D, "站前超商的茶葉蛋", "外送數量上限微幅提升（血量上限 +1）。",
-            e => e.maxDeliveries = 1),
-        Make("L1_D_FoggyMirror", 1, TreasureTier.D, "忘了除霧的後照鏡", "移動速度 +5%（搞笑道具）。",
-            e => e.speed = 5),
-        Make("L1_D_Raincoat", 1, TreasureTier.D, "二手輕便雨衣", "減輕風阻與擦傷，基礎閃避率（免傷機率）+5%。",
-            e => e.dodge = 5),
-        Make("L1_D_CrossingGate", 1, TreasureTier.D, "平交道放下的柵欄", "撞到「行人」時，有 10% 機率將行人彈開而不扣血。",
-            e => e.pedestrianBounce = 10),
+        Make("L1_S_PeaceCharm", 1, TreasureTier.S, "大士爺的庇護平安符", "第一次被「汽車」撞到時完全免傷，接著無敵 10 秒。（每局限一次）",
+            e => { e.abilities = TreasureAbility.CarCrashGuard; e.invincibleTime = 10f; }).Once(),
+        Make("L1_A_Goose", 1, TreasureTier.A, "正宗民雄鵝肉半隻", "外送份數馬上 +3（可以超過上限）。",
+            e => e.deliveries = 3),
+        Make("L1_A_SpeedCamFilm", 1, TreasureTier.A, "大學路測速照相機底片", "基礎移動速度 +20%，持續 15 秒。",
+            e => { e.speed = 20; e.duration = TimeA; }),
+        Make("L1_B_IcedAmericano", 1, TreasureTier.B, "民雄星巴克的冰美式", "移動速度 +10%，按喇叭時前方 15 公尺內的車輛會往旁邊讓開，持續 10 秒。",
+            e => { e.speed = 10; e.abilities = TreasureAbility.HornPush; e.hornPushDistance = 15f; e.duration = TimeB; }),
+        Make("L1_B_TaroBalls", 1, TreasureTier.B, "照記芋圓", "被撞時有機率把障礙物彈開、不扣外送份數：從 20% 開始，每次沒彈開再 +20%，第 5 次一定彈開。彈開一次後用完。",
+            e => { e.obstacleBounce = 20; e.obstacleBounceStep = 20; }),
+        Make("L1_B_MeatBun", 1, TreasureTier.B, "羅記民雄肉包", "外送份數馬上 +1（可以超過上限）。",
+            e => e.deliveries = 1),
+        Make("L1_C_TeaEgg", 1, TreasureTier.C, "站前超商的茶葉蛋", "外送份數馬上 +1（可以超過上限）。",
+            e => e.deliveries = 1),
+        Make("L1_C_FoggyMirror", 1, TreasureTier.C, "忘了除霧的後照鏡", "移動速度 +5%，持續 5 秒。（搞笑道具）",
+            e => { e.speed = 5; e.duration = TimeC; }),
+        Make("L1_C_Raincoat", 1, TreasureTier.C, "二手輕便雨衣", "閃避率（免傷機率）+5%，持續 5 秒。",
+            e => { e.dodge = 5; e.duration = TimeC; }),
+        Make("L1_C_CrossingGate", 1, TreasureTier.C, "平交道放下的柵欄", "第一次撞到「行人」時，有 40% 機率把行人彈開、不扣外送份數。",
+            e => e.pedestrianBounce = 40),
 
         // level 2: 大吃 → 活動中心
-        Make("L2_S_Phone", 2, TreasureTier.S, "在豪緯可以玩的手機", "進入無視規則境界。免疫所有「逆向電動車」的碰撞傷害（直接穿透），且外送上限 +2。",
-            e => { e.maxDeliveries = 2; e.abilities = TreasureAbility.WrongWayImmune; }),
-        Make("L2_A_PepTalk", 2, TreasureTier.A, "a咖阿姨的精神喊話", "極速 +20%。每次碰撞扣血時不會減速硬直，反而獲得 2 秒的加速暴走狀態。",
-            e => { e.topSpeed = 20; e.abilities = TreasureAbility.HitBoost; }),
-        Make("L2_A_StrawberryMilk", 2, TreasureTier.A, "果真的草莓牛奶（冬季限定）", "香氣光環。機車前方的「行人」移動速度會強制減緩 50%，且外送上限 +1。",
-            e => { e.pedestrianSlow = 50; e.maxDeliveries = 1; }),
-        Make("L2_B_FreeSeat", 2, TreasureTier.B, "七里香的空位", "見縫插針。機車的碰撞判定體積（Hitbox）縮小 15%。",
-            e => e.hitbox = -15),
-        Make("L2_B_ChickenRice", 2, TreasureTier.B, "赤炸鍋碳烤雞排飯", "外送數量上限大幅提升（血量上限 +3），但機車起步加速度微幅變慢。",
-            e => { e.maxDeliveries = 3; e.acceleration = -15; }),   // "slightly slower": -15 % (guess)
-        Make("L2_B_PopcornChicken", 2, TreasureTier.B, "中正雞場的鹹酥雞", "外送上限 +1。開局自帶酥脆護盾，可抵擋任意一次碰撞傷害。",
-            e => { e.maxDeliveries = 1; e.shields = 1; }),
-        Make("L2_D_Eggplant", 2, TreasureTier.D, "渝香園的茄子", "外送數量上限提升（血量上限 +2）。",
-            e => e.maxDeliveries = 2),
-        Make("L2_D_SoupDumplings", 2, TreasureTier.D, "阿湯哥湯包", "燙到舌頭催油門，基礎移動速度 +5%。",
-            e => e.speed = 5),
-        Make("L2_D_Microphone", 2, TreasureTier.D, "愛麻的麥克風", "機車喇叭的判定範圍與距離變大，更容易嚇退前方障礙。",
-            e => e.hornRange = 50),   // how much bigger isn't given: +50 % (guess)
-        Make("L2_D_KimchiStew", 2, TreasureTier.D, "ㄎㄎ韓食無肉泡菜鍋", "車重減輕，轉向靈活度微幅提升（閃避機率 +5%）。",
-            e => { e.steering = 10; e.dodge = 5; }),   // "slightly more agile": +10 % steering (guess)
+        Make("L2_S_Phone", 2, TreasureTier.S, "在豪緯可以玩的手機", "進入無視規則境界：外送份數馬上 +2，撞到所有「電動自行車」都直接穿過去、不受傷，持續 20 秒。",
+            e => { e.deliveries = 2; e.abilities = TreasureAbility.EBikeImmune; e.duration = TimeS; }),
+        Make("L2_A_PepTalk", 2, TreasureTier.A, "a咖阿姨的精神喊話", "極速 +20%，持續 15 秒。這段時間被撞照樣扣外送份數，但會進入 2 秒的加速暴走（加速度 +50%）。",
+            e => { e.topSpeed = 20; e.abilities = TreasureAbility.HitBoost; e.boostTime = 2f; e.boostAcceleration = 50; e.duration = TimeA; }),
+        Make("L2_A_StrawberryMilk", 2, TreasureTier.A, "果真的草莓牛奶（冬季限定）", "外送份數馬上 +1。香氣光環：機車前方的「行人」走路速度減半，持續 15 秒。",
+            e => { e.deliveries = 1; e.pedestrianSlow = 50; e.duration = TimeA; }),
+        Make("L2_A_PopcornChicken", 2, TreasureTier.A, "中正雞場的鹹酥雞", "外送份數馬上 +1，並得到一層酥脆護盾，可以擋下一次任何碰撞。",
+            e => { e.deliveries = 1; e.shields = 1; }),
+        Make("L2_B_FreeSeat", 2, TreasureTier.B, "七里香的空位", "見縫插針：機車的碰撞判定體積（Hitbox）縮小 15%，持續 10 秒。",
+            e => { e.hitbox = -15; e.duration = TimeB; }),
+        Make("L2_B_ChickenRice", 2, TreasureTier.B, "赤炸鍋碳烤雞排飯", "外送份數馬上 +3，但吃太飽，起步加速度 -15%，持續 10 秒。",
+            e => { e.deliveries = 3; e.acceleration = -15; e.duration = TimeB; }),
+        Make("L2_C_Eggplant", 2, TreasureTier.C, "渝香園的茄子", "外送份數馬上 +2（可以超過上限）。",
+            e => e.deliveries = 2),
+        Make("L2_C_SoupDumplings", 2, TreasureTier.C, "阿湯哥湯包", "燙到舌頭催油門：移動速度 +5%、起步加速度 +10%，持續 5 秒。",
+            e => { e.speed = 5; e.acceleration = 10; e.duration = TimeC; }),
+        Make("L2_C_KimchiStew", 2, TreasureTier.C, "ㄎㄎ韓食無肉泡菜鍋", "車重減輕：轉向靈活度 +10%、閃避率 +5%，持續 5 秒。",
+            e => { e.steering = 10; e.dodge = 5; e.duration = TimeC; }),
 
-        // level 3: 活動中心 → 工學院 (only one, confirmed by the team)
-        Make("L3_S_ReportCard", 3, TreasureTier.S, "程式設計100分的成績單", "最終神器。自帶學霸光環，校園內所有障礙物靠近時會自動向兩側退開（摩西分海），且血量強制鎖定滿血不扣。",
-            e => e.abilities = TreasureAbility.MosesAura | TreasureAbility.LockHealth),
+        // level 3: 活動中心 → 工學院 (only one; drops only by a 60 % roll when the level starts, never a level reward)
+        Make("L3_S_ReportCard", 3, TreasureTier.S, "程式設計100分的成績單", "最終神器，學霸光環：附近的車輛和行人會往兩側退開，外送份數不會減少，持續 20 秒。",
+            e => { e.abilities = TreasureAbility.MosesAura | TreasureAbility.LockHealth; e.duration = TimeS; }).LevelStartDrop(60f),
     };
 
+    static T Once(this T t) { t.oncePerRun = true; return t; }
+    static T LevelStartDrop(this T t, float chance) { t.levelStartDrop = chance; return t; }
+
     // texts on screen besides the treasures (keep in step with TreasureHUD.cs)
-    static readonly string[] UiTexts = { "寶物", "外送上限 份", "過關獎勵！抽到寶物", "撿到寶物！" };
+    static readonly string[] UiTexts = { "寶物", "外送 份", "過關獎勵！抽到寶物", "撿到寶物！", "秒", "無敵 秒", "彈開 %", "護盾", "待命" };
 
     // ───────────────────────── menu ─────────────────────────
 
@@ -135,7 +140,7 @@ public static class TreasureBuilder
         var drops = TreasureDrops.Instance;
         var bike = Object.FindAnyObjectByType<MotorcycleController>();
         if (!drops || !bike) { Debug.LogWarning("寶物：場景裡沒有 TreasureSystem 或機車。"); return; }
-        if (!drops.TryDrop(bike.transform.position, 12f, 45f)) Debug.LogWarning("寶物：沒掉出來（這一關的寶物都拿到了，或地圖上已經滿了）。");
+        if (!drops.TryDrop(bike.transform.position, 12f, 45f, null, true)) Debug.LogWarning("寶物：沒掉出來（這一關沒有能掉的寶物，或地圖上已經滿了）。");
     }
 
     [MenuItem("Tools/寶物/測試：直接拿到一個寶物")]
@@ -152,7 +157,24 @@ public static class TreasureBuilder
     {
         int level = GameProgress.Level;
         var t = GameProgress.CompleteLevel();
-        Debug.Log($"寶物：第 {level} 關過關，抽到 {(t ? t.displayName : "（沒有剩下的寶物）")}；現在第 {GameProgress.Level} 關{(GameProgress.Finished ? "（全破）" : "")}。");
+        GameProgress.StartLevel();   // no level flow yet: the next level starts at once
+        Debug.Log($"寶物：第 {level} 關過關，抽到 {(t ? t.displayName : "（沒有）")}；現在第 {GameProgress.Level} 關{(GameProgress.Finished ? "（全破）" : "")}。");
+    }
+
+    [MenuItem("Tools/寶物/測試：被汽車撞一下（扣 1 份）")]
+    static void TestHitCar() => TestHit(HitKind.Car);
+
+    [MenuItem("Tools/寶物/測試：撞到行人（扣 1 份）")]
+    static void TestHitPedestrian() => TestHit(HitKind.Pedestrian);
+
+    [MenuItem("Tools/寶物/測試：撞到電動自行車（扣 1 份）")]
+    static void TestHitEBike() => TestHit(HitKind.EBike);
+
+    // the collision system isn't made yet: this is what it will call
+    static void TestHit(HitKind kind)
+    {
+        var r = PlayerStats.TakeHit(kind, 1);
+        Debug.Log($"寶物：{kind} 撞擊 → {r}，外送剩 {PlayerStats.Deliveries} 份。");
     }
 
     [MenuItem("Tools/寶物/測試：清空寶物、回到第 1 關")]
@@ -162,6 +184,9 @@ public static class TreasureBuilder
     [MenuItem("Tools/寶物/測試：直接拿到一個寶物", true)]
     [MenuItem("Tools/寶物/測試：過關（抽一個寶物、進下一關）", true)]
     [MenuItem("Tools/寶物/測試：清空寶物、回到第 1 關", true)]
+    [MenuItem("Tools/寶物/測試：被汽車撞一下（扣 1 份）", true)]
+    [MenuItem("Tools/寶物/測試：撞到行人（扣 1 份）", true)]
+    [MenuItem("Tools/寶物/測試：撞到電動自行車（扣 1 份）", true)]
     static bool PlayingOnly() => EditorApplication.isPlaying;
 
     // ───────────────────────── font ─────────────────────────
@@ -224,9 +249,22 @@ public static class TreasureBuilder
             d.tier = t.tier;
             d.level = t.level;
             d.description = t.text;
+            d.oncePerRun = t.oncePerRun;
+            d.levelStartDropChance = t.levelStartDrop;
             d.effect = t.e;
             EditorUtility.SetDirty(d);
             list.Add(d);
+        }
+
+        // treasures no longer in the table (removed, or renamed when D became C)
+        var keep = new HashSet<string>();
+        foreach (var t in table) keep.Add($"{DataDir}/{t.id}.asset");
+        foreach (var guid in AssetDatabase.FindAssets("t:TreasureData", new[] { DataDir }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (keep.Contains(path)) continue;
+            AssetDatabase.DeleteAsset(path);
+            Debug.Log("寶物：刪除已經不在寶物表的 " + path);
         }
         return list;
     }
@@ -455,7 +493,7 @@ public static class TreasureBuilder
             head.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
             var title = Text(head, "Title", font, "寶物", 30f, Gold, TextAlignmentOptions.Left);
             Fill(title.rectTransform);
-            var summary = Text(head, "Summary", font, "外送上限 10 份", 24f, Color.white, TextAlignmentOptions.Right);
+            var summary = Text(head, "Summary", font, "外送 10 份", 24f, Color.white, TextAlignmentOptions.Right);
             Fill(summary.rectTransform);
 
             var rows = Rect("Rows", list);
@@ -474,9 +512,13 @@ public static class TreasureBuilder
             chip.gameObject.AddComponent<Image>().color = TreasureData.ColorOf(TreasureTier.S);
             var letter = Text(chip, "Letter", font, "S", 24f, Color.white, TextAlignmentOptions.Center);
             Fill(letter.rectTransform);
+            var status = Text(row, "Status", font, "10 秒", 22f, Gold, TextAlignmentOptions.Right);
+            Fill(status.rectTransform);
+            status.textWrappingMode = TextWrappingModes.NoWrap;
             var name = Text(row, "Name", font, "寶物", 24f, Color.white, TextAlignmentOptions.Left);
             Fill(name.rectTransform);
             name.rectTransform.offsetMin = new Vector2(46f, 0f);
+            name.rectTransform.offsetMax = new Vector2(-104f, 0f);   // room for the status
             name.textWrappingMode = TextWrappingModes.NoWrap;
             name.overflowMode = TextOverflowModes.Ellipsis;
 

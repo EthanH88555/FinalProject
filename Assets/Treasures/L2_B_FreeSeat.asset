@@ -16,18 +16,25 @@ MonoBehaviour:
   displayName: "\u4E03\u91CC\u9999\u7684\u7A7A\u4F4D"
   tier: 2
   level: 2
-  description: "\u898B\u7E2B\u63D2\u91DD\u3002\u6A5F\u8ECA\u7684\u78B0\u649E\u5224\u5B9A\u9AD4\u7A4D\uFF08Hitbox\uFF09\u7E2E\u5C0F 15%\u3002"
+  description: "\u898B\u7E2B\u63D2\u91DD\uFF1A\u6A5F\u8ECA\u7684\u78B0\u649E\u5224\u5B9A\u9AD4\u7A4D\uFF08Hitbox\uFF09\u7E2E\u5C0F 15%\uFF0C\u6301\u7E8C 10 \u79D2\u3002"
+  oncePerRun: 0
+  levelStartDropChance: 0
   effect:
-    maxDeliveries: 0
+    deliveries: 0
+    duration: 10
     speed: 0
     topSpeed: 0
     acceleration: 0
     steering: 0
     hitbox: -15
     dodge: 0
-    obstacleBounce: 0
-    pedestrianBounce: 0
-    hornRange: 0
     pedestrianSlow: 0
+    hornPushDistance: 0
+    boostTime: 0
+    boostAcceleration: 0
     shields: 0
+    invincibleTime: 0
+    obstacleBounce: 0
+    obstacleBounceStep: 0
+    pedestrianBounce: 0
     abilities: 0

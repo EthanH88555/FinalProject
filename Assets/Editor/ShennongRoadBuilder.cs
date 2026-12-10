@@ -112,6 +112,7 @@ public static class ShennongRoadBuilder
         public bool NoSidewalk;      // side street without sidewalks: asphalt out to hw + 3.25, where the main road's sidewalks stop
         public bool MedianSignals;   // the main road's signals stand on the median noses (see BuildJunctionSignals), not on the corners
         public bool CornerSignals;   // a signal pole on each of the four corners, with pedestrian heads for the four crosswalks
+        public float CornerR;        // > 0: the corners are rounded with this kerb radius (see BuildRoundCorner)
         public bool Full => West && East && !Minor;
         // where the main road's sidewalks, kerbs and gutters stop, measured from the centre (the side street's asphalt edge)
         public float Sw => NoSidewalk ? Hw + 3.25f : Hw;
@@ -124,11 +125,15 @@ public static class ShennongRoadBuilder
     static readonly Junction[] Junctions =
     {
         new Junction { Name = "B_ParkRdNorth_Shopee_DHL", Z = -71f, Hw = 7f, West = true, East = true, Lights = true, InOldRoad = true,
-                       NoSidewalk = true, MedianSignals = true },   // 公園路北 has no sidewalks (2026/12/6); signals on the median (street view)
+                       NoSidewalk = true, MedianSignals = true,   // 公園路北 has no sidewalks (2026/12/6); signals on the median (street view)
+                       CornerR = 6f },   // rounded corners (2026/12/10, like C and S; see RoundOriginAndBCornersMenu)
         new Junction { Name = "T_ParkCrosswalk", Z = -120f, Hw = 2f, Crossing = true },
         new Junction { Name = "C_ParkRdSouth_Korean", Z = -189.5f, Hw = 7f, West = true, East = true, Lights = true,
-                       NoSidewalk = true, MedianSignals = true, CornerSignals = true },   // corner poles + pedestrian heads (2026/12/8)
-        new Junction { Name = "S_Sanxing_HiLife", Z = -240.5f, Hw = 5f, West = true, East = true, Lights = true, MedianSignals = true },   // C–S: 30 m crosswalk to crosswalk; signals after street view (2026/12/7)
+                       NoSidewalk = true, MedianSignals = true, CornerSignals = true,   // corner poles + pedestrian heads (2026/12/8)
+                       CornerR = 6f },   // rounded corners (2026/12/9): as big as the 6 m sidewalk allows
+        new Junction { Name = "S_Sanxing_HiLife", Z = -240.5f, Hw = 5f, West = true, East = true, Lights = true, MedianSignals = true,   // signals after street view (2026/12/7)
+                       NoSidewalk = true,   // 三興路 has no sidewalks (2026/12/9, street view: the shops' aprons meet the road)
+                       CornerR = 6f },   // rounded corners (2026/12/9): the right turns into 三興路 ran 0.5 m from the square kerbs
     };
 
     enum F { Gutter, Curb, Inner, Walk, Edge, MedianCurb, MedianGrass, MedianYellow }
@@ -145,10 +150,10 @@ public static class ShennongRoadBuilder
         }
         : f switch
         {
-            F.Gutter => j.Sw,
-            F.Curb => j.Sw,
-            F.Walk => j.Sw + .25f,
-            F.Inner => j.Hw + 5f,              // corner landing fills the rest
+            F.Gutter => j.Sw + j.CornerR,      // rounded corner: the arc takes over CornerR before the side street
+            F.Curb => j.Sw + j.CornerR,
+            F.Walk => j.CornerR > 0f ? j.Sw + j.CornerR : j.Sw + .25f,
+            F.Inner => j.CornerR > 0f ? j.Sw + j.CornerR : j.Hw + 5f,   // corner landing (or the round corner) fills the rest
             F.Edge => j.Full ? j.Sw + 4.5f : j.Hw,
             F.MedianCurb => j.Sw + 5.5f,
             F.MedianGrass => j.Sw + 5.7f,
@@ -571,18 +576,104 @@ public static class ShennongRoadBuilder
 
     // The gate area's own road starts at NorthClip, but its south sidewalk only starts 4.2 m later (z 104.2 before the
     // move) and stops 13 m from the road centre: pave the corner so the sidewalks and curbs run on without a gap.
+    // Since 2026/12/10 the gate junction's corners are rounded (BuildGateCorners): the strips stop where the arcs begin.
     static void BuildGateConnection(Transform g)
     {
-        float sidewalkStart = 104.2f + GateShift, kerb0 = 108.2f + GateShift, kerb1 = 108.4f + GateShift;
+        float end = GateZ - GateKerbV - GateCornerR;
         foreach (int s in new[] { -1, 1 })
         {
-            Box("Gutter", g, s * 9.75f, s * 10.25f, 0f, .02f, NorthClip, kerb1, gutter);
-            Box("Curb_Road", g, s * 10.25f, s * 10.5f, 0f, .16f, NorthClip, kerb1, curb);
-            Slab("Sidewalk_Inner", g, s * 10.5f, s * 12.75f, 0f, .15f, NorthClip, sidewalkStart, sidewalk);
-            Slab("Walkway", g, s * 12.75f, s * 15f, 0f, .15f, NorthClip, sidewalkStart, sidewalk);
-            Slab("StorefrontBand", g, s * 15f, s * 16.5f, 0f, .15f, NorthClip, sidewalkStart, storefront);
-            Slab("CornerLanding", g, s * 10.5f, s * 13f, 0f, .15f, sidewalkStart, kerb0, sidewalk);
-            Box("Curb_Cross", g, s * 10.5f, s * 13f, 0f, .16f, kerb0, kerb1, curb);
+            Box("Gutter", g, s * 9.75f, s * 10.25f, 0f, .02f, NorthClip, end, gutter);
+            Box("Curb_Road", g, s * 10.25f, s * 10.5f, 0f, .16f, NorthClip, end, curb);
+            Slab("Sidewalk_Inner", g, s * 10.5f, s * 12.75f, 0f, .15f, NorthClip, end, sidewalk);
+            Slab("Walkway", g, s * 12.75f, s * 15f, 0f, .15f, NorthClip, end, sidewalk);
+            Slab("StorefrontBand", g, s * 15f, s * 16.5f, 0f, .15f, NorthClip, end, storefront);
+        }
+        BuildGateCorners(g, -1);
+    }
+
+    // ── the gate junction's rounded corners (2026/12/10) ──
+    // The gate area's cross street (centre z 81.5, kerb faces at |z - 81.5| = 7.6, 4 m sidewalks of the gate area's own
+    // paving from |x| 16.5 out) meets Shennong Rd here. Like C: the kerb turns on an arc of GateCornerR, the old square
+    // corner becomes asphalt, the corner's sidewalk (Shennong's tiles, the red storefront band in the outer 1.5 m) fills
+    // the arc, and the crosswalk across the cross street gets the stripes that now fit (the gate area's own: 0.9 m bars
+    // every 1.8 m, x 11.5–14.5). No tactile paving: the gate junction never had any. The gate area's sidewalk and kerb
+    // of the cross street (scene objects) are shortened to start at |x| 16.5 by RoundGateCorners.
+    const float GateZ = 116f + GateShift;   // 81.5
+    const float GateKerbV = 7.6f;           // |z - GateZ| of the cross street's kerb faces (z 73.9 / 89.1)
+    const float GateCornerR = 6f;           // as big as Shennong's 6.25 m sidewalk allows, like B, C, S and the origin
+
+    static void BuildGateCorners(Transform parent, int n)
+    {
+        var g = Group("RoundCorners", parent);
+        float R = GateCornerR, kv = GateKerbV, cu = KerbX + R, cv = kv + R, quarter = Mathf.PI / 2f;
+        foreach (int s in new[] { -1, 1 })
+        {
+            Vector2 W(float u, float v) => new Vector2(s * u, GateZ + n * v);
+            Vector2 Arc(float r, float phi) => new Vector2(cu - r * Mathf.Cos(phi), cv - r * Mathf.Sin(phi));
+            List<Vector2> ToWorld(IEnumerable<Vector2> poly)
+            {
+                var w = poly.Select(p => W(p.x, p.y)).ToList();
+                if (s * n < 0) w.Reverse();   // mirrored once: keep the winding
+                return w;
+            }
+
+            ArcBand("Curb_Corner", g, W, Arc, R - .25f, R, 0f, quarter, 0f, .16f, curb, true);
+            Box("Curb_Cross", g, s * cu, s * 16.5f, 0f, .16f, GateZ + n * kv, GateZ + n * (kv + .2f), curb);
+            ArcBand("Gutter_Corner", g, W, Arc, R, R + .5f, 0f, quarter, 0f, .022f, gutter, true);
+            // asphalt where the square corner was, fanned from the old corner point, and the strip between the cross
+            // street's asphalt (|z - Z| 7) and its kerb that the old corner left open at x 10.25–13
+            float phiS = Mathf.Asin(R / (R + .5f));
+            var wedge = new List<Vector2> { new Vector2(9.75f, kv) };
+            for (int i = 0; i <= ArcSegments; i++) wedge.Add(Arc(R + .5f, phiS * (1f - i / (float)ArcSegments)));
+            Prism("Asphalt_Corner", g, ToWorld(wedge), 0f, .02f, asphalt);
+            Prism("Asphalt_Corner", g, ToWorld(Rect(9.75f, 16.5f, 6.95f, kv)), 0f, .02f, asphalt);
+            // the sidewalk inside the arc
+            var walk = new List<Vector2>();
+            for (int i = 0; i <= ArcSegments; i++) walk.Add(Arc(R - .25f, quarter * i / ArcSegments));
+            walk.Add(new Vector2(16.5f, kv + .2f));
+            walk.Add(new Vector2(16.5f, cv));
+            Prism("Sidewalk_Corner", g, ToWorld(Clip(walk, -1f, 0f, -15f)), 0f, .15f, sidewalk);
+            Prism("StorefrontBand_Corner", g, ToWorld(Clip(walk, 1f, 0f, 15f)), 0f, .15f, storefront);
+
+            // stripes that now fit on the road, clear of the gutter along the arc
+            bool OnRoad(float u, float v)
+            {
+                if (v < kv || u < KerbX) return true;
+                if (u > cu || v > cv) return false;
+                return new Vector2(cu - u, cv - v).magnitude >= R + .65f;
+            }
+            void Stripe(float u0, float u1, float v0, float v1)
+            {
+                var a = W(u0, v0); var b = W(u1, v1);
+                Box("Crosswalk_Bar_Corner", g, a.x, b.x, .025f, .035f, a.y, b.y, white, false);
+            }
+            // across the cross street: bars along x (11.5 → 14.5), 0.9 m wide, centred on z 75.5 + 1.8 k; the ones
+            // that were left out at the old square corners
+            for (int k = -4; k <= 12; k++)
+            {
+                float vc = n * (75.5f + 1.8f * k - GateZ);
+                if (vc < 6.5f) continue;
+                float len = 0f;
+                for (float l = .05f; l <= 3f + 1e-4f; l += .05f)
+                {
+                    float u = 11.5f + l;
+                    if (!OnRoad(u, vc - .45f) || !OnRoad(u, vc + .45f)) break;
+                    len = l;
+                }
+                if (len >= 1f) Stripe(11.5f, 11.5f + len, vc - .45f, vc + .45f);
+            }
+            // across Shennong Rd: bars along z (|z - Z| 8 → 11), 1.2 m wide, centred on x 2.7 + 2.8 k
+            for (float uc = 2.7f + 2.8f * 3; uc - .6f < cu; uc += 2.8f)
+            {
+                float len = 0f;
+                for (float l = .05f; l <= 3f + 1e-4f; l += .05f)
+                {
+                    float v = 8f + l;
+                    if (!OnRoad(uc - .6f, v) || !OnRoad(uc + .6f, v)) break;
+                    len = l;
+                }
+                if (len >= 1f) Stripe(uc - .6f, uc + .6f, 8f, 8f + len);
+            }
         }
     }
 
@@ -792,23 +883,16 @@ public static class ShennongRoadBuilder
     // gutters at its kerb face, the kerbs at the back of Daxue's kerb, the sidewalks where Daxue's sidewalk begins.
     static void BuildRoundaboutApproach(Transform g, System.Random rng)
     {
-        float kerb0 = 123.6f + GateShift, kerb1 = 123.8f + GateShift, sidewalkEnd = 127.8f + GateShift;
+        float kerb0 = 123.6f + GateShift, sidewalkEnd = 127.8f + GateShift;
         float z0 = kerb0;
         float medianStart = CrossNorth + 5.5f, yellowStart = CrossNorth + 7f;   // like a junction with Hw = 7 centred on 116
-        float walkCut = -(DaxueKerb + DaxueWalk);
         foreach (int s in new[] { -1, 1 })
         {
-            Cut("Gutter", g, s * 9.75f, s * 10.25f, 0f, .02f, z0, 0f, gutter);
-            Cut("Curb_Road", g, s * 10.25f, s * 10.5f, 0f, .16f, z0, -DaxueKerb, curb);
-            Box("Curb_Cross", g, s * 10.5f, s * 13f, 0f, .16f, kerb0, kerb1, curb);
-            Slab("CornerLanding", g, s * 10.5f, s * 13f, 0f, .15f, kerb1, sidewalkEnd, sidewalk);
-            Cut("Sidewalk_Inner", g, s * 10.5f, s * 12.75f, 0f, .15f, sidewalkEnd, walkCut, sidewalk);
-            Cut("Walkway", g, s * 12.75f, s * 15f, 0f, .15f, sidewalkEnd, walkCut, sidewalk);
-            Cut("StorefrontBand", g, s * 15f, s * 16.5f, 0f, .15f, sidewalkEnd, walkCut, storefront);
             Box("Main_Edge", g, s * 8.75f, s * 8.9f, .025f, .035f, ApproachDashStart, MouthCw0, white, false);
             Box("Median_Yellow", g, s * 1.58f, s * 1.73f, .025f, .035f, yellowStart, MouthCw0 - 2.5f, yellow, false);
-            Box("Tactile", g, s * 10.6f, s * 11.2f, .15f, .16f, MouthCw0, MouthCw1, tactile, false);
         }
+        BuildApproachNorthEnd(g);
+        BuildGateCorners(g, 1);
         Box("MedianCurb", g, -1.5f, 1.5f, 0f, .2f, medianStart, MouthCw0 - 1f, curb);
         Box("MedianGrass", g, -1.3f, 1.3f, .2f, .21f, medianStart + .2f, MouthCw0 - 1.2f, grass, false);
         Prism("Asphalt_Mouth", g, BelowDaxue(Rect(-9.8f, 9.8f, MouthAsphalt, DaxueSouth + 12f), .45f), 0f, .02f, asphalt);
@@ -839,6 +923,89 @@ public static class ShennongRoadBuilder
             Place(treePf, g, new Vector3(0f, .2f, z), Rand(0f, 360f), Rand(.8f, 1.05f));
     }
 
+    // ── the rounded corners of Shennong's mouth on Daxue Rd (2026/12/9) ──
+    // The mouth meets Daxue at 110° on the west and 70° on the east. The right turns into and out of Shennong
+    // (TrafficBuilder) sweep in from the stop lines, so the obtuse west corner needs the bigger radius: both radii keep
+    // them about 1.5–2 m off the kerb. In Daxue's frame (x', z'); Shennong's kerb face is x = ±KerbX, Daxue's z' = 0.
+    const float DaxueCornerW = 10f, DaxueCornerE = 6f;
+    // (since 2026/12/10 the gate junction's corners are round: the kerb and sidewalks start where the north arcs end)
+    const float ApproachKerb0 = GateZ + GateKerbV + GateCornerR, ApproachWalk0 = ApproachKerb0;
+
+    static CornerKit DaxueMouthCorner(int s) =>
+        new CornerKit(new Vector2(s * KerbX / DaxueCos, 0f), new Vector2(s, 0f), new Vector2(DaxueSin, -DaxueCos), s < 0 ? DaxueCornerW : DaxueCornerE);
+    static Vector2 DaxueToWorld(Vector2 p) => new Vector2(p.x * DaxueCos + p.y * DaxueSin, DaxueSouth - p.x * DaxueSin + p.y * DaxueCos);
+    static Vector2 WorldToDaxue(Vector2 p) => new Vector2(p.x * DaxueCos - (p.y - DaxueSouth) * DaxueSin, p.x * DaxueSin + (p.y - DaxueSouth) * DaxueCos);
+
+    // Shennong's kerb and sidewalks up to where each corner's arc starts (square ends), and the tactile paving where
+    // the mouth's crosswalk meets a straight kerb
+    static void BuildApproachNorthEnd(Transform g)
+    {
+        foreach (int s in new[] { -1, 1 })
+        {
+            float t2 = DaxueToWorld(DaxueMouthCorner(s).T2).y;
+            Box("Gutter", g, s * 9.75f, s * 10.25f, 0f, .02f, ApproachKerb0, t2, gutter);
+            Box("Curb_Road", g, s * 10.25f, s * 10.5f, 0f, .16f, ApproachKerb0, t2, curb);
+            Slab("Sidewalk_Inner", g, s * 10.5f, s * 12.75f, 0f, .15f, ApproachWalk0, t2, sidewalk);
+            Slab("Walkway", g, s * 12.75f, s * 15f, 0f, .15f, ApproachWalk0, t2, sidewalk);
+            Slab("StorefrontBand", g, s * 15f, s * 16.5f, 0f, .15f, ApproachWalk0, t2, storefront);
+            if (MouthCw1 <= t2 - .3f) Box("Tactile", g, s * 10.6f, s * 11.2f, .15f, .16f, MouthCw0, MouthCw1, tactile, false);
+        }
+    }
+
+    // Daxue's south kerb and sidewalk on each side of the mouth, from where the corner's arc starts
+    static void BuildDaxueSouthSide(Transform g)
+    {
+        float L = DaxueLen, k = DaxueKerb, w = DaxueWalk;
+        foreach (int s in new[] { -1, 1 })
+        {
+            float t1 = DaxueMouthCorner(s).T1.x;
+            List<Vector2> Out(List<Vector2> p) => s > 0 ? Clip(p, 1f, 0f, t1) : Clip(p, -1f, 0f, -t1);
+            Prism("Gutter", g, Out(Rect(-L, L, 0f, .5f)), 0f, .02f, gutter);
+            Prism("Curb_Road", g, Out(Rect(-L, L, -k, 0f)), 0f, .16f, curb);
+            Prism("Sidewalk", g, Out(Rect(-L, L, -k - w, -k)), 0f, .15f, sidewalk);
+        }
+    }
+
+    // The two corners: kerb arc, road filling the old corner, sidewalk inside the arc, tactile paving along the arc
+    // where the crosswalks land, and the crosswalks' stripes carried on over the new road up to the arc.
+    static void BuildDaxueMouthCorners(Transform daxue)
+    {
+        var g = Group("RoundCorners", daxue);
+        float k = DaxueKerb;
+        foreach (int s in new[] { -1, 1 })
+        {
+            var c = DaxueMouthCorner(s);
+            foreach (var q in c.Band(c.R - k, c.R)) Prism("Curb_Corner", g, q, 0f, .16f, curb);
+            foreach (var q in c.Band(c.R, c.R + .5f)) Prism("Gutter_Corner", g, q, 0f, .022f, gutter);
+            Prism("Asphalt_Corner", g, c.Wedge(c.R + .5f), 0f, .02f, asphalt);
+            foreach (var half in c.Sidewalk(c.R - k, k + DaxueWalk, 16.5f - KerbX)) Prism("Sidewalk_Corner", g, half, 0f, .15f, sidewalk);
+
+            // tactile paving: the stretch of arc between the crosswalks' outer edges
+            var arc = c.Arc(c.R - k, 200);
+            bool OnDaxueCw(Vector2 p) => s * p.x >= DaxueCw0 - .3f && s * p.x <= DaxueCw1 + .3f;
+            bool OnMouthCw(Vector2 p) { float z = DaxueToWorld(p).y; return z >= MouthCw0 - .3f && z <= MouthCw1 + .3f; }
+            foreach (var on in new Func<Vector2, bool>[] { OnDaxueCw, OnMouthCw })
+            {
+                int i0 = arc.FindIndex(p => on(p)), i1 = arc.FindLastIndex(p => on(p));
+                if (i0 < 0 || i1 - i0 < 2) continue;
+                foreach (var q in c.Band(c.R - 1.15f, c.R - .55f, i0 / 200f, i1 / 200f)) Prism("Tactile", g, q, .15f, .16f, tactile, false);
+            }
+
+            // stripes: across Daxue (bars along x', every 0.85 m across from z' 0.6) below z' 0.6; across Shennong
+            // (the original junction's 0.45 m bars every 0.9 m out to |x| 9.68, z MouthCw0..MouthCw1) past |x| 9.68
+            for (float z = .6f - .85f + .225f; z > -c.R - 2f; z -= .85f)
+                CornerStripe(g, c, new Vector2(s * DaxueCw0, z), new Vector2(s, 0f));
+            for (float x = 9.455f + .9f; x < 16.5f; x += .9f)
+                CornerStripe(g, c, WorldToDaxue(new Vector2(s * x, MouthCw0)), new Vector2(-DaxueSin, DaxueCos));
+        }
+    }
+
+    static void CornerStripe(Transform g, CornerKit c, Vector2 start, Vector2 dir)
+    {
+        float len = c.StripeLength(start, dir, .45f, 4f, .65f);   // clear of the gutter along the arc
+        if (len >= 1f) Prism("Crosswalk_Bar_Corner", g, CornerKit.Stripe(start, dir, len, .45f), .025f, .035f, white, false);
+    }
+
     // a strip of the approach (x xa..xb from z0 northwards) cut off where Daxue's local z' reaches zLocal
     static void Cut(string name, Transform g, float xa, float xb, float y0, float y1, float z0, float zLocal, Material m) =>
         Prism(name, g, BelowDaxue(Rect(Mathf.Min(xa, xb), Mathf.Max(xa, xb), z0, DaxueSouth + 12f), zLocal), y0, y1, m);
@@ -852,25 +1019,20 @@ public static class ShennongRoadBuilder
         var g = Group("DaxueRoad_Sec1", root);
         g.localPosition = new Vector3(0f, 0f, DaxueSouth);
         g.localRotation = DaxueRot;
-        float L = DaxueLen, W = DaxueW, k = DaxueKerb, w = DaxueWalk, mid = W / 2f;
+        float L = DaxueLen, W = DaxueW, k = DaxueKerb, mid = W / 2f;
         // pieces of the south side, cut where Shennong Rd comes in (world x in Daxue's frame: x' cos + z' sin)
         List<Vector2> East(List<Vector2> p, float x) => Clip(p, DaxueCos, DaxueSin, x);
         List<Vector2> West(List<Vector2> p, float x) => Clip(p, -DaxueCos, -DaxueSin, x);
 
         Box("Asphalt", g, -L, L, 0f, .02f, .45f, W - .45f, asphalt);
-        foreach (var side in new Func<List<Vector2>, float, List<Vector2>>[] { East, West })
-        {
-            Prism("Gutter", g, side(Rect(-L, L, 0f, .5f), 9.75f), 0f, .02f, gutter);
-            Prism("Curb_Road", g, side(Rect(-L, L, -k, 0f), 10.25f), 0f, .16f, curb);
-            Prism("Sidewalk", g, side(Rect(-L, L, -k - w, -k), 10.5f), 0f, .15f, sidewalk);
-        }
+        BuildDaxueSouthSide(g);   // gutter, kerb and sidewalk, from the rounded corners of Shennong's mouth out
         // north side: open for the roundabout's own road; along the campus plazas the plazas are the sidewalk
         Box("Asphalt_ToRoundabout", g, -9.8f, 9.8f, 0f, .02f, W - .45f, W + (CampusRoadStart - CampusKerb) + .1f, asphalt);
         foreach (int s in new[] { -1, 1 })
         {
             Box("Gutter", g, s * 9.75f, s * L, 0f, .02f, W - .5f, W, gutter);
             Box("Curb_Road", g, s * 9.8f, s * L, 0f, .16f, W, W + k, curb);
-            Slab("Sidewalk", g, s * campusWalkStart, s * L, 0f, .15f, W + k, W + k + w, sidewalk);
+            // (the north sidewalk, its lamps and the trees along it are CampusFrontageBuilder's since 2026/12/10)
         }
 
         // markings. Eastbound = south half (travels +x'), its approach is the west arm; westbound = north half.
@@ -882,10 +1044,11 @@ public static class ShennongRoadBuilder
             // crosswalk bars run along the road, 0.45 m wide every 0.85 m across it
             for (float z = .6f; z + .45f <= W - .6f; z += .85f)
                 Box("Crosswalk_Bar", g, s * DaxueCw0, s * DaxueCw1, .025f, .035f, z, z + .45f, white, false);
-            Box("Tactile", g, s * DaxueCw0, s * DaxueCw1, .15f, .16f, -k - .9f, -k - .3f, tactile, false);
+            // (the south side's tactile paving runs round the corner's arc: BuildDaxueMouthCorners)
             Box("Tactile", g, s * DaxueCw0, s * DaxueCw1, .15f, .16f, W + k + .3f, W + k + .9f, tactile, false);
         }
         BuildDaxueIslands(g);
+        BuildDaxueMouthCorners(g);
         BuildDaxueSignals(g);
         void BusBay(float x0, float x1, float z0, float z1)
         {
@@ -899,7 +1062,8 @@ public static class ShennongRoadBuilder
         BuildDaxueGuideLines(g);
         BuildRoundaboutMarkings(g);
 
-        // trees and planter lamps on the sidewalks, clear of the junction and its crosswalks
+        // trees and planter lamps on the south sidewalk, clear of the junction and its crosswalks (the north side is
+        // CampusFrontageBuilder's: its random numbers are still drawn, so the south side stays as it was)
         float Rand(float a, float b) => a + (float)rng.NextDouble() * (b - a);
         foreach (int s in new[] { -1, 1 })
         {
@@ -908,6 +1072,7 @@ public static class ShennongRoadBuilder
                 for (float x = 25f; x < L - 2f; x += 10f)
                 {
                     if (x < from) continue;
+                    if (z > W) { Rand(0f, 360f); Rand(.95f, 1.1f); continue; }
                     Place(treePf, g, new Vector3(s * x, .15f, z), Rand(0f, 360f), Rand(.95f, 1.1f));
                     Box("TreePit", g, s * (x - .6f), s * (x + .6f), .15f, .16f, z - .6f, z + .6f, soil, false);
                     if (x + 5f < L - 2f) Place(planterLampPf, g, new Vector3(s * (x + 5f), .15f, z), 0f, 1f);
@@ -971,8 +1136,8 @@ public static class ShennongRoadBuilder
     //   far side for each way of Daxue Rd: the east nose of the eastbound island and the west nose of the westbound one carry
     //   a T top, an arm each way over both lanes of their way (middle and side lane, either side of the island), a head over
     //   each lane; the other two noses carry a short arm with one head over the middle lane (near side);
-    //   no heads on the poles themselves (taken off 2026/12/8, 小組決定): Shennong northbound and the roundabout's way out have
-    //   no head of their own here (the controller still runs their phases; the traffic obeys them).
+    //   no heads on the poles themselves (taken off 2026/12/8, 小組決定). Shennong northbound and the roundabout's way out
+    //   have their heads on two corner poles at Shennong's mouth (2026/12/10), and the three crosswalks pedestrian heads.
     // Parts from SignalKit (the street view style of B / C / S); only the controller comes from the template. Returns it.
     const string DaxueSignalGroup = "TrafficLights";
     static readonly float[] DaxueSignalLanes = { 2.375f, 8.875f, 13.125f, 19.625f };   // z' of the lane centres: EB side, EB middle, WB middle, WB side
@@ -1022,6 +1187,45 @@ public static class ShennongRoadBuilder
                 SignalKit.Head(k, p, "SignalHead_0", SignalKit.Under(dir, 2.05f), faceMain, "mainRoad");
             }
         }
+
+        // 2026/12/10 (小組): heads for 神農路北上 and the roundabout's way out too, on the two corners of 神農路's mouth just
+        // past its crosswalk (z 137.5–141.5), like C's corner poles: the south-east pole's arm over the northbound lanes
+        // (front facing south, for 神農路北上; back facing north, the far side for the way out of the roundabout), the
+        // south-west pole's over the southbound lanes (front north for the way out, back south). Positions are worked out
+        // in the world (神農路's frame) and turned into the group's frame (Daxue's, centred on the junction).
+        Vector3 Loc(float x, float y, float z)
+        {
+            float dz = z - DaxueSouth;
+            return new Vector3(x * DaxueCos - dz * DaxueSin, y, x * DaxueSin + dz * DaxueCos - mid);
+        }
+        Vector3 Dir(float x, float z) => new Vector3(x * DaxueCos - z * DaxueSin, 0f, x * DaxueSin + z * DaxueCos);
+        const float mouthCwN = 141.5f, laneLine = 5.25f;
+        // south-east: the corner is a 6 m arc from z 137.7, so the pole stands on the arc's sidewalk, 0.5 m inside the
+        // kerb's back, 0.5 m past the crosswalk (clear of the walking line at x 13.4–13.6)
+        float ox = KerbX + DaxueCornerE, oz = DaxueSouth + (-DaxueCornerE - ox * DaxueSin) / DaxueCos;
+        float seZ = mouthCwN + .5f, seX = ox - Mathf.Sqrt(Mathf.Pow(DaxueCornerE - .5f, 2f) - Mathf.Pow(seZ - oz, 2f));
+        float swX = -(KerbX + .65f), swZ = mouthCwN + .8f;   // the west kerb runs straight here (its arc starts at z 146.7)
+        foreach (var (name, x, z) in new[] { ("Signal_MouthSouthEast", seX, seZ), ("Signal_MouthSouthWest", swX, swZ) })
+        {
+            int sx = x > 0f ? 1 : -1;
+            var p = SignalKit.Pole(k, tl.transform, name, Loc(x, .15f, z));
+            var armDir = Dir(-sx, 0f);
+            float len = sx * x - laneLine + .45f;
+            SignalKit.Arm(k, p, "Arm", armDir, len);
+            var front = Dir(0f, sx > 0 ? -1f : 1f);   // SE: facing south (北上); SW: facing north (the way out)
+            SignalKit.Head(k, p, "SignalHead_0", SignalKit.Under(armDir, len - .45f), front, "crossStreet", "crossStreet");
+            // pedestrians: the crosswalk across 神農路 goes with 大學路's green
+            SignalKit.PedHead(k, p, "PedHead_Shennong", 2.75f, Dir(-sx, 0f), "pedWithMain");
+        }
+        // pedestrian poles at both ends of the two crosswalks across 大學路 (they go while 大學路 is red), on the side away
+        // from the junction: on the south sidewalk and on the gate plaza; each head faces across to the other end
+        foreach (int s in new[] { -1, 1 })
+            foreach (bool north in new[] { false, true })
+            {
+                var p = SignalKit.PedPole(k, tl.transform, $"PedSignal_{(s < 0 ? "West" : "East")}{(north ? "North" : "South")}",
+                                          new Vector3(s * (DaxueCw1 + .8f), north ? .16f : .15f, (north ? DaxueW + 1f : -.9f) - mid));
+                SignalKit.PedHead(k, p, "PedHead_Daxue", 2.5f, north ? Vector3.back : Vector3.forward, "pedWithCross");
+            }
         SignalKit.End(k);
         return ctrl;
     }
@@ -1046,7 +1250,7 @@ public static class ShennongRoadBuilder
                 if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
-            Debug.Log($"大學路口紅綠燈完成：4 支燈桿、{heads} 個燈頭（{PrefabPath} → DaxueRoad_Sec1/{DaxueSignalGroup}）。車流要重新執行 Tools → 交通 → 只更新路網。");
+            Debug.Log($"大學路口紅綠燈完成：6 支燈桿＋4 支行人號誌桿、{heads} 個燈頭（{PrefabPath} → DaxueRoad_Sec1/{DaxueSignalGroup}）。車流要重新執行 Tools → 交通 → 只更新路網。");
         }
         catch (Exception e) { EditorUtility.DisplayDialog("大學路口紅綠燈", e.Message, "OK"); throw; }
     }
@@ -1455,9 +1659,16 @@ public static class ShennongRoadBuilder
             if (!Applies(j, s)) continue;
             float aw = j.NoSidewalk ? hw + 3.25f : hw;
             Box("Asphalt_Cross", g, s * 9.8f, s * end, 0f, .02f, z - aw, z + aw, asphalt);
+            SeamFill(g, s, z - aw, z + aw);
             foreach (int n in new[] { -1, 1 })   // n = +1 north edge of the side street, -1 south edge
             {
-                if (j.NoSidewalk)
+                if (j.CornerR > 0f)
+                {
+                    if (!j.NoSidewalk)
+                        Slab("Sidewalk_Cross", g, s * 16.5f, s * end, 0f, .15f, z + n * (hw + .25f), z + n * (hw + 3.25f), sidewalk);
+                    BuildRoundCorner(Group("RoundCorner", g), j, s, n);
+                }
+                else if (j.NoSidewalk)
                 {
                     // the main road's sidewalk stops square at the side street's asphalt edge, with a kerb across its end
                     Box("Curb_Cross", g, s * 10.5f, s * 16.5f, 0f, .16f, z + n * sw, z + n * (sw + .25f), curb);
@@ -1467,9 +1678,12 @@ public static class ShennongRoadBuilder
                     Box("Curb_Cross", g, s * 10.5f, s * end, 0f, .16f, z + n * hw, z + n * (hw + .25f), curb);
                     Slab("Sidewalk_Cross", g, s * 16.5f, s * end, 0f, .15f, z + n * (hw + .25f), z + n * (hw + 3.25f), sidewalk);
                 }
-                Slab("CornerLanding", g, s * 10.5f, s * 12.75f, 0f, .15f, z + n * (sw + .25f), z + n * (hw + 5f), sidewalk);
-                Box("Tactile", g, s * 11.3f, s * 15f, .15f, .16f, z + n * (sw + .3f), z + n * (sw + .9f), tactile, false);
-                if (j.Full) Box("Tactile", g, s * 10.6f, s * 11.2f, .15f, .16f, z + n * (sw + .5f), z + n * (sw + 4.5f), tactile, false);   // ends of the crosswalk across the main road
+                if (j.CornerR <= 0f)
+                {
+                    Slab("CornerLanding", g, s * 10.5f, s * 12.75f, 0f, .15f, z + n * (sw + .25f), z + n * (hw + 5f), sidewalk);
+                    Box("Tactile", g, s * 11.3f, s * 15f, .15f, .16f, z + n * (sw + .3f), z + n * (sw + .9f), tactile, false);
+                    if (j.Full) Box("Tactile", g, s * 10.6f, s * 11.2f, .15f, .16f, z + n * (sw + .5f), z + n * (sw + 4.5f), tactile, false);   // ends of the crosswalk across the main road
+                }
                 Box("Cross_Edge", g, s * 15.3f, s * end, .025f, .035f, z + n * (hw - .375f), z + n * (hw - .225f), white, false);
                 Box("Cross_Center", g, s * 16.6f, s * end, .025f, .035f, z + n * .08f, z + n * .23f, yellow, false);
                 if (hw >= 6f)   // lane lines: 4 m dash, 6 m gap (Taiwan standard, same as the main road)
@@ -1572,10 +1786,18 @@ public static class ShennongRoadBuilder
             foreach (var (sx, sz) in new[] { (1, 1), (1, -1), (-1, 1), (-1, -1) })
             {
                 string name = $"Signal_{(sz > 0 ? "North" : "South")}{(sx > 0 ? "East" : "West")}";
-                var pos = new Vector3(sx * c, .15f, sz * c);
+                // a rounded corner has no room on the corner itself (that is asphalt now): the pole stands where the kerb
+                // runs straight again, past the crosswalk's end, on the side its arm reaches over
+                float px = c, pz = c;
+                if (j.CornerR > 0f)
+                {
+                    if (sx == -sz) { px = Mathf.Min(KerbX + j.CornerR - .25f, 16.1f); pz = sw + .65f; }   // arm over the side street
+                    else { px = KerbX + .65f; pz = sw + j.CornerR + .3f; }                                // arm over the main road
+                }
+                var pos = new Vector3(sx * px, .15f, sz * pz);
                 var p = sx == -sz
-                    ? KerbPole(name, pos, new Vector3(0f, 0f, -sz), c - hw / 2f + .45f, new Vector3(-sx, 0f, 0f), "crossStreet")
-                    : KerbPole(name, pos, new Vector3(-sx, 0f, 0f), c - 5.25f + .45f, new Vector3(0f, 0f, -sz), "mainRoad");
+                    ? KerbPole(name, pos, new Vector3(0f, 0f, -sz), pz - hw / 2f + .45f, new Vector3(-sx, 0f, 0f), "crossStreet")
+                    : KerbPole(name, pos, new Vector3(-sx, 0f, 0f), px - 5.25f + .45f, new Vector3(0f, 0f, -sz), "mainRoad");
                 SignalKit.PedHead(k, p, "PedHead_SideStreet", 2.75f, new Vector3(0f, 0f, -sz), "pedWithMain");
                 SignalKit.PedHead(k, p, "PedHead_MainRoad", 2.75f, new Vector3(-sx, 0f, 0f), "pedWithCross");
             }
@@ -1653,6 +1875,754 @@ public static class ShennongRoadBuilder
         return t ? t.gameObject : throw new Exception("找不到 " + path);
     }
 
+    // ───────────────────────── rounded corners (2026/12/9) ─────────────────────────
+    // A junction with CornerR > 0 has its four corners rounded: the main road's kerb turns into the side street's edge on
+    // an arc of radius CornerR, its centre CornerR out from both kerb lines, so it runs alongside the NPC right-turn paths.
+    // The sidewalk, kerb, gutter and tactile paving follow the arc and the square of asphalt it leaves is filled in. The
+    // crosswalks stay where they are: their ends now meet the arc (the tactile paving runs along it there).
+
+    const float KerbX = 10.25f;   // |x| of the main road's kerb face
+    const int ArcSegments = 24;   // per quarter circle
+
+    // sideBarStart: centre of the first extra stripe of the crosswalk across the side street (default: continues the
+    // stripes BuildJunction lays out; the origin's own crosswalks are centred on the junction, so it passes its own)
+    static void BuildRoundCorner(Transform g, Junction j, int s, int n, float sideBarStart = -1f)
+    {
+        float R = j.CornerR, kz = j.Sw, cu = KerbX + R, cv = kz + R, quarter = Mathf.PI / 2f;
+        if (R > 16.5f - KerbX - .25f) throw new Exception($"{j.Name} 的轉角半徑 {R} m 比人行道寬，放不下。");
+        // canonical corner (u = |x|, v = |z - Z|, both growing away from the junction) → local x, z
+        Vector2 W(float u, float v) => new Vector2(s * u, j.Z + n * v);
+        // a point on a circle round the arc's centre: phi 0 = towards the main road (kerb tangent), pi/2 = towards the side street
+        Vector2 Arc(float r, float phi) => new Vector2(cu - r * Mathf.Cos(phi), cv - r * Mathf.Sin(phi));
+
+        // kerb on the arc, then straight along the side street's edge to the end of the main road's sidewalk
+        ArcBand("Curb_Corner", g, W, Arc, R - .25f, R, 0f, quarter, 0f, .16f, curb, true);
+        float sideEnd = j.NoSidewalk ? 16.5f : KerbX + CrossLen;
+        Box("Curb_Cross", g, s * cu, s * sideEnd, 0f, .16f, j.Z + n * kz, j.Z + n * (kz + .25f), curb);
+        // the main road's gutter carries on round the arc
+        ArcBand("Gutter_Corner", g, W, Arc, R, R + .5f, 0f, quarter, 0f, .022f, gutter, true);
+        // asphalt where the square corner was (fanned from the old corner point: every arc point is in sight of it)
+        float phiS = Mathf.Asin(R / (R + .5f));   // the gutter's outer edge meets the side street's edge here
+        var wedge = new List<Vector2> { W(9.75f, kz) };
+        for (int i = 0; i <= ArcSegments; i++)
+        {
+            var p = Arc(R + .5f, phiS * (1f - i / (float)ArcSegments));
+            wedge.Add(W(p.x, p.y));
+        }
+        Prism("Asphalt_Corner", g, wedge, 0f, .02f, asphalt);
+        // the sidewalk inside the arc: walking tiles, and the red storefront tiles in the outer 1.5 m like the main road
+        var walk = new List<Vector2>();
+        for (int i = 0; i <= ArcSegments; i++) walk.Add(Arc(R - .25f, quarter * i / ArcSegments));
+        walk.Add(new Vector2(16.5f, kz + .25f));
+        walk.Add(new Vector2(16.5f, cv));
+        Prism("Sidewalk_Corner", g, Clip(walk, -1f, 0f, -15f).Select(p => W(p.x, p.y)).ToList(), 0f, .15f, sidewalk);
+        Prism("StorefrontBand_Corner", g, Clip(walk, 1f, 0f, 15f).Select(p => W(p.x, p.y)).ToList(), 0f, .15f, storefront);
+        // tactile paving 0.3–0.9 m behind the kerb, along the stretch of arc where the crosswalks come in
+        float lo = quarter, hi = 0f;
+        void Span(float a, float b) { lo = Mathf.Min(lo, Mathf.Min(a, b)); hi = Mathf.Max(hi, Mathf.Max(a, b)); }
+        float AtV(float v) => Mathf.Asin(Mathf.Clamp01((cv - v) / R));   // arc angle where the kerb reaches v
+        float AtU(float u) => Mathf.Acos(Mathf.Clamp01((cu - u) / R));   // ... and u
+        Span(AtU(11f), AtU(15f));                                         // crosswalk across the side street (x 11–15)
+        if (j.Full) Span(AtV(kz + .5f), AtV(kz + 4.5f));                  // crosswalk across the main road
+        if (hi > lo) ArcBand("Tactile", g, W, Arc, R - 1.15f, R - .55f, lo, hi, .15f, .16f, tactile, false);
+
+        // the crosswalks carry on over the new asphalt up to the arc (stripes cut along it, clear of the gutter)
+        float clear = R + .5f + .15f;
+        float MaxV(float u) => cu - u >= clear ? float.MaxValue : cv - Mathf.Sqrt(clear * clear - (cu - u) * (cu - u));
+        float MaxU(float v) => cv - v >= clear ? float.MaxValue : cu - Mathf.Sqrt(clear * clear - (cv - v) * (cv - v));
+        Vector3 L(float u, float v) => new Vector3(s * u, 0f, j.Z + n * v);
+        void Stripe(string name, float u0, float u1, float v0, float v1)
+        {
+            var a = L(u0, v0); var b = L(u1, v1);
+            Box(name, g, Mathf.Min(a.x, b.x), Mathf.Max(a.x, b.x), .025f, .035f, Mathf.Min(a.z, b.z), Mathf.Max(a.z, b.z), white, false);
+        }
+        // across the side street: the stripes run x 11–15, stacked along z (as BuildJunction lays them out)
+        int bars = Mathf.FloorToInt(2f * (j.Sw - .6f) / .85f) + 1;
+        for (float vc = sideBarStart > 0f ? sideBarStart : (bars - 1) * .85f / 2f + .85f; vc - .225f < cv; vc += .85f)
+        {
+            float u1 = Mathf.Min(15f, MaxU(vc + .225f));
+            if (u1 - 11f >= 1f) Stripe("Crosswalk_Bar_Corner", 11f, u1, vc - .225f, vc + .225f);
+        }
+        // across the main road (the copies of the original junction's, 0.45 m stripes every 0.9 m out to |x| 9.68)
+        if (j.Full)
+            for (float uc = 9.455f + .9f; uc - .225f < cu; uc += .9f)
+            {
+                float v1 = Mathf.Min(kz + 4.5f, MaxV(uc + .225f));
+                if (v1 - (kz + .5f) >= 1f) Stripe("Crosswalk_Bar_Corner", uc - .225f, uc + .225f, kz + .5f, v1);
+            }
+    }
+
+    // A curved band between radii r0 and r1, angles a0 to a1, from y0 to y1 (top tiled in local x–z like the sidewalks).
+    static GameObject ArcBand(string name, Transform parent, Func<float, float, Vector2> W, Func<float, float, Vector2> arc,
+                              float r0, float r1, float a0, float a1, float y0, float y1, Material m, bool collider)
+    {
+        int segs = Mathf.Max(2, Mathf.CeilToInt(ArcSegments * Mathf.Abs(a1 - a0) / (Mathf.PI / 2f)));
+        var verts = new List<Vector3>(); var norms = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>();
+        Vector3 P(float r, float a, float y) { var c = arc(r, a); var w = W(c.x, c.y); return new Vector3(w.x, y, w.y); }
+        void Quad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 n, bool top, float run0, float run1)
+        {
+            int k = verts.Count;
+            foreach (var p in new[] { p0, p1, p2, p3 })
+            {
+                verts.Add(p); norms.Add(n);
+                uvs.Add(top ? new Vector2(p.x / Tile, p.z / Tile) : Vector2.zero);
+            }
+            if (!top)
+            {
+                uvs[k] = new Vector2(run0 / Tile, p0.y / Tile); uvs[k + 1] = new Vector2(run1 / Tile, p1.y / Tile);
+                uvs[k + 2] = new Vector2(run1 / Tile, p2.y / Tile); uvs[k + 3] = new Vector2(run0 / Tile, p3.y / Tile);
+            }
+            bool front = Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), n) > 0f;
+            tris.AddRange(front ? new[] { k, k + 1, k + 2, k, k + 2, k + 3 } : new[] { k, k + 2, k + 1, k, k + 3, k + 2 });
+        }
+        Vector3 Out(float a) { var d = P(r1, a, 0f) - P(r0, a, 0f); return d.normalized; }   // away from the centre
+        float run = 0f;
+        for (int i = 0; i < segs; i++)
+        {
+            float a = Mathf.Lerp(a0, a1, i / (float)segs), b = Mathf.Lerp(a0, a1, (i + 1) / (float)segs), mid = (a + b) * .5f;
+            float len = Vector3.Distance(P(r1, a, 0f), P(r1, b, 0f));
+            Quad(P(r0, a, y1), P(r1, a, y1), P(r1, b, y1), P(r0, b, y1), Vector3.up, true, 0f, 0f);
+            Quad(P(r1, a, y0), P(r1, b, y0), P(r1, b, y1), P(r1, a, y1), Out(mid), false, run, run + len);
+            Quad(P(r0, a, y0), P(r0, b, y0), P(r0, b, y1), P(r0, a, y1), -Out(mid), false, run, run + len);
+            run += len;
+        }
+        foreach (var (a, other) in new[] { (a0, a1), (a1, a0) })   // end caps, facing away from the band
+        {
+            var n = P(r0, a, 0f) - P(r0, Mathf.Lerp(a, other, .01f), 0f);
+            n.y = 0f;
+            Quad(P(r0, a, y0), P(r1, a, y0), P(r1, a, y1), P(r0, a, y1), n.normalized, false, 0f, r1 - r0);
+        }
+        var mesh = new Mesh { name = name };
+        mesh.SetVertices(verts); mesh.SetNormals(norms); mesh.SetUVs(0, uvs); mesh.SetTriangles(tris, 0);
+        mesh.RecalculateBounds(); mesh.RecalculateTangents();
+        meshes.Add(mesh);
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshRenderer>().sharedMaterial = m;
+        if (collider) go.AddComponent<MeshCollider>().sharedMesh = mesh;
+        return go;
+    }
+
+    // Rounds the corners of the junctions that have CornerR in the existing prefab: replaces the square corner pieces
+    // under Junction_* with the round ones, shortens the main road's kerb, gutter and sidewalk strips next to them,
+    // and moves the corner signal poles. Nothing else in the prefab or the scene changes.
+    [MenuItem("Tools/神農路/路口轉角修成圓角（有設定 CornerR 的路口）")]
+    static void RoundCornersMenu()
+    {
+        try
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+            var (done, trimmed) = RoundCornersInPrefab(j => j.CornerR > 0f, true);
+            Debug.Log($"路口轉角修成圓角：{string.Join("、", done)} 路口（{PrefabPath}），截短主要道路的路緣石／水溝／人行道 {trimmed} 段。" +
+                      "之後請執行 Tools → 交通 → 只更新路網、Tools → 小地圖 → 重新產生小地圖。");
+        }
+        catch (Exception e) { EditorUtility.DisplayDialog("路口轉角修成圓角", e.Message, "OK"); throw; }
+    }
+
+    // The prefab part of rounding corners: the junctions picked (with CornerR > 0) and, if daxue, Shennong's mouth on Daxue Rd.
+    static (List<string> done, int trimmed) RoundCornersInPrefab(Func<Junction, bool> which, bool daxueToo)
+    {
+        LoadAssets();
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        var done = new List<string>();
+        int trimmed = 0;
+        try
+        {
+            meshes.Clear();
+            var oldMeshes = new List<Mesh>();
+            void Drop(GameObject go)
+            {
+                oldMeshes.AddRange(go.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh)
+                    .Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath));
+                Object.DestroyImmediate(go);
+            }
+            var strips = new HashSet<string> { "Gutter", "Curb_Road", "Sidewalk_Inner", "Walkway", "StorefrontBand" };
+            foreach (var j in Junctions.Where(j => j.CornerR > 0f && which(j)))
+            {
+                var g = root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Junction_" + j.Name)
+                        ?? throw new Exception($"{PrefabPath} 裡找不到 Junction_{j.Name}。");
+                foreach (Transform c in g.Cast<Transform>().ToList())
+                    if (c.name == "CornerLanding" || c.name == "Tactile" || c.name == "Curb_Cross" || c.name == "Sidewalk_Cross" || c.name == "RoundCorner" || c.name == "Crosswalk_Bar_Corner")
+                        Drop(c.gameObject);
+                foreach (int s in new[] { -1, 1 })
+                {
+                    if (!Applies(j, s)) continue;
+                    foreach (int n in new[] { -1, 1 })
+                    {
+                        if (!j.NoSidewalk)
+                            Slab("Sidewalk_Cross", g, s * 16.5f, s * (10.25f + CrossLen), 0f, .15f, j.Z + n * (j.Hw + .25f), j.Z + n * (j.Hw + 3.25f), sidewalk);
+                        BuildRoundCorner(Group("RoundCorner", g), j, s, n);
+                    }
+                }
+                // the main road's strips stop where the arcs begin
+                float h = j.Sw + j.CornerR;
+                foreach (var t in root.GetComponentsInChildren<Transform>(true).Where(t => strips.Contains(t.name)).ToList())
+                {
+                    if (!t || t.IsChildOf(g)) continue;
+                    var b = WorldBounds(t);
+                    if (b.size.x > 3f || b.min.x * b.max.x < 0f) continue;   // only the strips along one side of the main road
+                    if ((b.center.x < 0f && !j.West) || (b.center.x > 0f && !j.East)) continue;
+                    var mf = t.GetComponent<MeshFilter>();
+                    var before = mf ? mf.sharedMesh : null;
+                    if (!Trim(t, b, j.Z - h, j.Z + h)) continue;
+                    trimmed++;
+                    if (before && AssetDatabase.GetAssetPath(before) == MeshPath) oldMeshes.Add(before);
+                }
+                var tl = g.Find("TrafficLights");
+                if (tl && j.CornerSignals) BuildJunctionSignals(tl, j);
+                done.Add(j.Name.Substring(0, 1));
+            }
+            // Shennong's mouth on Daxue Rd: its north end, Daxue's south side and the two corners
+            var approach = root.transform.Find("MainRoad_RoundaboutApproach");
+            var daxue = root.transform.Find("DaxueRoad_Sec1");
+            if (daxueToo && approach && daxue)
+            {
+                var north = new HashSet<string> { "Gutter", "Curb_Road", "Sidewalk_Inner", "Walkway", "StorefrontBand", "Tactile" };
+                foreach (Transform c in approach.Cast<Transform>().ToList())
+                    if (north.Contains(c.name) && WorldBounds(c).max.z > 130f) Drop(c.gameObject);
+                BuildApproachNorthEnd(approach);
+                var south = new HashSet<string> { "Gutter", "Curb_Road", "Sidewalk", "Tactile" };
+                foreach (Transform c in daxue.Cast<Transform>().ToList())
+                    if (c.name == "RoundCorners" || (south.Contains(c.name) && daxue.InverseTransformPoint(WorldBounds(c).center).z < 1f))
+                        Drop(c.gameObject);
+                BuildDaxueSouthSide(daxue);
+                BuildDaxueMouthCorners(daxue);
+                done.Add("大學");
+            }
+
+            // keep every mesh the prefab now uses in the mesh asset; drop the ones it no longer uses
+            var used = new HashSet<Mesh>(root.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh).Where(m => m));
+            foreach (var m in used.Where(m => string.IsNullOrEmpty(AssetDatabase.GetAssetPath(m))))
+                AssetDatabase.AddObjectToAsset(m, MeshPath);
+            foreach (var m in oldMeshes.Distinct().Where(m => !used.Contains(m)))
+            {
+                AssetDatabase.RemoveObjectFromAsset(m);
+                Object.DestroyImmediate(m, true);
+            }
+            KeepMainMesh();
+            AssetDatabase.SaveAssets();
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+            if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); meshes.Clear(); }
+        return (done, trimmed);
+    }
+
+    // ───────────────────────── round corners at B and the origin (2026/12/10) ─────────────────────────
+    // Both junctions sit in the original road, which lives in the scene: B's corner pieces are in the prefab
+    // (Junction_B_*) but the main road's kerbs, gutters and sidewalks beside it are scene objects, and the origin
+    // (神農一街／二街, not in Junctions) is all scene. This menu
+    //  1. rounds B's corners in the prefab (RoundCornersInPrefab, only B),
+    //  2. shortens the scene's strips beside both junctions where the arcs begin (Trim, like CutOldRoad),
+    //  3. switches off (does not delete) the old square-corner pieces and anything else standing on the new arc
+    //     or asphalt (corner landings, kerbs across the end, tactile paving, shrubs),
+    //  4. builds the origin's four round corners in the scene under /Sidewalks/RoundCorners_Origin
+    //     (meshes in OriginCornersMeshPath), and saves the scene.
+    // Running it again is safe: nothing is left to shorten, and the origin's corners are replaced.
+
+    const string OriginCornersMeshPath = "Assets/Road/Meshes/OriginCorners_Meshes.asset";
+    const string OriginCornersName = "RoundCorners_Origin";
+    const float OriginCornerR = 6f;   // as big as the 6.25 m sidewalk allows, like B, C and S (right turns stay 5 m+ clear)
+
+    // the origin as BuildRoundCorner sees it: side-street asphalt (and the kerb across the sidewalk's end) at |z| 7.35,
+    // no sidewalks on the side streets, no crosswalk across 神農路 (the median runs through: Minor makes Full false)
+    static Junction OriginJunction => new Junction
+    {
+        Name = "Origin", Z = 0f, Hw = 4.1f, West = true, East = true, Minor = true, NoSidewalk = true, CornerR = OriginCornerR,
+    };
+
+    [MenuItem("Tools/神農路/原點與 B 路口轉角修成圓角（會修改並儲存主場景）")]
+    static void RoundOriginAndBCornersMenu()
+    {
+        try
+        {
+            Debug.Log(RoundOriginAndBCorners(true) +
+                      "\n之後請執行 Tools → 交通 → 只更新路網、Tools → 小地圖 → 重新產生小地圖。");
+        }
+        catch (Exception e) { EditorUtility.DisplayDialog("原點與 B 路口轉角修成圓角", e.Message, "OK"); throw; }
+    }
+
+    // save = false leaves the scene changes unsaved (and undoable) to look at first; the prefab is saved either way
+    public static string RoundOriginAndBCorners(bool save)
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        var scene = EditorSceneManager.GetActiveScene();
+        if (!GameObject.Find("/Sidewalks") || !GameObject.Find("/Road"))
+            throw new Exception("請先開啟主場景 FirstPerson_CCU_Gate（找不到 Sidewalks／Road）。");
+        var b = Junctions.First(j => j.Name.StartsWith("B_"));
+        var log = new List<string>();
+
+        // 1. the prefab
+        var (done, _) = RoundCornersInPrefab(j => j == b, false);
+        log.Add($"Prefab：{string.Join("、", done)} 路口的轉角換成圓角");
+
+        // 2–4. the scene
+        Undo.IncrementCurrentGroup();
+        Undo.SetCurrentGroupName("原點與 B 路口轉角修成圓角");
+        int group = Undo.GetCurrentGroup();
+        LoadAssets();
+        RoundCornersInScene(b, log);
+        RoundCornersInScene(OriginJunction, log);
+        BuildOriginCorners(log);
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(scene);
+        if (save && !EditorSceneManager.SaveScene(scene)) throw new Exception("場景存檔失敗");
+        return "原點與 B 路口轉角修成圓角：\n" + string.Join("\n", log);
+    }
+
+    // Shortens the scene's strips beside junction j to where its arcs begin and switches off what stands where the
+    // arcs, the kerb and the new asphalt go.
+    static void RoundCornersInScene(Junction j, List<string> log)
+    {
+        var items = new List<Transform>();
+        foreach (var n in new[] { "Road", "Sidewalks", "StreetFurniture" })
+        {
+            var r = GameObject.Find("/" + n);
+            if (r) Collect(r.transform, items);
+        }
+        float R = j.CornerR, kz = j.Sw, h = kz + R, cu = KerbX + R;
+        int trimmed = 0;
+        var off = new List<string>();
+        foreach (var t in items)
+        {
+            if (!t || !t.gameObject.activeInHierarchy || t.name.StartsWith("Asphalt") || t.name.StartsWith("Ground")) continue;
+            if (t.parent && t.parent.name == "RoundCorner") continue;   // the origin's new corners (when run again)
+            bool instance = PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject);
+            var bnd = WorldBounds(t);
+            if (!instance && bnd.size == Vector3.zero) continue;
+            Vector3 c = instance ? t.position : bnd.center;
+            int side = c.x < -2.8f ? -1 : c.x > 2.8f ? 1 : 0;
+            if (side == 0 || !Applies(j, side)) continue;
+
+            // the straight strips along 神農路: they now stop where the arcs begin
+            if (Linear.TryGetValue(t.name, out var f) && f != F.Edge && f != F.MedianCurb && f != F.MedianGrass && f != F.MedianYellow)
+            {
+                if (bnd.size.x > 3f) continue;
+                if (Trim(t, bnd, j.Z - h, j.Z + h)) trimmed++;
+                continue;
+            }
+            // anything else whose middle is in a corner square, on the new kerb or outside it (asphalt): switch off
+            float u = Mathf.Abs(c.x), v = Mathf.Abs(c.z - j.Z);
+            if (u < KerbX - .5f || u > cu || v < kz - .3f || v > kz + R) continue;
+            if (v < kz && u > 11f) continue;   // the crosswalk across the side street (x 11–15) stays
+            float d = Mathf.Sqrt((cu - u) * (cu - u) + (kz + R - v) * (kz + R - v));
+            // the square corner's own pieces go (the corner planter is rebuilt along the arc, see BuildOriginCorners);
+            // lamps, trees and the like stay unless they stand on the new kerb or beyond, wide things (shrubs) keep 0.3 m clear
+            bool squarePiece = t.name == "CornerLanding" || t.name == "Curb_Cross" || t.name == "Tactile" || t.name == "Sidewalk_Cross" || t.name == "Planter";
+            if (!squarePiece && d < R - .25f - (instance ? 0f : .3f)) continue;   // stays on the sidewalk inside the arc
+            Undo.RecordObject(t.gameObject, "switch off");
+            t.gameObject.SetActive(false);
+            off.Add(t.name);
+        }
+        log.Add($"場景 {j.Name} 路口（z = {j.Z}）：截短 {trimmed} 段路緣石／水溝／人行道，停用 {off.Count} 個舊物件" +
+                (off.Count > 0 ? "（" + string.Join("、", off.GroupBy(x => x).Select(g => g.Count() > 1 ? $"{g.Key}×{g.Count()}" : g.Key)) + "）" : ""));
+    }
+
+    // The origin's four round corners, in the scene (the origin is not part of the prefab).
+    static void BuildOriginCorners(List<string> log)
+    {
+        var sidewalks = GameObject.Find("/Sidewalks").transform;
+        if (sidewalks.position != Vector3.zero || sidewalks.rotation != Quaternion.identity || sidewalks.lossyScale != Vector3.one)
+            throw new Exception("Sidewalks 物件不在原點（位置、旋轉、縮放），圓角會放錯位置。");
+        var old = sidewalks.Find(OriginCornersName);
+        if (old) Undo.DestroyObjectImmediate(old.gameObject);
+        meshes.Clear();
+        var g = Group(OriginCornersName, sidewalks);
+        var j = OriginJunction;
+        // the corner planters (soil strip on the inner sidewalk, x 10.5–12.6, between the corner and the scooter bays)
+        // were switched off by RoundCornersInScene: each comes back cut along the arc, clear of the new kerb
+        var planters = sidewalks.GetComponentsInChildren<Transform>(true)
+            .Where(t => t.name == "Planter" && !t.gameObject.activeSelf && t.GetComponent<Renderer>()).ToList();
+        int planted = 0;
+        float R = j.CornerR, cu = KerbX + R, cv = j.Sw + R, inner = R - .25f;
+        foreach (int s in new[] { -1, 1 })
+            foreach (int n in new[] { -1, 1 })
+            {
+                var corner = Group("RoundCorner", g);
+                BuildRoundCorner(corner, j, s, n, 9f * .85f);   // the origin's stripes are centred on z = 0
+                var old2 = planters.FirstOrDefault(t =>
+                {
+                    var c = t.GetComponent<Renderer>().bounds.center;
+                    return Mathf.Sign(c.x) == s && Mathf.Sign(c.z) == n && Mathf.Abs(c.z) < cv + 3f;
+                });
+                if (!old2) continue;
+                var r = old2.GetComponent<Renderer>();
+                var pb = r.bounds;
+                // the planter's rectangle (u = |x|, v = |z|) ∩ the disc inside the kerb (chords of a 96-gon: a bit inside it)
+                var poly = Rect(Mathf.Abs(pb.min.x) < Mathf.Abs(pb.max.x) ? Mathf.Abs(pb.min.x) : Mathf.Abs(pb.max.x),
+                                Mathf.Max(Mathf.Abs(pb.min.x), Mathf.Abs(pb.max.x)),
+                                Mathf.Min(Mathf.Abs(pb.min.z), Mathf.Abs(pb.max.z)), Mathf.Max(Mathf.Abs(pb.min.z), Mathf.Abs(pb.max.z)));
+                for (int k = 0; k < 96; k++)
+                {
+                    float a0 = 2f * Mathf.PI * k / 96f, a1 = 2f * Mathf.PI * (k + 1) / 96f;
+                    var p0 = new Vector2(cu + inner * Mathf.Cos(a0), cv + inner * Mathf.Sin(a0));
+                    var p1 = new Vector2(cu + inner * Mathf.Cos(a1), cv + inner * Mathf.Sin(a1));
+                    var nrm = new Vector2(-(p1.y - p0.y), p1.x - p0.x);   // points to the centre (counter-clockwise chord)
+                    poly = Clip(poly, nrm.x, nrm.y, Vector2.Dot(nrm, p0));
+                    if (poly.Count < 3) break;
+                }
+                if (poly.Count < 3) continue;
+                var go = Prism("Planter", corner, poly.Select(p => new Vector2(s * p.x, n * p.y)).ToList(), pb.min.y, pb.max.y, r.sharedMaterial,
+                               old2.GetComponent<Collider>() != null);
+                if (go) planted++;
+            }
+        Undo.RegisterCreatedObjectUndo(g.gameObject, "origin corners");
+        if (AssetDatabase.LoadAssetAtPath<Object>(OriginCornersMeshPath)) AssetDatabase.DeleteAsset(OriginCornersMeshPath);
+        AssetDatabase.CreateAsset(meshes[0], OriginCornersMeshPath);
+        for (int i = 1; i < meshes.Count; i++) AssetDatabase.AddObjectToAsset(meshes[i], OriginCornersMeshPath);
+        AssetDatabase.SaveAssets();
+        log.Add($"場景原點路口：四個圓角（R {OriginCornerR} m）放在 Sidewalks/{OriginCornersName}，轉角花台 {planted} 個沿圓弧重做，" +
+                $"網格 {meshes.Count} 個存在 {OriginCornersMeshPath}");
+        meshes.Clear();
+    }
+
+    // Takes the north (campus) side's sidewalk, trees, tree pits and planter lamps out of DaxueRoad_Sec1 in the existing
+    // prefab (CampusFrontageBuilder lays that side now). Nothing else changes. Returns how many objects went.
+    public static int RemoveDaxueNorthSide()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        int n = 0;
+        try
+        {
+            var daxue = root.transform.Find("DaxueRoad_Sec1") ?? throw new Exception(PrefabPath + " 裡找不到 DaxueRoad_Sec1。");
+            var names = new HashSet<string> { "Sidewalk", "Tree", "TreePit", "PlanterLamp" };
+            var gone = new List<Mesh>();
+            foreach (Transform c in daxue.Cast<Transform>().ToList())
+            {
+                if (!names.Contains(c.name)) continue;
+                var b = WorldBounds(c);
+                float z = b.size == Vector3.zero ? daxue.InverseTransformPoint(c.position).z : daxue.InverseTransformPoint(b.center).z;
+                if (z < DaxueW) continue;
+                gone.AddRange(c.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh).Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath));
+                Object.DestroyImmediate(c.gameObject);
+                n++;
+            }
+            var used = new HashSet<Mesh>(root.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh).Where(m => m));
+            foreach (var m in gone.Distinct().Where(m => !used.Contains(m)))
+            {
+                AssetDatabase.RemoveObjectFromAsset(m);
+                Object.DestroyImmediate(m, true);
+            }
+            KeepMainMesh();
+            AssetDatabase.SaveAssets();
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+            if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        return n;
+    }
+
+    // ───────────────────────── round corners at the gate junction (2026/12/10) ─────────────────────────
+    // The junction's Shennong side is in the prefab (Gate_Connection south of it, MainRoad_RoundaboutApproach north),
+    // its cross street's sidewalks and kerbs are the gate area's (CCU_Gate_Additions, scene). This menu rebuilds
+    // Gate_Connection (only strips and corners), swaps the approach's square corner pieces and south strips for the round
+    // ones (BuildGateCorners, BuildApproachNorthEnd), shortens the cross street's four sidewalks and kerbs in the scene to
+    // start at |x| 16.5 (copies of their meshes with the texture coordinates moved too, in GateSceneMeshPath) and saves
+    // the scene. Running it again is safe.
+    const string GateSceneMeshPath = "Assets/Road/Meshes/GateCorners_SceneMeshes.asset";
+
+    [MenuItem("Tools/神農路/校門十字路口轉角修成圓角（會修改並儲存主場景）")]
+    static void RoundGateCornersMenu()
+    {
+        try
+        {
+            Debug.Log(RoundGateCorners(true) + "\n之後請執行 Tools → 交通 → 只更新路網、Tools → 小地圖 → 重新產生小地圖。");
+        }
+        catch (Exception e) { EditorUtility.DisplayDialog("校門十字路口轉角修成圓角", e.Message, "OK"); throw; }
+    }
+
+    public static string RoundGateCorners(bool save)
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        var scene = EditorSceneManager.GetActiveScene();
+        var junction = GameObject.Find("/CCU_Gate_Additions/Garden_Paving_And_New_Signal_Junction")
+                       ?? throw new Exception("請先開啟主場景 FirstPerson_CCU_Gate（找不到 CCU_Gate_Additions/Garden_Paving_And_New_Signal_Junction）。");
+        var log = new List<string>();
+
+        // 1. the prefab
+        LoadAssets();
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        try
+        {
+            meshes.Clear();
+            var oldMeshes = new List<Mesh>();
+            void Drop(GameObject go)
+            {
+                oldMeshes.AddRange(go.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh)
+                    .Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath));
+                Object.DestroyImmediate(go);
+            }
+            var gate = root.transform.Find("Gate_Connection") ?? throw new Exception(PrefabPath + " 裡找不到 Gate_Connection。");
+            foreach (Transform c in gate.Cast<Transform>().ToList()) Drop(c.gameObject);
+            BuildGateConnection(gate);
+            var approach = root.transform.Find("MainRoad_RoundaboutApproach") ?? throw new Exception(PrefabPath + " 裡找不到 MainRoad_RoundaboutApproach。");
+            var north = new HashSet<string> { "Gutter", "Curb_Road", "Sidewalk_Inner", "Walkway", "StorefrontBand", "Tactile" };
+            foreach (Transform c in approach.Cast<Transform>().ToList())
+                if (c.name == "Curb_Cross" || c.name == "CornerLanding" || c.name == "RoundCorners" ||
+                    (north.Contains(c.name) && WorldBounds(c).max.z > 130f))
+                    Drop(c.gameObject);
+            BuildApproachNorthEnd(approach);
+            BuildGateCorners(approach, 1);
+
+            var used = new HashSet<Mesh>(root.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh).Where(m => m));
+            foreach (var m in used.Where(m => string.IsNullOrEmpty(AssetDatabase.GetAssetPath(m))))
+                AssetDatabase.AddObjectToAsset(m, MeshPath);
+            foreach (var m in oldMeshes.Distinct().Where(m => !used.Contains(m)))
+            {
+                AssetDatabase.RemoveObjectFromAsset(m);
+                Object.DestroyImmediate(m, true);
+            }
+            KeepMainMesh();
+            AssetDatabase.SaveAssets();
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+            if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); meshes.Clear(); }
+        log.Add("Prefab：Gate_Connection 重做、MainRoad_RoundaboutApproach 的直角轉角換成圓角（R " + GateCornerR + " m）");
+
+        // 2. the scene: the cross street's sidewalks (unit cubes with world-space texture coordinates) and kerbs start at |x| 16.5
+        Undo.IncrementCurrentGroup();
+        Undo.SetCurrentGroupName("校門十字路口轉角修成圓角");
+        int group = Undo.GetCurrentGroup();
+        var newMeshes = new List<Mesh>();
+        int cut = 0;
+        foreach (var t in junction.GetComponentsInChildren<Transform>(true).Where(t => t.name == "Cross_Street_Sidewalk" || t.name == "Cross_Street_Kerb").ToList())
+        {
+            if (Quaternion.Angle(t.rotation, Quaternion.identity) > .01f) throw new Exception(t.name + " 有旋轉，無法自動截短");
+            float x0 = t.position.x - t.lossyScale.x / 2f, x1 = t.position.x + t.lossyScale.x / 2f;
+            int side = x0 + x1 > 0f ? 1 : -1;
+            float inner = side > 0 ? x0 : -x1, outer = side > 0 ? x1 : -x0;
+            if (inner >= 16.49f || outer <= 16.5f) continue;
+            float f = (16.5f - inner) / (outer - inner);   // how much of the length goes
+            var mf = t.GetComponent<MeshFilter>();
+            var mesh = mf.sharedMesh;
+            if (!AssetDatabase.GetAssetPath(mesh).StartsWith("Library"))
+            {
+                // the inner end's vertices take the texture coordinates a fraction f of the way to the outer end's
+                // (the partner on the same face: same normal, height and depth), so the paving pattern stays put
+                var m = Object.Instantiate(mesh);
+                m.name = mesh.name + "_RoundCorner";
+                var v = m.vertices; var nrm = m.normals; var uv = m.uv;
+                float innerLocal = -.5f * side;
+                var uv2 = (Vector2[])uv.Clone();
+                for (int i = 0; i < v.Length; i++)
+                {
+                    if (Mathf.Abs(v[i].x - innerLocal) > 1e-3f) continue;
+                    for (int j = 0; j < v.Length; j++)
+                        if (j != i && Mathf.Abs(v[j].x + innerLocal) < 1e-3f && Vector3.Distance(nrm[i], nrm[j]) < 1e-3f &&
+                            Mathf.Abs(v[i].y - v[j].y) < 1e-3f && Mathf.Abs(v[i].z - v[j].z) < 1e-3f)
+                        {
+                            uv2[i] = Vector2.Lerp(uv[i], uv[j], f);
+                            break;
+                        }
+                }
+                m.uv = uv2;
+                m.RecalculateBounds();
+                newMeshes.Add(m);
+                Undo.RecordObject(mf, "round gate corners");
+                mf.sharedMesh = m;
+            }
+            Undo.RecordObject(t, "round gate corners");
+            var sc = t.localScale; sc.x *= 1f - f;
+            t.localScale = sc;
+            t.position = new Vector3(side * (16.5f + outer) / 2f, t.position.y, t.position.z);
+            cut++;
+        }
+        if (newMeshes.Count > 0)
+        {
+            // earlier copies (from running this before) are only kept while something uses them
+            var keep = new List<Mesh>();
+            foreach (var m in AssetDatabase.LoadAllAssetsAtPath(GateSceneMeshPath).OfType<Mesh>())
+                if (Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Include, FindObjectsSortMode.None).Any(x => x.sharedMesh == m)) keep.Add(m);
+            if (keep.Count == 0 && AssetDatabase.LoadMainAssetAtPath(GateSceneMeshPath)) AssetDatabase.DeleteAsset(GateSceneMeshPath);
+            if (!AssetDatabase.LoadMainAssetAtPath(GateSceneMeshPath)) { AssetDatabase.CreateAsset(newMeshes[0], GateSceneMeshPath); newMeshes.RemoveAt(0); }
+            foreach (var m in newMeshes) AssetDatabase.AddObjectToAsset(m, GateSceneMeshPath);
+            AssetDatabase.SaveAssets();
+        }
+        Undo.CollapseUndoOperations(group);
+        log.Add($"場景：橫向道路的人行道、路緣石 {cut} 段改成從 |x| 16.5 開始");
+        EditorSceneManager.MarkSceneDirty(scene);
+        if (save && !EditorSceneManager.SaveScene(scene)) throw new Exception("場景存檔失敗");
+        return "校門十字路口轉角修成圓角：\n" + string.Join("\n", log);
+    }
+
+    // ───────────────────────── rebuild one junction in place ─────────────────────────
+    // Regenerates Junction_<name>, MainRoad_South and MainRoad_LaneLines in memory from the current junction table and
+    // merges them into the saved prefab: a child that comes out exactly the same (name, transform, mesh, materials,
+    // colliders, children) keeps its old object, only the ones that differ are swapped. The rest of the prefab (and the
+    // scene instance's overrides on it, e.g. switched-off colliders) is untouched, and the scene is not touched at all
+    // (unlike 建立圓環到三興路的街廓, which rebuilds the whole prefab and re-instances it). dryRun: report only, save nothing.
+    public static string RebuildJunctionInPrefab(string junctionName, bool dryRun)
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        var j = Junctions.FirstOrDefault(x => x.Name == junctionName) ?? throw new Exception("路口表裡沒有 " + junctionName);
+        LoadAssets();
+        meshes.Clear();
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        var temp = new GameObject("_rebuild");
+        temp.transform.SetParent(root.transform, false);   // in the prefab's own scene, so the pieces can move across
+        var report = new List<string>();
+        var oldMeshes = new List<Mesh>();
+        try
+        {
+            var rng = new System.Random(2026);   // as in BuildMainRoad: the south segment is built first
+            var south = Group("MainRoad_South", temp.transform);
+            BuildSegment(south, RoadEnd, OldEnd, rng);
+            BuildParkParkingBays(south);
+            var lanes = Group("MainRoad_LaneLines", temp.transform);
+            foreach (int dir in new[] { -1, 1 })
+                foreach (var (lo, hi) in MainLaneDashes(dir))
+                    Box("Dash", lanes, dir * 5.175f, dir * 5.325f, .025f, .035f, lo, hi, white, false);
+            BuildJunction(j, temp.transform);
+
+            foreach (Transform fresh in temp.transform.Cast<Transform>().ToList())
+            {
+                var old = root.transform.Find(fresh.name) ?? throw new Exception($"{PrefabPath} 裡找不到 {fresh.name}");
+                MergeChildren(old, fresh, report, oldMeshes, dryRun);
+            }
+            // the trees stay where they are (a fresh build draws its random numbers differently since the earlier junction
+            // edits and would move every tree from B to 三興路); only the ones now standing in this junction are switched off
+            var hidden = new List<string>();
+            foreach (var t in root.transform.Find("MainRoad_South").Cast<Transform>().Where(IsTree).ToList())
+            {
+                if (!t.gameObject.activeSelf) continue;
+                var p = t.position;
+                float dz = Mathf.Abs(p.z - j.Z), x = Mathf.Abs(p.x);
+                bool onMedian = x < 2f, side = p.x < 0f ? j.West : j.East;
+                bool blocked = onMedian ? j.Full && dz < GapHalf(F.MedianGrass, j) + 1f : side && x > 10f && dz < GapHalf(F.Walk, j) + 1f;
+                if (!blocked) continue;
+                hidden.Add($"{t.name} ({p.x:0.#}, {p.z:0.#})");
+                if (!dryRun) t.gameObject.SetActive(false);
+            }
+            report.Add("停用擋到路口的樹：" + (hidden.Count == 0 ? "沒有" : string.Join("、", hidden)));
+            Object.DestroyImmediate(temp);   // the fresh pieces that matched old ones go with it
+            if (!dryRun)
+            {
+                var used = new HashSet<Mesh>(root.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh)
+                    .Concat(root.GetComponentsInChildren<MeshCollider>(true).Select(c => c.sharedMesh)).Where(m => m));
+                foreach (var m in used.Where(m => string.IsNullOrEmpty(AssetDatabase.GetAssetPath(m))))
+                    AssetDatabase.AddObjectToAsset(m, MeshPath);
+                foreach (var m in oldMeshes.Distinct().Where(m => !used.Contains(m)))
+                {
+                    AssetDatabase.RemoveObjectFromAsset(m);
+                    Object.DestroyImmediate(m, true);
+                }
+                KeepMainMesh();
+                AssetDatabase.SaveAssets();
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+                if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+            }
+        }
+        finally
+        {
+            if (temp) Object.DestroyImmediate(temp);
+            PrefabUtility.UnloadPrefabContents(root);
+            foreach (var m in meshes.Where(m => m && string.IsNullOrEmpty(AssetDatabase.GetAssetPath(m)))) Object.DestroyImmediate(m);
+            meshes.Clear();
+        }
+        return (dryRun ? "（只比對，沒有存檔）\n" : "") + string.Join("\n", report);
+    }
+
+    // street and median trees and their pits: generated with random numbers, left alone by RebuildJunctionInPrefab
+    static bool IsTree(Transform t) => t.name == "TreePit" || t.name == "Tree" || (treePf && PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject) == treePf);
+
+    static void MergeChildren(Transform old, Transform fresh, List<string> report, List<Mesh> oldMeshes, bool dryRun)
+    {
+        var pool = new Dictionary<string, Queue<Transform>>();
+        foreach (Transform c in old)
+        {
+            if (IsTree(c)) continue;
+            var s = Signature(c);
+            if (!pool.TryGetValue(s, out var q)) pool[s] = q = new Queue<Transform>();
+            q.Enqueue(c);
+        }
+        var add = new List<Transform>();
+        int kept = 0;
+        foreach (Transform c in fresh)
+        {
+            if (IsTree(c)) continue;
+            if (pool.TryGetValue(Signature(c), out var q) && q.Count > 0) { q.Dequeue(); kept++; }
+            else add.Add(c);
+        }
+        var gone = pool.Values.SelectMany(q => q).ToList();
+        string Where(Transform t)
+        {
+            var r = t.GetComponentsInChildren<Renderer>(true);
+            if (r.Length == 0) return $"({t.position.x:0.#}, {t.position.z:0.#})";
+            var b = r[0].bounds;
+            foreach (var x in r) b.Encapsulate(x.bounds);
+            return $"x {b.min.x:0.#}～{b.max.x:0.#}、z {b.min.z:0.#}～{b.max.z:0.#}";
+        }
+        report.Add($"{old.name}：相同 {kept}、換掉 {gone.Count}、新增 {add.Count}");
+        foreach (var t in gone.Take(40)) report.Add($"  － {t.name} {Where(t)}");
+        foreach (var t in add.Take(40)) report.Add($"  ＋ {t.name} {Where(t)}");
+        if (dryRun) return;
+        foreach (var t in gone)
+        {
+            oldMeshes.AddRange(t.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh).Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath));
+            Object.DestroyImmediate(t.gameObject);
+        }
+        foreach (var t in add) t.SetParent(old, false);
+    }
+
+    // What a generated object looks like, to tell an unchanged one from a changed one (positions to the millimetre).
+    static string Signature(Transform t)
+    {
+        static string V(Vector3 v) => $"{v.x:0.000},{v.y:0.000},{v.z:0.000}";
+        var sb = new System.Text.StringBuilder();
+        sb.Append(t.name).Append(t.gameObject.activeSelf ? '+' : '-').Append(V(t.localPosition)).Append('|')
+          .Append(V(t.localRotation.eulerAngles)).Append('|').Append(V(t.localScale));
+        var src = PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject);
+        if (src) sb.Append("|pf:").Append(AssetDatabase.GetAssetPath(src));
+        var mf = t.GetComponent<MeshFilter>();
+        if (mf && mf.sharedMesh)
+        {
+            var m = mf.sharedMesh;
+            double h = 0;
+            var v = m.vertices;
+            for (int i = 0; i < v.Length; i++) h += v[i].x * 1.31 + v[i].y * 7.17 + v[i].z * 3.73 + (i % 7) * v[i].x;
+            sb.Append("|m:").Append(v.Length).Append(',').Append(m.triangles.Length).Append(',').Append(h.ToString("0.00"));
+        }
+        var r = t.GetComponent<Renderer>();
+        if (r) sb.Append("|r:").Append(r.enabled).Append(string.Join(",", r.sharedMaterials.Select(x => x ? x.name : "-")));
+        foreach (var c in t.GetComponents<Collider>())
+        {
+            sb.Append("|c:").Append(c.GetType().Name).Append(c.enabled);
+            if (c is BoxCollider bc) sb.Append(V(bc.center)).Append(V(bc.size));
+        }
+        if (!src) foreach (Transform c in t) sb.Append("{").Append(Signature(c)).Append("}");
+        return sb.ToString();
+    }
+
+    // The mesh asset's main object is a mesh named after the file; a targeted rebuild that removes it (it used to be the
+    // first road mesh) leaves "Main Object could not be found" on every import. SetMainObject alone does not stick for
+    // this asset (the .meta keeps the old mainObjectFileID), so an empty placeholder named after the file is added and
+    // the .meta pointed at it.
+    public static void KeepMainMesh()
+    {
+        string file = System.IO.Path.GetFileNameWithoutExtension(MeshPath);
+        var main = AssetDatabase.LoadMainAssetAtPath(MeshPath);
+        if (main && main.name == file) return;
+        var holder = AssetDatabase.LoadAllAssetsAtPath(MeshPath).OfType<Mesh>().FirstOrDefault(m => m.name == file);
+        if (!holder)
+        {
+            holder = new Mesh { name = file };
+            AssetDatabase.AddObjectToAsset(holder, MeshPath);
+            AssetDatabase.SaveAssets();
+        }
+        AssetDatabase.SetMainObject(holder, MeshPath);
+        if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(holder, out string _, out long id))
+        {
+            string meta = MeshPath + ".meta";
+            var text = System.IO.File.ReadAllText(meta);
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"mainObjectFileID: -?\d+", "mainObjectFileID: " + id);
+            System.IO.File.WriteAllText(meta, text);
+        }
+        AssetDatabase.ImportAsset(MeshPath, ImportAssetOptions.ForceUpdate);
+    }
+
     // ───────────────────────── helpers ─────────────────────────
 
     static Transform Group(string name, Transform parent)
@@ -1660,6 +2630,41 @@ public static class ShennongRoadBuilder
         var g = new GameObject(name).transform;
         g.SetParent(parent, false);
         return g;
+    }
+
+    // Under the seam between 神農路's asphalt (a long mesh with no vertices along its edge here) and a side street's
+    // Asphalt_Cross at |x| 9.8: the two meet exactly, but the long edge against the box's corners leaves hairline cracks
+    // when drawn, and from above the green ground showed through them as two thin lines across the junction (2026/12/10).
+    // A strip of asphalt 1 cm lower fills them; it is under both surfaces, so it never flickers against them.
+    static void SeamFill(Transform g, int s, float z0, float z1) =>
+        Box("Asphalt_SeamFill", g, s * 9.6f, s * 10f, 0f, .01f, z0, z1, asphalt, false);
+
+    // Adds the seam strips (SeamFill) beside every Asphalt_Cross of the junctions in the existing prefab, without
+    // rebuilding anything. Returns how many were added.
+    public static int AddSeamFillsToPrefab()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        LoadAssets();
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        int n = 0;
+        try
+        {
+            foreach (Transform j in root.transform)
+            {
+                if (!j.name.StartsWith("Junction_")) continue;
+                foreach (Transform old in j.Cast<Transform>().Where(t => t.name == "Asphalt_SeamFill").ToList()) Object.DestroyImmediate(old.gameObject);
+                foreach (Transform a in j.Cast<Transform>().Where(t => t.name == "Asphalt_Cross").ToList())
+                {
+                    var p = a.localPosition; var sc = a.localScale;
+                    SeamFill(j, p.x > 0f ? 1 : -1, p.z - sc.z / 2f, p.z + sc.z / 2f);
+                    n++;
+                }
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+            if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        return n;
     }
 
     static GameObject Box(string name, Transform parent, float x0, float x1, float y0, float y1, float z0, float z1, Material m, bool collider = true)

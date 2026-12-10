@@ -102,6 +102,17 @@ public static class SignalKit
         return g;
     }
 
+    /// <summary>A short pole for pedestrian heads only (3.2 m), standing at pos (parent's frame).</summary>
+    public static Transform PedPole(Ctx c, Transform parent, string name, Vector3 pos)
+    {
+        var g = new GameObject(name).transform;
+        g.SetParent(parent, false);
+        g.localPosition = pos;
+        var pole = Part(c, g, "Pole", Shaft(3.2f, PoleR0 * .8f, PoleR1), c.grey, Vector3.zero, Quaternion.identity, Vector3.one);
+        Collider(pole, PoleR0 * .8f + .02f, 3.2f);
+        return g;
+    }
+
     /// <summary>An arm leaving the top of the pole, bending out along dir (horizontal, the pole's frame) to `length`.</summary>
     public static void Arm(Ctx c, Transform pole, string name, Vector3 dir, float length)
     {

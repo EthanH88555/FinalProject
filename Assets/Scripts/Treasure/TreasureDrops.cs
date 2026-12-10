@@ -5,7 +5,10 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Drops treasures from the current level's pool on the road now and then (on the NPC traffic lanes, a fair way from the
-/// player), shows them on the minimap and gives them to the player who rides through one.
+/// player), shows them on the minimap and gives them to the player who rides through one. A level's treasures only drop
+/// while that level is played. Treasures with a level-start drop chance (成績單) don't drop that way: when their level
+/// starts, one roll decides whether one drops (once); it is moved near the player instead of taken away when left behind.
+/// Also counts the treasure timers down (TreasureInventory.Tick).
 ///
 /// Like the pause menu it doesn't need to be placed in the scene: in any scene with a MotorcycleController the prefab
 /// Assets/Resources/TreasureSystem.prefab (this + TreasureHUD, made by Tools → 寶物 → 建立寶物資料與道具) is spawned.
@@ -17,7 +20,7 @@ public class TreasureDrops : MonoBehaviour
     [SerializeField] Sprite markerSprite;           // round dot for the minimap
 
     [Header("掉落")]
-    [SerializeField] bool dropsEnabled = false;     // temporarily hide road treasures and their minimap markers
+    [SerializeField] bool dropsEnabled = false;     // temporarily hide road treasures (the level-start drop still happens)
     [SerializeField] int maxOnMap = 3;
     [SerializeField] float firstDropDelay = 8f;
     [SerializeField] Vector2 dropInterval = new(20f, 40f);   // seconds between drops
@@ -40,6 +43,9 @@ public class TreasureDrops : MonoBehaviour
     Minimap minimap;
     float timer;
     readonly List<TreasureData> onMap = new();
+    readonly List<TreasureData> levelStartPool = new();
+    TreasureData pendingDrop;    // won the level-start roll, waiting to be placed
+    float pendingTimer;
 
     // ───────── automatic spawning ─────────
 
@@ -76,18 +82,18 @@ public class TreasureDrops : MonoBehaviour
     {
         TreasureInventory.Changed += RemoveOwned;
         GameProgress.LevelChanged += OnLevelChanged;
+        GameProgress.LevelStarted += RollLevelStart;
     }
 
     void OnDisable()
     {
         TreasureInventory.Changed -= RemoveOwned;
         GameProgress.LevelChanged -= OnLevelChanged;
+        GameProgress.LevelStarted -= RollLevelStart;
     }
 
     void Start()
     {
-        if (!dropsEnabled) return;
-
         var bike = FindAnyObjectByType<MotorcycleController>();
         if (bike) { player = bike.transform; playerRb = bike.GetComponent<Rigidbody>(); }
         var traffic = FindAnyObjectByType<TrafficSystem>();
@@ -109,6 +115,7 @@ public class TreasureDrops : MonoBehaviour
             markers[i] = MakeMarker(i);
         }
         timer = firstDropDelay;
+        if (GameProgress.InLevel) RollLevelStart();
         if (!player) Debug.LogWarning("寶物：場景裡找不到 MotorcycleController，不會掉寶物。");
         if (lanes.Length == 0) Debug.LogWarning("寶物：找不到車流路網（Traffic 物件），不會掉寶物。");
     }
@@ -158,6 +165,7 @@ public class TreasureDrops : MonoBehaviour
 
     void Update()
     {
+        TreasureInventory.Tick(Time.deltaTime);
         if (!player) return;
         Vector3 pp = playerRb ? playerRb.position : player.position;
 
@@ -173,10 +181,26 @@ public class TreasureDrops : MonoBehaviour
                 Remove(i);
                 TreasureInventory.Add(t, TreasureSource.Pickup);
             }
-            else if (flat > removeDistance * removeDistance) Remove(i);
+            else if (flat > removeDistance * removeDistance)
+            {
+                if (pk.Treasure.levelStartDropChance > 0f) Place(i, pk.Treasure, pp, minDistance, maxDistance);   // don't lose it
+                else Remove(i);
+            }
         }
 
-        if (!dropsEnabled || lanes.Length == 0) return;
+        if (!GameProgress.InLevel || lanes.Length == 0) return;
+
+        if (pendingDrop)
+        {
+            pendingTimer -= Time.deltaTime;
+            if (pendingTimer <= 0f)
+            {
+                if (TryDrop(pp, minDistance, maxDistance, pendingDrop, true)) pendingDrop = null;
+                else pendingTimer = 1f;   // no room yet: try again
+            }
+        }
+
+        if (!dropsEnabled) return;
         timer -= Time.deltaTime;
         if (timer > 0f) return;
         timer = Random.Range(dropInterval.x, dropInterval.y);
@@ -207,19 +231,30 @@ public class TreasureDrops : MonoBehaviour
 
     // ───────── dropping ─────────
 
-    /// <summary>Puts a treasure from the current level's pool on a lane between near and far metres away.</summary>
-    public bool TryDrop(Vector3 around, float near, float far)
+    /// <summary>
+    /// Puts a treasure on a lane between near and far metres away: the given one, or one drawn from the current
+    /// level's pool. Does nothing while drops are switched off, unless forced.
+    /// </summary>
+    public bool TryDrop(Vector3 around, float near, float far, TreasureData item = null, bool force = false)
     {
-        if (!dropsEnabled) return false;
+        if (!dropsEnabled && !force) return false;
 
         int slot = -1;
         for (int i = 0; i < pickups.Length; i++) if (pickups[i] && !pickups[i].gameObject.activeSelf) { slot = i; break; }
         if (slot < 0 || lanes.Length == 0) return false;
 
-        var db = TreasureDatabase.Load();
-        var t = db ? db.Draw(GameProgress.Level, onMap) : null;
+        var t = item;
+        if (!t)
+        {
+            var db = TreasureDatabase.Load();
+            t = db ? db.Draw(GameProgress.Level, onMap) : null;
+        }
         if (!t) return false;   // this level's pool is used up
+        return Place(slot, t, around, near, far);
+    }
 
+    bool Place(int slot, TreasureData t, Vector3 around, float near, float far)
+    {
         // the lanes that come within reach
         nearLanes.Clear();
         nearEnd.Clear();
@@ -250,7 +285,7 @@ public class TreasureDrops : MonoBehaviour
             if (dist < near || dist > far || TooClose(pos)) continue;
 
             pickups[slot].Show(t, pos + Vector3.up * .02f);
-            onMap.Add(t);
+            if (!onMap.Contains(t)) onMap.Add(t);
             return true;
         }
         return false;
@@ -292,18 +327,35 @@ public class TreasureDrops : MonoBehaviour
         pk.Hide();
     }
 
-    // got it another way (a level reward): take the copy off the road
+    // got it another way (a level reward) and can't take another: take the copy off the road
     void RemoveOwned()
     {
         for (int i = 0; i < pickups.Length; i++)
-            if (pickups[i] && pickups[i].gameObject.activeSelf && TreasureInventory.Owns(pickups[i].Treasure)) Remove(i);
+            if (pickups[i] && pickups[i].gameObject.activeSelf && !TreasureInventory.CanReceive(pickups[i].Treasure)) Remove(i);
     }
 
-    // a new level drops from its own pool
+    // a new level drops from its own pool: the last level's treasures leave the road
     void OnLevelChanged()
     {
         for (int i = 0; i < pickups.Length; i++)
             if (pickups[i] && pickups[i].gameObject.activeSelf) Remove(i);
+        pendingDrop = null;
         timer = firstDropDelay;
+    }
+
+    // the level starts: one roll for each treasure that drops only this way (成績單: 60 %)
+    void RollLevelStart()
+    {
+        pendingDrop = null;
+        var db = TreasureDatabase.Load();
+        if (!db) return;
+        db.LevelStartDrops(GameProgress.Level, levelStartPool);
+        foreach (var t in levelStartPool)
+        {
+            if (Random.value * 100f >= t.levelStartDropChance || !TreasureInventory.CanReceive(t)) continue;
+            pendingDrop = t;
+            pendingTimer = firstDropDelay;
+            break;
+        }
     }
 }

@@ -45,6 +45,7 @@ public class TrafficSystem : MonoBehaviour
         public bool active;
         public int seg = -1, next = -1, after = -1, hint;
         public float s, speed, factor, lateral, baseLateral, halfLen, halfW;
+        public float bikeShift;   // a bicycle: how much of lateral / baseLateral is the lane's bikeShift (see BikeShift)
         public float accMax, decComf, headway, minGap;
         public Vector3 pos, fwd;
         public float enterTime, waitSince = -1f, stillTime, blockedTime;
@@ -430,6 +431,8 @@ public class TrafficSystem : MonoBehaviour
             c.lateral = c.view.bicycle ? (outer ? Rand(.95f, 1.3f) : Rand(.6f, 1f))
                 : c.view.scooter ? (outer ? Rand(.5f, 1.1f) : Rand(-.6f, .6f)) : Rand(-.15f, .15f);
             c.baseLateral = c.lateral;
+            c.bikeShift = 0f;
+            BikeShift(c, sg);
             c.speed = Desired(c, seg) * Rand(.5f, .9f);
             c.enterTime = Time.time; c.waitSince = -1f; c.stillTime = 0f; c.blockedTime = 0f; c.mayGo = true;
             c.passing = false; c.passAround = null; c.latVel = 0f; c.nextPassTry = 0f;
@@ -440,6 +443,19 @@ public class TrafficSystem : MonoBehaviour
             return true;
         }
         return false;
+    }
+
+    // a bicycle where its lane says bicycles ride further over (the campus avenue's cycle lanes, 進出校園的腳踏車只騎自行車道):
+    // moved over by the change since last frame, its usual place too. In the same lane as the cars, so it still queues at
+    // the junctions with them; along the avenue it is far enough to the side that neither holds the other up.
+    void BikeShift(Car c, TrafficNetwork.Segment sg)
+    {
+        if (!c.view.bicycle) return;
+        float sh = sg.bikeShift == null ? 0f : TrafficNetwork.SampleValue(sg.bikeShift, sg.d, c.s, c.hint);
+        float d = sh - c.bikeShift;
+        if (d == 0f) return;
+        c.lateral += d; c.baseLateral += d; c.bikeShift = sh;
+        if (c.passing) c.passTarget += d;
     }
 
     void Despawn(Car c)
@@ -508,6 +524,7 @@ public class TrafficSystem : MonoBehaviour
         var segs = network.segments;
         var sg = segs[c.seg];
         float remain = sg.length - c.s;
+        BikeShift(c, sg);
 
         // too far away, or stuck for long out of sight: start again somewhere nearer
         float distPlayer = FlatDist(c.pos, playerPos);

@@ -150,7 +150,7 @@ public static class TrafficBuilder
         switch (r.Name)
         {
             case "神農路":
-                if (j == "S") return 12.2f;
+                if (j == "S") return 15.45f;   // 三興路 has no sidewalks since 2026/12/9: crosswalk and stop line 3.25 m further out
                 if (j == "C") return 17.45f;
                 if (j == "B") return 17.45f;
                 if (j == "Gate") return 12.5f;
@@ -256,6 +256,29 @@ public static class TrafficBuilder
 
     static Vector3 V3(Vector2 v) => new Vector3(v.x, 0f, v.y);
 
+    // 進出校園的腳踏車只騎自行車道 (小組決定 2026/12/10): along the avenue (the bridge too) bicycles and e-bikes ride in its
+    // cycle lanes, b 7.5–11.5 each side, not in the car lanes. They share the cars' campus lanes (so they still queue with
+    // them at the 大學路 junction and the crossroad), moved over by bikeShift: from the gate (a 24–34, past the gatehouses
+    // at a 19–23) to just short of the crossroad (a 318–308), at b ±BikeLaneB; past the bus stop on the west side
+    // (shelter and island out to b -9.75, a 218–227) a metre further out.
+    const float BikeLaneB = 9.6f, BikeBusStopB = 10.6f, BikeLat = 1.1f;   // BikeLat: where a bicycle rides in its lane (.95–1.3)
+
+    static float[] CampusBikeShift(TrafficNetwork.Segment sg)
+    {
+        var sh = new float[sg.p.Length];
+        for (int i = 0; i < sh.Length; i++)
+        {
+            var q = sg.p[i];
+            float b = q.x * Cos - (q.z - 150f) * Sin, a = q.x * Sin + (q.z - 150f) * Cos - RingZ;
+            float w = Mathf.Min(Mathf.InverseLerp(24f, 34f, a), Mathf.InverseLerp(318f, 308f, a));
+            if (w <= 0f) continue;
+            float target = b > 0f ? BikeLaneB   // the bus stop is on the west side only
+                : Mathf.Lerp(BikeLaneB, BikeBusStopB, Mathf.Min(Mathf.InverseLerp(206f, 213f, a), Mathf.InverseLerp(239f, 232f, a)));
+            sh[i] = w * Mathf.Max(0f, target - Mathf.Abs(b) - BikeLat);
+        }
+        return sh;
+    }
+
     // into the campus: from the junction (Daxue frame x' 3, z' 23) round the east side, up the avenue, right at the
     // crossroad and out along its east arm
     static List<Vector3> CampusInPath() => Join(
@@ -332,18 +355,18 @@ public static class TrafficBuilder
         float[] stops =
         {
             139.5f,                     // crosswalk across 神農路 at Daxue Rd
-            91.1f, 89.3f, 73.7f, 71.9f, // gate junction: crosswalk across 神農路 / side-street sidewalk, crosswalk across the side street
-            7.8f, -7.8f,                // origin: crosswalk across 神農一街／二街
-            -58.25f, -60.5f, -81.5f, -83.75f,   // B
-            -120f,                      // T
-            -176.75f, -179f, -200f, -202.25f, // C
-            -233f, -234f, -235.25f, -245.75f, -247f, -248f,         // S
+            91.1f, 90.35f, 72.65f, 71.9f, // gate junction: crosswalk across 神農路 / side-street sidewalk, crosswalk across the side street (rounded corners since 2026/12/10: wait 1.25 m in, like C)
+            8.6f, -8.6f,                // origin: crosswalk across 神農一街／二街 (rounded corners since 2026/12/10: wait 1.25 m in, like C)
+            -58.25f, -59.5f, -82.5f, -83.75f,   // B (rounded corners since 2026/12/10, like C)
+            // (T, the mid-block crosswalk at z -120 in front of 艾絲: nobody crosses there, 2026/12/9)
+            -176.75f, -178f, -201f, -202.25f, // C (rounded corners: people wait 1.25 m in from the side street's edge, clear of the arc)
+            -229.75f, -231f, -250f, -251.25f, // S (like C since 2026/12/9: rounded corners, no sidewalks on 三興路)
             -262f,
         };
         var sideCrossings = new (float z0, float z1, string sig, string name)[]
         {
-            (89.3f, 73.7f, null, "校門路口橫向道路"), (7.8f, -7.8f, null, "原點側街"), (-60.5f, -81.5f, "B", "公園路北"),
-            (-179f, -200f, "C", "公園路南"), (-235.25f, -245.75f, "S", "三興路"),
+            (90.35f, 72.65f, null, "校門路口橫向道路"), (8.6f, -8.6f, null, "原點側街"), (-59.5f, -82.5f, "B", "公園路北"),
+            (-178f, -201f, "C", "公園路南"), (-231f, -250f, "S", "三興路"),
         };
         foreach (int s in new[] { -1, 1 })
         {
@@ -365,7 +388,7 @@ public static class TrafficBuilder
         var across = new (float z, string sig, string name)[]
         {
             (139.5f, "Daxue", "大學路口"), (91.1f, null, "校門路口_北"), (71.9f, null, "校門路口_南"), (-58.25f, "B", "B_北"), (-83.75f, "B", "B_南"),
-            (-120f, null, "T_公園旁"), (-176.75f, "C", "C_北"), (-202.25f, "C", "C_南"), (-233f, "S", "S_北"), (-248f, "S", "S_南"),
+            (-176.75f, "C", "C_北"), (-202.25f, "C", "C_南"), (-229.75f, "S", "S_北"), (-251.25f, "S", "S_南"),
         };
         foreach (var (z, sig, name) in across)
         {
@@ -378,8 +401,7 @@ public static class TrafficBuilder
         {
             lines.Add(new PedLine { A = new Vector2(s * WalkX, 91.1f), B = new Vector2(s * 60f, 91.1f), HalfWidth = .8f });
             lines.Add(new PedLine { A = new Vector2(s * WalkX, 71.9f), B = new Vector2(s * 60f, 71.9f), HalfWidth = .8f });
-            lines.Add(new PedLine { A = new Vector2(s * WalkX, -234f), B = new Vector2(s * 48f, -234f), HalfWidth = .45f });
-            lines.Add(new PedLine { A = new Vector2(s * WalkX, -247f), B = new Vector2(s * 48f, -247f), HalfWidth = .7f });
+            // 三興路 has had no sidewalks since 2026/12/9: nobody walks along it
         }
 
         // 大學路 and the campus gate (Daxue frame): students walk out of the gate, past the roundabout, across 大學路 and
@@ -490,6 +512,8 @@ public static class TrafficBuilder
                             speed = r.Speed, laneIndex = li, laneCount = r.Lanes.Length, rank = r.Rank,
                             node = to?.Index ?? -1, sink = to == null,
                             signalGroup = to != null && Signalled(to.Key) ? (r.Name == MainRoadAt(to.Key) ? 0 : 1) : -1,
+                            // 大學路's two middle lanes (between the islands): no scooters, they keep to the side lanes (小組決定 2026/12/10)
+                            noScooter = r.Name == "大學路" && li == 0,
                         };
                         SetLine(sg, Line(p0, p1, 4f));
                         ids[li] = segs.Count; segs.Add(sg);
@@ -551,14 +575,20 @@ public static class TrafficBuilder
                     // nothing marked for this lane here (e.g. a corner with only one way on): straight on if there is one, else what there is
                     if (chosen.Count == 0 && n.Key != "Origin")
                         chosen = options.Any(o => o.turn == Turn.Straight) ? options.Where(o => o.turn == Turn.Straight).ToList() : options;
+                    // a left turn goes into the inner lane; into 大學路 also into its side lane, the only one a scooter may use
+                    var moves = new List<((Road, int) outKey, int[] targets, Vector3 hout, Turn turn, int ti)>();
                     foreach (var (outKey, targets, hout, turn) in chosen)
                     {
-                        int ti = turn == Turn.Left || turn == Turn.UTurn ? 0 : turn == Turn.Right ? targets.Length - 1 : Mathf.Min(li, targets.Length - 1);
+                        moves.Add((outKey, targets, hout, turn, turn == Turn.Left || turn == Turn.UTurn ? 0 : turn == Turn.Right ? targets.Length - 1 : Mathf.Min(li, targets.Length - 1)));
+                        if (turn == Turn.Left && outKey.Item1.Name == "大學路" && targets.Length > 1) moves.Add((outKey, targets, hout, turn, targets.Length - 1));
+                    }
+                    foreach (var (outKey, targets, hout, turn, ti) in moves)
+                    {
                         var lout = segs[targets[ti]];
                         bool major = signal || r.Rank == maxRank;
                         var c = new TrafficNetwork.Segment
                         {
-                            name = $"{n.Key}_{r.Name}_{li}_{turn}_{outKey.Item1.Name}",
+                            name = $"{n.Key}_{r.Name}_{li}_{turn}_{outKey.Item1.Name}{(ti > 0 && turn == Turn.Left ? "_外側" : "")}",
                             connection = true, node = n.Index, turn = turn,
                             level = major ? (turn == Turn.Left || turn == Turn.UTurn ? 1 : 2) : 0,
                             next = new[] { targets[ti] },
@@ -673,6 +703,7 @@ public static class TrafficBuilder
         }
 
         foreach (var sg in segs) sg.busy = Busy(sg.p[sg.p.Length / 2]);
+        foreach (var sg in segs) if (sg.name == "圓環_進校園" || sg.name == "圓環_出校園") sg.bikeShift = CampusBikeShift(sg);
         foreach (var e in edges) e.busy = PedBusy(e.p[e.p.Length / 2]);
 
         var net = ScriptableObject.CreateInstance<TrafficNetwork>();
@@ -717,7 +748,21 @@ public static class TrafficBuilder
     {
         float chord = Vector3.Distance(p0, p3);
         float k = turn == Turn.Straight ? chord / 3f : turn == Turn.UTurn ? chord * .9f + 2.5f : chord * .42f;
-        Vector3 p1 = p0 + h0 * k, p2 = p3 - h1 * k;
+        float k0 = k, k1 = k;
+        if (turn == Turn.Left || turn == Turn.Right)
+        {
+            // keep each handle short of where the two tangents meet: a long handle on a lopsided turn (long run along
+            // one road, short step into the other) made the curve bow the wrong way first, e.g. 1 m towards the refuge
+            // islands on 大學路 before turning into the roundabout (2026/12/9). Even turns are unchanged (.42 chord < .9 reach)
+            float den = h0.x * h1.z - h0.z * h1.x;
+            if (Mathf.Abs(den) > .05f)
+            {
+                Vector3 d = p3 - p0;
+                float a = (d.x * h1.z - d.z * h1.x) / den, b = (h0.x * d.z - h0.z * d.x) / den;   // p0 + a h0 = p3 - b h1
+                if (a > 0f && b > 0f) { k0 = Mathf.Min(k, .9f * a); k1 = Mathf.Min(k, .9f * b); }
+            }
+        }
+        Vector3 p1 = p0 + h0 * k0, p2 = p3 - h1 * k1;
         int n = Mathf.Max(4, Mathf.CeilToInt((chord + k) / 1f));
         var pts = new List<Vector3>();
         for (int i = 0; i <= n; i++)

@@ -30,7 +30,7 @@ using Object = UnityEngine.Object;
 ///   東側 校門十字路口 → 大學路：空地（還沒有照片）
 ///   西側 公園路南（C）往北：4 層紅磚拱廊大樓                                       z -179 ~ -113
 ///   東側 公園旁：兩層樓小吃店＋後面的 6 樓大樓、鳳梨田                              z -123 ~ -176
-///   C–S 之間：西側 6 樓公寓＋空地；東側轉角塔樓、食凡捲餅、空地
+///   C–S 之間：西側 6 樓公寓＋空地；東側轉角塔樓、食凡捲餅、空地；街區後面一直到富農路旁的農地（ShennongShopsBuilder.SanxingBlock.cs）
 ///   三興路（S）東北角：萊爾富（轉角一層店面，6 層斜屋頂大樓退在空地後方）；東南角：草地
 ///
 /// 產生的東西放在 Assets/Prefabs/ShennongShops.prefab（網格在 Assets/Road/Meshes/ShennongShops_Meshes.asset），
@@ -189,6 +189,7 @@ public static partial class ShennongShopsBuilder
 
         LoadW4Materials();
         LoadYunongMaterials();
+        LoadSanxingBlockMaterials();
         treePf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Tree.prefab");
         benchPf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/StoneBench.prefab");
     }
@@ -282,7 +283,14 @@ public static partial class ShennongShopsBuilder
     static void SevenElevenMenu() => RebuildOneBuilding("W1_B到原點_西側", SevenElevenName, BuildSevenEleven);
 
     [MenuItem("Tools/神農路/重建萊爾富大樓")]
-    static void HiLifeMenu() => RebuildOneBuilding("S_三興路路口", HiLifeName, BuildHiLife);
+    static void HiLifeMenu()
+    {
+        RebuildOneBuilding("S_三興路路口", HiLifeName, BuildHiLife);
+        // the forecourt in front of the store and the lot north of it end where the store's Shennong Rd front does
+        RebuildOneBuilding("S_三興路路口", "Forecourt", HiLifeForecourt);
+        rng ??= new System.Random(20261130);
+        RebuildOneBuilding("S_三興路路口", HiLifeLotName, HiLifeLot);
+    }
 
     // Rebuilds one building in place (same parent, same sibling index) and swaps its mesh in the mesh asset;
     // the rest of the prefab is untouched. The builder must not draw random numbers.
@@ -365,6 +373,7 @@ public static partial class ShennongShopsBuilder
             }
             BuildGateEastCarPark(Group("E4_校門路口東段_停車場", root.transform));
             BuildYunongBlock(Group(YunongGroupName, root.transform));   // own random numbers
+            BuildSanxingBlock(Group(SanxingBlockGroupName, root.transform));   // own random numbers (the corner tower is in it)
             FreezeFont();
             SavePrefab(root);
         }
@@ -1111,11 +1120,12 @@ public static partial class ShennongShopsBuilder
     }
 
     // forecourt slab between the sidewalk and the buildings (same height as the sidewalk)
-    static void Forecourt(Transform parent, int side, float zA, float zB, float xOut, Material m = null, string name = "Forecourt")
+    static Bld Forecourt(Transform parent, int side, float zA, float zB, float xOut, Material m = null, string name = "Forecourt")
     {
         var b = NewBuilding(parent, name, side, WalkEdge, zA, zB, xOut - WalkEdge);
         b.Mb.Box(m ?? concrete, 0f, 0f, 0f, b.L, Walk, b.D);
         Finish(b, Walk);
+        return b;
     }
 
     // ───────────────────────── W1: west, B (Park Rd North) → origin ─────────────────────────
@@ -3100,44 +3110,8 @@ public static partial class ShennongShopsBuilder
 
     static void BuildCToS(Transform g)
     {
-        // east: the narrow corner tower house with a fenced yard, then the wrap shop (the Hi-Life on the Sanxing Rd corner is in BuildSanxingCorner)
-        {
-            var b = NewBuilding(g, "轉角塔樓", 1, 18.6f, -207.5f, -202f, 7f);
-            var mb = b.Mb; float L = b.L, D = b.D;
-            float fh = 3.1f, top = 4 * fh;
-            mb.Box(greyTile, 0f, 0f, 0f, L, top, D);
-            ShutterDoor(mb, 1.2f, L - .8f, Walk, 2.7f, -.02f);
-            for (int fl = 1; fl < 4; fl++)
-            {
-                float y = fl * fh;
-                mb.Box(trim, -.25f, y - .1f, -.25f, L + .25f, y + .12f, D + .25f);       // floor bands round the tower
-                Window(mb, L * .5f - .7f, y + .8f, 1.4f, 1.5f, 3, trim);
-                Grille(mb, L * .5f - .7f, y + .8f, 1.4f, 1.5f);
-                for (int f = 1; f < 3; f++)
-                {
-                    mb.Push(Face(f, L, D));
-                    Window(mb, D * .5f - .6f, y + .8f, 1.2f, 1.4f, 2, trim);
-                    mb.Pop();
-                }
-                mb.Box(stone, -.2f, y, -.2f, .25f, y + fh, .25f);                     // corner piers
-                mb.Box(stone, L - .25f, y, -.2f, L + .2f, y + fh, .25f);
-            }
-            // set-back top floor with a sloping pergola roof
-            mb.Box(greyTile, .6f, top, 1f, L - .6f, top + 2.6f, D - .5f);
-            mb.Box(trim, -.2f, top, -.2f, L + .2f, top + .25f, D + .2f);
-            Railing(mb, 0f, L, top + .25f, .1f, .9f);
-            mb.QuadFacing(steel, new(-.4f, top + 2.6f, -.8f), new(-.4f, top + 3.4f, D * .6f), new(L + .4f, top + 3.4f, D * .6f), new(L + .4f, top + 2.6f, -.8f), Vector3.up);
-            mb.QuadFacing(steel, new(-.4f, top + 2.58f, -.8f), new(-.4f, top + 3.38f, D * .6f), new(L + .4f, top + 3.38f, D * .6f), new(L + .4f, top + 2.58f, -.8f), Vector3.down);
-            mb.Box(greyTile, L * .3f, top + 2.6f, D * .55f, L * .7f, top + 4.2f, D * .75f);   // little lookout on top
-            // low wall + railing fence round the corner yard
-            mb.Box(stone, -1.6f, 0f, -1.9f, L + .2f, .7f, -1.6f);
-            mb.Box(stone, -1.9f, 0f, -1.9f, -1.6f, .7f, D);
-            Railing(mb, -1.6f, L + .2f, .7f, -1.75f, .9f, .1f, .12f);
-            mb.Push(Face(1, L, D));
-            Railing(mb, 0f, D + 1.75f, .7f, 1.75f, .9f, .1f, .12f);
-            mb.Pop();
-            Finish(b, top + 2.6f);
-        }
+        // east: 食凡捲餅 (the corner tower north of it is built with the block behind, BuildSanxingBlock; the Hi-Life on the
+        // Sanxing Rd corner is in BuildSanxingCorner)
         {
             // 食凡捲餅 (Chivien's), after its street-view photo: a one-storey shop with a rolling shutter half down over glass
             // doors, under a big beige billboard that also wraps the north side (where the name sits in a framed square)
@@ -3229,7 +3203,7 @@ public static partial class ShennongShopsBuilder
     // North-east corner, after the street-view photos: south of 食凡捲餅 a weedy lot, then the Hi-Life (萊爾富) on the
     // corner, its six-storey tower standing back behind the lot. South-east corner: a weedy lot.
 
-    static void WeedLot(Transform g, string name, float zA, float zB, float depth, int n)
+    static Bld WeedLot(Transform g, string name, float zA, float zB, float depth, int n)
     {
         var lot = NewBuilding(g, name, 1, WalkEdge, zA, zB, depth);
         lot.Mb.Box(grassLot, 0f, 0f, 0f, lot.L, .04f, lot.D);
@@ -3242,12 +3216,17 @@ public static partial class ShennongShopsBuilder
         }
         Finish(lot, Vector3.zero, Vector3.zero);
         Object.DestroyImmediate(lot.Go.GetComponent<BoxCollider>());
+        return lot;
     }
+
+    const string HiLifeLotName = "空地_萊爾富北側";
+    static Bld HiLifeForecourt(Transform g) => Forecourt(g, 1, -231.7f, HiLifeNorth, 18.2f);
+    static Bld HiLifeLot(Transform g) => WeedLot(g, HiLifeLotName, HiLifeNorth, -214.6f, 8.5f, 18);
 
     static void BuildSanxingCorner(Transform g)
     {
-        Forecourt(g, 1, -231.7f, -225.2f, 18.2f);
-        WeedLot(g, "空地_萊爾富北側", -225.2f, -214.6f, 8.5f, 18);
+        HiLifeForecourt(g);
+        HiLifeLot(g);
         BuildHiLife(g);
         WeedLot(g, "空地_東南角", -266f, -249.3f, 22f, 26);
     }
@@ -3273,18 +3252,22 @@ public static partial class ShennongShopsBuilder
     }
 
     // The Hi-Life on the north-east corner of Sanxing Rd, after its street-view photos. The store is a one-storey strip
-    // along Sanxing Rd (6 m on Shennong Rd, 20 m on Sanxing Rd) on a stacked-stone base, its rounded fascia (white, pink
-    // stripe, thin blue line) wrapping the corner, the heart logo on the Sanxing Rd side; the door is on Sanxing Rd near
-    // the corner, up three steps with red edges. The six-storey tower (beige tiles, dark brown quoins, white window cages
+    // along Sanxing Rd (10 m on Shennong Rd, 20 m on Sanxing Rd) on a stacked-stone base, its rounded fascia (white, pink
+    // stripe, thin blue line) wrapping the corner, the heart logo on the Sanxing Rd side. Two doors (photos 2026/12/9):
+    // on Shennong Rd between two windows, up four steps with orange nosings; on Sanxing Rd near the corner, level with a
+    // tiled landing that ramps down to the pavement, an ATM sign beside it and a railed seating terrace further east
+    // (the Shennong Rd front was 6 m with a window only; the photo shows window, door, window). The six-storey tower (beige tiles, dark brown quoins, white window cages
     // on the Sanxing Rd face, hipped roof with wide eaves and a roof house) stands 7 m back from Shennong Rd, behind the
     // weedy lot, and runs 10 m further north than the store. Pole signs: one in the lot north of the store, one on the
     // Sanxing Rd pavement. Local frame (NewBuilding): x along Shennong Rd, 0 = the store's north end, L = the corner;
     // z away from Shennong Rd (z 0 = the store front). Draws no random numbers.
     const string HiLifeName = "萊爾富大樓";
+    const float HiLifeNorth = -221.2f;   // the store's north end on Shennong Rd (the corner is at z -231.2)
+    const float ApronW = 1.05f, ApronY = .05f;   // concrete apron on 三興路 out to the asphalt (z -232.25), its height
 
     static Bld BuildHiLife(Transform parent)
     {
-        var b = NewBuilding(parent, HiLifeName, 1, 18f, -231.2f, -225.2f, 20f);
+        var b = NewBuilding(parent, HiLifeName, 1, 18f, -231.2f, HiLifeNorth, 20f);
         var mb = b.Mb;
         float L = b.L, D = b.D;
         const float baseH = .45f, glassTop = 3.15f, bandB = 3.3f, bandT = 4.3f, podium = 4.45f, fh = 3.1f;
@@ -3305,32 +3288,68 @@ public static partial class ShennongShopsBuilder
             mb.Box(wallWhite, x0, glassTop, 0f, x1, bandB, .3f);
         }
         void Pier(float x0, float x1) => mb.Box(wallWhite, x0, f0, -.04f, x1, bandB, .3f);
-        // Shennong Rd face: a window over the stone base, a stone corner pier
-        Pier(0f, .4f); Base(.4f, L - .8f);
+        // Shennong Rd face: a window, the front door up four steps with orange nosings, a window over a stone planter
+        const float dx0 = 3.8f, dx1 = 6.9f, sx0 = 3.5f, sx1 = 7.2f;     // door glazing; steps
+        mb.Box(stoneVeneer, 0f, 0f, -.08f, .5f, bandB, .3f);
+        Base(.5f, 3.4f); Pier(3.4f, dx0);
+        GlassFront(mb, dx0, dx1, f0, glassTop, .25f, .78f, storeGlass);                      // double door and side lights
+        mb.Box(wallWhite, dx0, glassTop, 0f, dx1, bandB, .3f);
+        mb.Box(hlRed, dx0 + .35f, glassTop - .5f, .17f, dx1 - .35f, glassTop - .15f, .19f);     // promotion banner over the door
+        mb.Box(signWhite, dx0 + .15f, f0 + .4f, .17f, dx0 + .6f, f0 + 1.9f, .19f);             // posters on the side lights
+        mb.Box(signWhite, dx1 - .6f, f0 + .4f, .17f, dx1 - .15f, f0 + 1.9f, .19f);
+        mb.Box(stoneVeneer, dx1, 0f, -.08f, dx1 + .5f, bandB, .3f);
+        Base(dx1 + .5f, L - .8f);
         mb.Box(stoneVeneer, L - .8f, 0f, -.08f, L, bandB, .3f);
+        for (int i = 0; i < 4; i++)
+        {
+            float y = Walk + baseH * (i + 1) / 4f, z0 = -1.24f + i * .31f;
+            mb.Box(granite, sx0, 0f, z0, sx1, y, 0f);
+            mb.Box(signOrange, sx0, y - .05f, z0 - .004f, sx1, y + .003f, z0 + .07f);            // orange nosings
+        }
+        foreach (float rx in new[] { sx0 + .08f, sx1 - .08f })                                   // handrails, sloping with the steps
+        {
+            mb.Box(steel, rx - .03f, 0f, -1.17f, rx + .03f, Walk + .9f, -1.11f);
+            mb.Box(steel, rx - .03f, f0 - .05f, -.12f, rx + .03f, f0 + .9f, -.06f);
+            var a = new Vector3(rx, Walk + .9f, -1.14f); var c = new Vector3(rx, f0 + .9f, -.09f);
+            mb.Push(Matrix4x4.TRS(a, Quaternion.LookRotation(c - a), Vector3.one));
+            mb.Box(steel, -.03f, -.03f, 0f, .03f, .03f, (c - a).magnitude);
+            mb.Pop();
+        }
+        mb.Box(stoneVeneer, dx1 + .6f, 0f, -.8f, L - .15f, .75f, -.05f);                        // planter under the south window
+        for (int i = 0; i < 4; i++) mb.Box(leaf, dx1 + .75f + i * .55f, .75f, -.7f, dx1 + 1.2f + i * .55f, 1.3f - (i % 2) * .2f, -.15f);
         mb.Box(wallWhite, 0f, f0, 0f, .3f, podium, tz0 + .2f);                              // north end, facing the lot
         mb.Box(wallWhite, tx1, f0, D - .3f, L, podium, D);                                   // back end
         // Sanxing Rd face (face 2: facade x = 0 at the corner, D at the back)
-        mb.Push(Face(2, L, D));
+        var sanxing = Face(2, L, D);
+        mb.Push(sanxing);
         mb.Box(stoneVeneer, 0f, 0f, -.08f, .8f, bandB, .3f);
-        GlassFront(mb, .8f, 4f, f0, glassTop, .25f, 1.6f, storeGlass);                     // the door
-        mb.Box(wallWhite, .8f, glassTop, 0f, 4f, bandB, .3f);
-        mb.Box(signWhite, 3.1f, f0 + .5f, .17f, 3.85f, f0 + 2f, .19f);                       // posters on the glass
-        mb.Box(hlRed, 1f, f0 + 2.1f, .17f, 2.2f, f0 + 2.5f, .19f);
-        for (int i = 0; i < 3; i++)
-        {
-            float y = Walk + baseH * (i + 1) / 3f, z0 = -1.3f + i * .43f;
-            mb.Box(granite, .5f, 0f, z0, 4.3f, y, 0f);
-            mb.Box(hlRed, .5f, y - .07f, z0 - .004f, 4.3f, y - .03f, z0);                       // red edge strips
-        }
-        mb.Box(steel, 4.2f, f0, -1.25f, 4.26f, f0 + .9f, -1.19f);                           // handrail
-        mb.Box(steel, 4.2f, f0 + .85f, -1.25f, 4.26f, f0 + .9f, 0f);
-        Pier(4f, 4.4f); Base(4.4f, 9f); Pier(9f, 9.4f); Base(9.4f, 14f); Pier(14f, 14.4f);
-        GlassFront(mb, 14.4f, 17f, f0, glassTop, .2f, 1.3f, storeGlass);
-        mb.Box(wallWhite, 14.4f, glassTop, 0f, 17f, bandB, .3f);
+        GlassFront(mb, .8f, 2.9f, f0, glassTop, .25f, 1.05f, storeGlass);                    // the side door
+        mb.Box(wallWhite, .8f, glassTop, 0f, 2.9f, bandB, .3f);
+        mb.Box(signGreen, .14f, f0 + 1.45f, -.2f, .7f, f0 + 2.05f, -.08f);                   // ATM sign beside the door
+        GlassFront(mb, 2.9f, 6.4f, f0, glassTop, .2f, 1.2f, storeGlass);
+        mb.Box(wallWhite, 2.9f, glassTop, 0f, 6.4f, bandB, .3f);
+        mb.Box(signWhite, 5.3f, f0 + .5f, .17f, 6.05f, f0 + 2f, .19f);                       // posters on the glass
+        mb.Box(hlRed, 3.1f, f0 + 2.1f, .17f, 4.3f, f0 + 2.5f, .19f);
+        Pier(6.4f, 7.4f);                                                                     // a broad white-tiled pier
+        GlassFront(mb, 7.4f, 17f, f0, glassTop, .2f, 1.6f, storeGlass);                      // the seating area
+        mb.Box(wallWhite, 7.4f, glassTop, 0f, 17f, bandB, .3f);
         mb.Box(wallWhite, 17f, f0, -.04f, D, bandB, .3f);
-        mb.Box(stoneVeneer, 4.7f, 0f, -.9f, 7.6f, .7f, -.05f);                              // planter
-        for (int i = 0; i < 4; i++) mb.Box(leaf, 4.9f + i * .65f, .7f, -.8f, 5.4f + i * .65f, 1.25f - (i % 2) * .2f, -.2f);
+        // 三興路 has no sidewalk (2026/12/9): a concrete apron from the road's edge (z -232.25, 1.05 m out) to the store,
+        // where the scooters park; on it a tiled landing in front of the door, a ramp down east of it, orange edge lines
+        mb.Box(concrete, -1.5f, 0f, -ApronW, D, ApronY, 0f);
+        mb.Box(darkTile, .3f, 0f, -1f, 3.1f, f0, 0f);
+        mb.Box(signOrange, .3f, f0, -1f, 3.1f, f0 + .004f, -.9f);
+        mb.Box(signOrange, .3f, f0, -1f, .4f, f0 + .004f, 0f);
+        mb.QuadFacing(darkTile, new(3.1f, f0, -1f), new(3.1f, f0, 0f), new(6.3f, ApronY, 0f), new(6.3f, ApronY, -1f), Vector3.up);
+        mb.QuadFacing(darkTile, new(3.1f, 0f, -1f), new(3.1f, f0, -1f), new(6.3f, ApronY, -1f), new(6.3f, 0f, -1f), Vector3.back);
+        mb.QuadFacing(signOrange, new(3.1f, f0 + .004f, -1f), new(3.1f, f0 + .004f, -.9f), new(6.3f, ApronY + .004f, -.9f), new(6.3f, ApronY + .004f, -1f), Vector3.up);
+        // seating terrace behind a stainless railing
+        mb.Box(darkTile, 7.3f, 0f, -1f, 17f, f0, 0f);
+        mb.Box(signOrange, 7.3f, f0, -1f, 17f, f0 + .004f, -.9f);
+        Railing(mb, 7.35f, 17f, f0, -.95f, .95f, .12f, 1.2f, steel);
+        mb.Push(Matrix4x4.TRS(new Vector3(7.35f, 0f, -.95f), Quaternion.Euler(0f, -90f, 0f), Vector3.one));
+        Railing(mb, 0f, .9f, f0, 0f, .95f, .12f, 1.2f, steel);
+        mb.Pop();
         mb.Pop();
         mb.Box(concrete, 0f, bandB, 0f, L, podium - .02f, D);                               // store roof
 
@@ -3363,6 +3382,7 @@ public static partial class ShennongShopsBuilder
             mb.Pop();
             HiLifeHeart(b, side, 5.6f, bandT - .38f, -r - .09f, .75f);
             Text(b, "萊爾富", new Vector3(5.6f, bandB + .12f, -r - .095f), new Vector2(1f, .22f), C(0xE60023), side);
+            Text(b, "ATM", new Vector3(.42f, f0 + 1.62f, -.205f), new Vector2(.5f, .2f), Color.white, side);
         }
 
         // ── tower ──
@@ -3462,7 +3482,7 @@ public static partial class ShennongShopsBuilder
             }
         }
         var poleN = new Vector3(-1.6f, 0f, 3f);                                              // in the lot, north of the store
-        var poleS = Face(2, L, D).MultiplyPoint3x4(new Vector3(9.2f, 0f, -3.2f));            // on the Sanxing Rd pavement
+        var poleS = Face(2, L, D).MultiplyPoint3x4(new Vector3(18.6f, 0f, -.55f));           // on the Sanxing Rd apron, east of the terrace
         PoleSign(Matrix4x4.TRS(poleN, Quaternion.Euler(0f, 60f, 0f), Vector3.one));
         PoleSign(Matrix4x4.TRS(poleS, Quaternion.Euler(0f, -40f, 0f), Vector3.one));
         // braces from the north sign back to the tower, like on the photo
@@ -3474,9 +3494,22 @@ public static partial class ShennongShopsBuilder
         var tower = b.Go.AddComponent<BoxCollider>();
         tower.center = new Vector3((tx0 + tx1) * .5f, top * .5f, (tz0 + tz1) * .5f);
         tower.size = new Vector3(TW, top, TD);
-        var steps = b.Go.AddComponent<BoxCollider>();
-        steps.center = new Vector3(L + .65f, f0 * .5f, 2.4f);
-        steps.size = new Vector3(1.3f, f0, 3.8f);
+        // the Shennong Rd steps; on Sanxing Rd (face 2 maps (x', z') to (L - z', x')) the landing, the terrace and the ramp
+        foreach (var (c, sz) in new[] { (new Vector3((sx0 + sx1) * .5f, f0 * .5f, -.62f), new Vector3(sx1 - sx0, f0, 1.24f)),
+                                        (new Vector3(L + .5f, f0 * .5f, 1.7f), new Vector3(1f, f0, 2.8f)),
+                                        (new Vector3(L + .5f, f0 * .5f, 12.15f), new Vector3(1f, f0, 9.7f)) })
+        {
+            var col = b.Go.AddComponent<BoxCollider>();
+            col.center = c; col.size = sz;
+        }
+        {
+            var ramp = new GameObject("Ramp_Collider");
+            ramp.transform.SetParent(b.T, false);
+            float run = 3.2f, rise = f0 - ApronY, ang = Mathf.Atan2(rise, run) * Mathf.Rad2Deg;
+            ramp.transform.localPosition = new Vector3(L + .5f, (f0 + ApronY) * .5f - .1f, 3.1f + run * .5f);
+            ramp.transform.localRotation = Quaternion.Euler(ang, 0f, 0f);
+            ramp.AddComponent<BoxCollider>().size = new Vector3(1f, .2f, Mathf.Sqrt(run * run + rise * rise));
+        }
         foreach (var px in new[] { poleN, poleS })
         {
             var pole = b.Go.AddComponent<BoxCollider>();

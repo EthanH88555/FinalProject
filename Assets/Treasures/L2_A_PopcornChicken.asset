@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63ac10d17cf824a48841e008e71e4171, type: 3}
+  m_Name: L2_A_PopcornChicken
+  m_EditorClassIdentifier: Assembly-CSharp::TreasureData
+  id: L2_A_PopcornChicken
+  displayName: "\u4E2D\u6B63\u96DE\u5834\u7684\u9E79\u9165\u96DE"
+  tier: 1
+  level: 2
+  description: "\u5916\u9001\u4EFD\u6578\u99AC\u4E0A +1\uFF0C\u4E26\u5F97\u5230\u4E00\u5C64\u9165\u8106\u8B77\u76FE\uFF0C\u53EF\u4EE5\u64CB\u4E0B\u4E00\u6B21\u4EFB\u4F55\u78B0\u649E\u3002"
+  oncePerRun: 0
+  levelStartDropChance: 0
+  effect:
+    deliveries: 1
+    duration: 0
+    speed: 0
+    topSpeed: 0
+    acceleration: 0
+    steering: 0
+    hitbox: 0
+    dodge: 0
+    pedestrianSlow: 0
+    hornPushDistance: 0
+    boostTime: 0
+    boostAcceleration: 0
+    shields: 1
+    invincibleTime: 0
+    obstacleBounce: 0
+    obstacleBounceStep: 0
+    pedestrianBounce: 0
+    abilities: 0

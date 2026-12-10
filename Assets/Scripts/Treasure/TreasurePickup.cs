@@ -11,7 +11,7 @@ public class TreasurePickup : MonoBehaviour
     [SerializeField] Renderer beam;                // light column
     [SerializeField] Renderer ring;                // glow on the ground
     [SerializeField] TMPro.TMP_Text[] labels = new TMPro.TMP_Text[0];   // tier letter on the box sides
-    [Tooltip("S, A, B, D")]
+    [Tooltip("S, A, B, C")]
     [SerializeField] Material[] bodyByTier = new Material[4];
     [SerializeField] Material[] beamByTier = new Material[4];
     [SerializeField] Material[] ringByTier = new Material[4];

@@ -37,6 +37,8 @@ public class TrafficNetwork : ScriptableObject
         public float[] crosswalkS;   // distance along it where the crosswalk begins (the near edge of the 4 m band)
         public float busy = 1f;      // how crowded it should be (the shop street out of the roundabout most)
         public bool noScooter;       // lane: scooters may not use it (the campus: 機車不能進校園)
+        public float[] bikeShift;    // lane (per point, or null): how far right of their usual place bicycles ride here (the
+                                     // campus avenue: in its cycle lanes, 進出校園的腳踏車只騎自行車道)
     }
 
     [Serializable]
@@ -83,6 +85,20 @@ public class TrafficNetwork : ScriptableObject
     public PedEdge[] pedEdges = new PedEdge[0];
 
     /// <summary>Point and direction at distance s along a polyline (hint: index to start searching from, updated).</summary>
+    // a value given per point (v, along with p's d) at distance s, near point hint
+    public static float SampleValue(float[] v, float[] d, float s, int hint)
+    {
+        int n = d.Length;
+        if (v == null || v.Length != n || n < 2) return 0f;
+        if (s <= 0f) return v[0];
+        if (s >= d[n - 1]) return v[n - 1];
+        int i = Mathf.Clamp(hint, 0, n - 2);
+        while (i > 0 && d[i] > s) i--;
+        while (i < n - 2 && d[i + 1] < s) i++;
+        float len = d[i + 1] - d[i];
+        return Mathf.LerpUnclamped(v[i], v[i + 1], len > 1e-5f ? (s - d[i]) / len : 0f);
+    }
+
     public static Vector3 Sample(Vector3[] p, float[] d, float s, ref int hint, out Vector3 dir)
     {
         int n = p.Length;

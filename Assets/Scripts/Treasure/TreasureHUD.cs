@@ -4,15 +4,15 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Treasure UI: the list of owned treasures in the top-right corner (with the delivery limit they give) and a banner
-/// at the top when one is found. Part of Assets/Resources/TreasureSystem.prefab (made by Tools → 寶物 → 建立寶物資料與道具).
+/// Treasure UI: the treasures working right now in the top-right corner (with the seconds left or what is still
+/// waiting to be used, and the delivery count) and a banner at the top when one is found. Part of Assets/Resources/TreasureSystem.prefab (made by Tools → 寶物 → 建立寶物資料與道具).
 /// </summary>
 public class TreasureHUD : MonoBehaviour
 {
     [Header("List (top right)")]
     [SerializeField] GameObject listPanel;
     [SerializeField] RectTransform listRows;
-    [SerializeField] GameObject rowTemplate;       // children: Chip (Image) / Letter (TMP), Name (TMP)
+    [SerializeField] GameObject rowTemplate;       // children: Chip (Image) / Letter (TMP), Name (TMP), Status (TMP)
     [SerializeField] TMP_Text summary;
 
     [Header("Banner")]
@@ -22,6 +22,8 @@ public class TreasureHUD : MonoBehaviour
     [SerializeField] float bannerTime = 5f;
 
     readonly List<GameObject> rows = new();
+    readonly List<TMP_Text> statusTexts = new();
+    readonly List<int> statusShown = new();      // what each status text shows now (to set it only when it changes)
     readonly Queue<(TreasureData t, TreasureSource source)> queue = new();
     float bannerClock = -1f;
 
@@ -58,13 +60,18 @@ public class TreasureHUD : MonoBehaviour
             var r = Instantiate(rowTemplate, listRows);
             r.name = "Row";
             rows.Add(r);
+            var st = r.transform.Find("Status");
+            statusTexts.Add(st ? st.GetComponent<TMP_Text>() : null);
+            statusShown.Add(int.MinValue);
         }
         for (int i = 0; i < rows.Count; i++)
         {
             bool on = i < owned.Count;
             rows[i].SetActive(on);
-            if (on) Fill(rows[i].transform, owned[i]);
+            statusShown[i] = int.MinValue;
+            if (on) Fill(rows[i].transform, owned[i].Data);
         }
+        UpdateStatus();
         if (listPanel) listPanel.SetActive(owned.Count > 0);
         RefreshSummary();
     }
@@ -81,7 +88,32 @@ public class TreasureHUD : MonoBehaviour
 
     void RefreshSummary()
     {
-        if (summary) summary.SetText("外送上限 {0} 份", PlayerStats.MaxDeliveries);
+        if (summary) summary.SetText("外送 {0} 份", PlayerStats.Deliveries);
+    }
+
+    // seconds left, or what is still waiting to be used; text is only set when it changes (no garbage per frame)
+    void UpdateStatus()
+    {
+        var owned = TreasureInventory.Owned;
+        for (int i = 0; i < owned.Count && i < statusTexts.Count; i++)
+        {
+            var text = statusTexts[i];
+            if (!text) continue;
+            var o = owned[i];
+            int code;   // what to show: >= 0 seconds, -1000-n bounce %, -1 shield, -2 waiting, -3000-n invincible seconds
+            if (o.InvincibleLeft > 0f) code = -3000 - Mathf.CeilToInt(o.InvincibleLeft);
+            else if (o.Timed) code = Mathf.CeilToInt(o.TimeLeft);
+            else if (o.Shields > 0) code = -1;
+            else if (o.BounceReady) code = -1000 - Mathf.RoundToInt(o.BounceChance * 100f);
+            else code = -2;
+            if (code == statusShown[i]) continue;
+            statusShown[i] = code;
+            if (code >= 0) text.SetText("{0} 秒", code);
+            else if (code <= -3000) text.SetText("無敵 {0} 秒", -3000 - code);
+            else if (code <= -1000) text.SetText("彈開 {0}%", -1000 - code);
+            else if (code == -1) text.SetText("護盾");
+            else text.SetText("待命");
+        }
     }
 
     // ───────── banner ─────────
@@ -107,6 +139,7 @@ public class TreasureHUD : MonoBehaviour
 
     void Update()
     {
+        if (TreasureInventory.Owned.Count > 0) UpdateStatus();
         if (bannerClock < 0f || !banner) return;
         bannerClock += Time.deltaTime;
         float fadeIn = Mathf.Clamp01(bannerClock / .25f);

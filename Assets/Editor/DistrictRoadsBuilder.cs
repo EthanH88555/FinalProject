@@ -100,6 +100,34 @@ public static class DistrictRoadsBuilder
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
         var scene = EditorSceneManager.GetActiveScene();
         if (scene.path != ScenePath) throw new Exception("請先打開 " + ScenePath + " 再執行。");
+        var (count, lights, trees) = BuildPrefabAsset();
+
+        Undo.IncrementCurrentGroup();
+        Undo.SetCurrentGroupName("建立周邊道路與地面");
+        int group = Undo.GetCurrentGroup();
+        var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == InstanceName);
+        if (old) Undo.DestroyObjectImmediate(old);
+        var inst = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath), scene);
+        inst.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+        Undo.RegisterCreatedObjectUndo(inst, "建立周邊道路與地面");
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+
+        return $"周邊道路與地面完成：{count} 條道路、{lights} 支路燈、{trees} 棵樹（{PrefabPath}，{meshes.Count} 個網格存在 {MeshPath}）；場景已存檔。之後請重新產生小地圖。";
+    }
+
+    // Rebuilds only the prefab (and its mesh asset); the scene's instance follows it as long as it has no overrides.
+    // Used when the scene has unsaved changes of someone else's that must not be saved along with it.
+    public static string BuildPrefabOnly()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        var (count, lights, trees) = BuildPrefabAsset();
+        return $"周邊道路 Prefab 重建完成：{count} 條道路、{lights} 支路燈、{trees} 棵樹（{PrefabPath}）；場景沒有存檔。之後請重新產生小地圖。";
+    }
+
+    static (int roads, int lights, int trees) BuildPrefabAsset()
+    {
         LoadAssets();
         rng = new System.Random(20261206);
         meshes.Clear();
@@ -115,6 +143,7 @@ public static class DistrictRoadsBuilder
             rl.localRotation = Quaternion.Euler(0f, 20f, 0f);
             foreach (var r in roads) lights += BuildRoad(r.Local ? rl : rg, r, roads);
             BuildSpecialPieces(rg);
+            BuildCorners(rg, roads);
             BuildBends(rg, roads);
             BuildDaxueExt(root.transform, roads, ref trees);
             trees += BuildGroundCover(Group("Ground", root.transform));
@@ -122,20 +151,7 @@ public static class DistrictRoadsBuilder
             SavePrefab(root);
         }
         finally { Object.DestroyImmediate(root); }
-
-        Undo.IncrementCurrentGroup();
-        Undo.SetCurrentGroupName("建立周邊道路與地面");
-        int group = Undo.GetCurrentGroup();
-        var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == InstanceName);
-        if (old) Undo.DestroyObjectImmediate(old);
-        var inst = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath), scene);
-        inst.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-        Undo.RegisterCreatedObjectUndo(inst, "建立周邊道路與地面");
-        Undo.CollapseUndoOperations(group);
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
-
-        return $"周邊道路與地面完成：{roads.Count} 條道路、{lights} 支路燈、{trees} 棵樹（{PrefabPath}，{meshes.Count} 個網格存在 {MeshPath}）；場景已存檔。之後請重新產生小地圖。";
+        return (roads.Count, lights, trees);
     }
 
     // ───────────────────────── the streets ─────────────────────────
@@ -154,8 +170,8 @@ public static class DistrictRoadsBuilder
                    Lanes = new[] { 3.75f }, Crosswalks = true, Lights = true },
         new Road { Name = "富農路", NS = true, C = FunongX, Hw = 8f, A = BoundS, B = 95f, BarrierA = true, Daxue = true,
                    Lanes = new[] { 3.9f }, Crosswalks = true, Lights = true },
-        new Road { Name = "三興路_西段", C = SZ, Hw = 5f, A = BoundW, B = -50.25f, BarrierA = true, JoinB = true, Crosswalks = true, Lights = true },
-        new Road { Name = "三興路_東段", C = SZ, Hw = 5f, A = 50.25f, B = BoundE, JoinA = true, BarrierB = true, Crosswalks = true, Lights = true },
+        new Road { Name = "三興路_西段", C = SZ, Hw = 5f, A = BoundW, B = -50.25f, BarrierA = true, JoinB = true, Crosswalks = true, Lights = true, Apron = true },   // no sidewalks (2026/12/9, street view)
+        new Road { Name = "三興路_東段", C = SZ, Hw = 5f, A = 50.25f, B = BoundE, JoinA = true, BarrierB = true, Crosswalks = true, Lights = true, Apron = true },
 
         // Park Rd (公園路): from B and C it runs out to a loop round the two parks (the N–S legs at x ±96.7)
         // 公園路北 has no sidewalks (decided 2026/12/6, like 神農一街／二街): asphalt out to |z - BZ| 10.25
@@ -228,19 +244,28 @@ public static class DistrictRoadsBuilder
             {
                 if (r.Apron) break;
                 var others = all.Where(p => Attached(r, p, s)).ToList();
-                var kerbGaps = others.Select(p => (p.C - p.AsphaltHw, p.C + p.AsphaltHw));
-                var walkGaps = others.Select(p => p.IsMain && !p.Apron ? (p.C - p.Hw - p.KerbW, p.C + p.Hw + p.KerbW) : (p.C - p.AsphaltHw, p.C + p.AsphaltHw));
+                // a rounded corner takes over the kerb and sidewalk for the length of its arc
+                float Lo(Road p) => RoundAt(r, s, p, -1);
+                float Hi(Road p) => RoundAt(r, s, p, 1);
+                var kerbGaps = others.Select(p => (p.C - p.AsphaltHw - Lo(p), p.C + p.AsphaltHw + Hi(p)));
+                var walkGaps = others.Select(p => p.IsMain && !p.Apron
+                    ? (p.C - (Lo(p) > 0f ? p.Hw + Lo(p) : p.Hw + p.KerbW), p.C + (Hi(p) > 0f ? p.Hw + Hi(p) : p.Hw + p.KerbW))
+                    : (p.C - p.AsphaltHw - Lo(p), p.C + p.AsphaltHw + Hi(p)));
                 // past an end the kerb and sidewalk turn the corner, unless another street's asphalt is there
                 float Ext(float e, int end, float v0, float v1) =>
                     e > 0f && Occupied(r, end < 0 ? r.A - e : r.B, end < 0 ? r.A : r.B + e, s * v0, s * v1, all) ? 0f : e;
                 float k0 = r.A - Ext(ExtKerb(r.JoinA, r.BarrierA), -1, r.Hw, r.Hw + r.KerbW);
                 float k1 = r.B + (r.Daxue ? 0f : Ext(ExtKerb(r.JoinB, r.BarrierB), 1, r.Hw, r.Hw + r.KerbW));
+                var dc = r.Daxue ? DaxueCorner(r, s) : null;   // rounded into Daxue Rd: both end square at the arc
+                float? ck = dc != null ? null : clipKerb, cw = dc != null ? null : clipWalk;
+                if (dc != null) k1 = DW(dc.T2.x, dc.T2.y).y;
                 foreach (var (lo, hi) in Subtract(k0, k1, kerbGaps))
-                    RRect(mb, r, curb, lo, hi, s * r.Hw, s * (r.Hw + r.KerbW), 0f, KerbH, clipKerb);
+                    RRect(mb, r, curb, lo, hi, s * r.Hw, s * (r.Hw + r.KerbW), 0f, KerbH, ck);
                 float w0 = r.A - Ext(ExtWalk(r.JoinA, r.BarrierA, r.CapA), -1, r.Hw + r.KerbW, r.Outer);
                 float w1 = r.B + (r.Daxue ? 0f : Ext(ExtWalk(r.JoinB, r.BarrierB, r.CapB), 1, r.Hw + r.KerbW, r.Outer));
+                if (dc != null) w1 = k1;
                 foreach (var (lo, hi) in Subtract(w0, w1, walkGaps))
-                    RRect(mb, r, WalkMat(r), lo, hi, s * (r.Hw + r.KerbW), s * r.Outer, 0f, WalkH, clipWalk);
+                    RRect(mb, r, WalkMat(r), lo, hi, s * (r.Hw + r.KerbW), s * r.Outer, 0f, WalkH, cw);
             }
             float capV = r.Apron ? r.Outer : r.Hw + r.KerbW;
             if (r.CapA) RRect(mb, r, curb, r.A - r.KerbW, r.A, -capV, capV, 0f, KerbH, null);
@@ -295,6 +320,106 @@ public static class DistrictRoadsBuilder
         var p = RectPoly(Mathf.Min(x0, x1), Mathf.Max(x0, x1), Mathf.Min(z0, z1), Mathf.Max(z0, z1));
         if (clip.HasValue) p = SouthOf(p, clip.Value);
         mb.Prism(m, p, y0, y1);
+    }
+
+    // ───────────────────────── rounded corners (2026/12/9) ─────────────────────────
+    // Where two streets meet at right angles and at least one has kerbs, each corner is rounded (CornerKit): the kerb
+    // follows an arc tangent to both kerb lines, the old square corner becomes road, the sidewalk follows the arc and
+    // the crosswalks carry on over the new road up to it. The radius goes with the narrower street (half width less
+    // 1 m, 3 … 6 m), so the right turns (TrafficBuilder) keep about 1.5 m or more off the kerb. Not where the shops on
+    // Yunong Rd's west side stand on the corner (文學路), nor on the lanes or the streets in Daxue's frame.
+
+    const float CornerMin = 3f, CornerMax = 6f;
+
+    static float CornerR(Road ns, Road ew, int sx, int sz)
+    {
+        if (!ns.NS || ew.NS || !ns.IsMain || !ew.IsMain || ns.Local || ew.Local || (ns.Apron && ew.Apron)) return 0f;
+        if (ew.Name.StartsWith("文學路")) return 0f;
+        if (ew.C < ns.A - .05f || ew.C > ns.B + .05f || ns.C < ew.A - .05f || ns.C > ew.B + .05f) return 0f;
+        float r = Mathf.Clamp(Mathf.Min(ns.Hw, ew.Hw) - 1f, CornerMin, CornerMax);
+        // both streets carry on past the corner for more than the arc
+        float nsArm = sz > 0 ? ns.B - (ew.C + ew.AsphaltHw) : ew.C - ew.AsphaltHw - ns.A;
+        float ewArm = sx > 0 ? ew.B - (ns.C + ns.AsphaltHw) : ns.C - ns.AsphaltHw - ew.A;
+        return nsArm > r + 1f && ewArm > r + 1f ? r : 0f;
+    }
+
+    // the radius of the corner on side s of r, at the end e (along r) of the crossing street p
+    static float RoundAt(Road r, int s, Road p, int e) => r.NS ? CornerR(r, p, s, e) : CornerR(p, r, e, s);
+
+    static CornerKit Corner(Road ns, Road ew, int sx, int sz, float R) =>
+        new CornerKit(new Vector2(ns.C + sx * ns.AsphaltHw, ew.C + sz * ew.AsphaltHw), new Vector2(0f, sz), new Vector2(sx, 0f), R);
+
+    static float KerbOf(Road a, Road b) => a.Apron ? b.KerbW : b.Apron ? a.KerbW : Mathf.Min(a.KerbW, b.KerbW);
+    static float Reach(Road r) => r.Apron ? 0f : r.KerbW + r.WalkW;
+
+    // the kerb arc, the road filling the old corner and the sidewalk inside the arc
+    static void CornerPieces(MB mb, CornerKit c, float kerb, float out1, float out2, Material walk, float gutterW = 0f)
+    {
+        foreach (var q in c.Band(c.R - kerb, c.R)) mb.Prism(curb, q, 0f, KerbH);
+        if (gutterW > 0f) foreach (var q in c.Band(c.R, c.R + gutterW)) mb.Prism(gutter, q, 0f, RoadY + .002f);
+        mb.Prism(asphalt, c.Wedge(c.R + gutterW), 0f, RoadY);
+        foreach (var half in c.Sidewalk(c.R - kerb, out1, out2)) mb.Prism(walk, half, 0f, WalkH);
+    }
+
+    // more stripes of a crosswalk (bars 0.45 m every 0.85 m, 4 m long) past the kerb line, each as long as the road
+    // under it allows: `first` is the centre of the first new stripe, `step` the way they go, `start` where they start
+    // (along `dir`)
+    static void CornerStripes(MB paint, CornerKit c, Func<float, Vector2> start, Vector2 dir, float first, float step, float limit, float margin = .15f)
+    {
+        for (float v = first; Mathf.Abs(v - first) < limit; v += step)
+        {
+            var s0 = start(v);
+            float len = c.StripeLength(s0, dir, .45f, 4f, margin);
+            if (len >= 1f) paint.Prism(white, CornerKit.Stripe(s0, dir, len, .45f), PaintY0, PaintY1);
+        }
+    }
+
+    static void BuildCorners(Transform parent, List<Road> roads)
+    {
+        var g = Group("轉角", parent);
+        var mb = new MB(); var paint = new MB();
+        int n = 0;
+        foreach (var ns in roads.Where(r => r.NS))
+        foreach (var ew in roads.Where(r => !r.NS))
+        foreach (int sx in new[] { -1, 1 })
+        foreach (int sz in new[] { -1, 1 })
+        {
+            float R = CornerR(ns, ew, sx, sz);
+            if (R <= 0f) continue;
+            var c = Corner(ns, ew, sx, sz, R);
+            CornerPieces(mb, c, KerbOf(ns, ew), Reach(ns), Reach(ew), WalkMat(ns.Apron ? ew : ns));
+            n++;
+            if (!Crosswalk(ns, ew)) continue;
+            int Bars(Road r) => Mathf.FloorToInt(2f * (r.Hw - .6f) / .85f) + 1;
+            // across ns, on its arm sz (as BuildMarkings: from ew.Hw + 0.75 beyond ew's centre, 4 m on)
+            if (!ns.Apron && ArmLen(ns, ew, sz) > ew.Hw + 6.5f)
+            {
+                float near = ew.C + sz * (ew.Hw + .75f);
+                CornerStripes(paint, c, v => new Vector2(ns.C + sx * v, near), new Vector2(0f, sz), (Bars(ns) - 1) * .85f / 2f + .85f, .85f, R + 2f);
+            }
+            if (!ew.Apron && ArmLen(ew, ns, sx) > ns.Hw + 6.5f)
+            {
+                float near = ns.C + sx * (ns.Hw + .75f);
+                CornerStripes(paint, c, v => new Vector2(near, ew.C + sz * v), new Vector2(sx, 0f), (Bars(ew) - 1) * .85f / 2f + .85f, .85f, R + 2f);
+            }
+        }
+        Emit(g, "路面", mb, true);
+        Emit(g, "標線", paint, false);
+    }
+
+    // The corners where a street runs into Daxue Rd (70° on the east side of the mouth, 110° on the west), in Daxue's
+    // frame (x', z'); null where the corner stays square.
+    static readonly Dictionary<string, float> ObtuseR = new Dictionary<string, float> { { "富農路", 20f }, { "裕農路", 12f } };
+
+    static CornerKit DaxueCorner(Road r, int side)
+    {
+        if (!r.Daxue || r.Local || !r.IsMain) return null;
+        // the west corner is obtuse: the right turn from Daxue sweeps in from the stop line, well before the corner, so
+        // the kerb needs a much bigger radius to stay 1.5 m clear of it (fitted to the TrafficBuilder paths, 2026/12/9)
+        float R = side < 0 && ObtuseR.TryGetValue(r.Name, out float big) ? big : Mathf.Clamp(r.Hw - 1f, CornerMin, CornerMax);
+        float x = r.C + side * r.AsphaltHw;   // the street's kerb (or the apron's edge) in world x
+        var k = new Vector2((x - 0f * Sin) / Cos, 0f);
+        return new CornerKit(k, new Vector2(side, 0f), new Vector2(Sin, -Cos), R);
     }
 
     // Lane lines, edge lines, centre line, crosswalks and stop lines (Taiwan style, like the side streets at B and C).
@@ -550,6 +675,14 @@ public static class DistrictRoadsBuilder
             float halfWidth = r.Apron ? r.AsphaltHw : r.Hw + r.KerbW;
             return (r.C - halfWidth, r.C + halfWidth, r.Local);
         }).ToList();
+        // rounded mouths (DaxueCorner): Daxue's kerb and sidewalk stop square where the arcs start (x', so "local")
+        (float, float, bool) Rounded(Road r, (float, float, bool) square)
+        {
+            var w = DaxueCorner(r, -1); var e = DaxueCorner(r, 1);
+            return w != null && e != null ? (w.T1.x, e.T1.x, true) : square;
+        }
+        var kerbGaps = mouths.Select((r, i) => Rounded(r, roadGaps[i])).ToList();
+        walkGaps = mouths.Select((r, i) => Rounded(r, walkGaps[i])).ToList();
         // x' at z' of a side street's line at `c` across it (world x, or x' already for a street in Daxue's frame)
         float MX(Road r, float c, float zp) => r.Local ? c : (c - zp * Sin) / Cos;
         // Crosswalks across Daxue on each side of a mouth, as at the built junction: 4 m wide, bars 0.45 m every 0.85 m
@@ -632,12 +765,12 @@ public static class DistrictRoadsBuilder
         {
             float a = s < 0 ? -DaxueEndW : DaxueOld, b = s < 0 ? -DaxueOld : DaxueEndE;
             mb.Prism(asphalt, RectPoly(a, b, .45f, W - .45f), 0f, RoadY);
-            Gapped(mb, gutter, a, b, 0f, .5f, 0f, RoadY, roadGaps);
-            Gapped(mb, curb, a, b, -k, 0f, 0f, KerbH, roadGaps);
+            Gapped(mb, gutter, a, b, 0f, .5f, 0f, RoadY, kerbGaps);
+            Gapped(mb, curb, a, b, -k, 0f, 0f, KerbH, kerbGaps);
             Gapped(mb, sidewalk, a, b, -k - w, -k, 0f, WalkH, walkGaps);
             mb.Prism(gutter, RectPoly(a, b, W - .5f, W), 0f, RoadY);
             mb.Prism(curb, RectPoly(a, b, W, W + k), 0f, KerbH);
-            mb.Prism(sidewalk, RectPoly(a, b, W + k, W + k + w), 0f, WalkH);
+            // (the north sidewalk, its lamps and the trees along it are CampusFrontageBuilder's since 2026/12/10)
 
             // as on the built part (1+2+1): double yellow centre line; the two islands (kerb 0.2 m, grass on top) with a
             // white edge line 0.3 m off each on the middle road, stopping 1.1 m behind the stop lines at the junctions
@@ -680,6 +813,11 @@ public static class DistrictRoadsBuilder
                 bool Free(float x) => !busy.Any(c => x > c.Item1 - 1f && x < c.Item2 + 1f);
                 for (float x = 125f; x < end - 2f; x += 10f)
                 {
+                    if (z > W)   // the campus side: CampusFrontageBuilder's (the random numbers are still drawn)
+                    {
+                        if (Free(x)) { R(0f, 360f); R(.95f, 1.1f); }
+                        continue;
+                    }
                     if (Free(x))
                     {
                         Place(treePf, t, new Vector3(s * x, WalkH, z), R(0f, 360f), R(.95f, 1.1f));
@@ -697,9 +835,28 @@ public static class DistrictRoadsBuilder
             wall.center = new Vector3(s * ((s < 0 ? DaxueEndW : DaxueEndE) + .5f), 3f, mid);
             wall.size = new Vector3(1f, 6f, W + 2f * (k + w) + 2f);
         }
+        // the rounded corners of each mouth, and the crosswalks carried on over the new road up to the arcs
+        foreach (var r in mouths)
+            foreach (int side in new[] { -1, 1 })
+            {
+                var c = DaxueCorner(r, side);
+                if (c == null) continue;
+                CornerPieces(mb, c, r.Apron ? k : Mathf.Min(k, r.KerbW), k + w, Reach(r), sidewalk, .5f);   // Daxue's gutter goes round too
+                if (Fits(r, side))   // across Daxue: more bars below z' 0.6
+                    CornerStripes(paint, c, z => new Vector2(Near(r, side), z), new Vector2(side, 0f), .6f + .225f - .85f, -.85f, c.R + 3f, .65f);
+                if (!r.Apron && r.Crosswalks)   // across the street, at its top: more bars past its kerb
+                {
+                    int bars = Mathf.FloorToInt(2f * (r.Hw - .6f) / .85f) + 1;
+                    float top = DaxueTop(r);
+                    CornerStripes(paint, c, v => ToDaxue(new Vector2(r.C + side * v, top)), new Vector2(Sin, -Cos),
+                                  (bars - 1) * .85f / 2f + .85f, .85f, c.R + 2f, .65f);
+                }
+            }
         Emit(g, "路面", mb, true);
         Emit(g, "標線與路障", paint, false);
     }
+
+    static Vector2 ToDaxue(Vector2 w) => new Vector2(w.x * Cos - (w.y - DaxueSouth) * Sin, w.x * Sin + (w.y - DaxueSouth) * Cos);
 
     // a strip of Daxue (its own frame) with gaps where world x (or x', for a street in Daxue's frame) falls in the ranges
     static void Gapped(MB mb, Material m, float a, float b, float z0, float z1, float y0, float y1, List<(float, float, bool)> gaps)
@@ -1167,7 +1324,7 @@ public static class DistrictRoadsBuilder
 
     static void SavePrefab(GameObject root)
     {
-        if (AssetDatabase.LoadAssetAtPath<Object>(PrefabPath)) AssetDatabase.DeleteAsset(PrefabPath);
+        // the prefab is overwritten in place (same GUID), so the scene's instance stays linked to it
         if (AssetDatabase.LoadAssetAtPath<Object>(MeshPath)) AssetDatabase.DeleteAsset(MeshPath);
         AssetDatabase.CreateAsset(meshes[0], MeshPath);
         for (int i = 1; i < meshes.Count; i++) AssetDatabase.AddObjectToAsset(meshes[i], MeshPath);
