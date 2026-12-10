@@ -54,7 +54,7 @@ Assets/
 └── UI/HUD/                    畫面介面圖示
 ```
 
-座標規則：1 單位 = 1 公尺，+z 是北方，路口中心在原點。詳細的道路尺寸寫在 `AGENTS.md`。
+座標規則：1 單位 = 1 公尺，+z 是北方，路口中心在原點。詳細的道路尺寸見 [道路與地圖規格](docs/ai-reference/roads.md)。
 
 ## 目前進度
 
@@ -70,9 +70,8 @@ Assets/
 
 ## 使用 AI 工具（Claude Code / Codex）
 
-專案根目錄的 `AGENTS.md` 記錄了專案規則和道路規格：
+專案根目錄的 [AGENTS.md](AGENTS.md) 記錄 AI 工作規則；詳細規格與操作流程依檔內索引查閱 `docs/ai-reference/`：
 
-- **Codex** 會直接讀取 `AGENTS.md`
-- **Claude Code** 會讀取 `CLAUDE.md`，而 `CLAUDE.md` 只有一行 `@AGENTS.md`，會引用同一份內容
+- **Codex** 與 **Claude Code** 都會直接讀取 `AGENTS.md`（專案沒有 `CLAUDE.md`）
 
-專案規則有變動時，**只要改 `AGENTS.md`**，不要改 `CLAUDE.md`。
+專案規則有變動時，**只要改 `AGENTS.md`**；詳細規格改在 `docs/ai-reference/` 對應的文件。
