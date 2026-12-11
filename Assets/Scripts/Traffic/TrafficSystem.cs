@@ -820,6 +820,12 @@ public class TrafficSystem : MonoBehaviour
             else if (o.next == c.seg || (o.after == c.seg && o.next >= 0 && segs[o.next].connection)) continue;   // behind us
             if (gap >= 0f)
             {
+                // a bicycle behind a two-wheeler standing at the line to go another way (a left turn waiting all green
+                // for the roundabout's stream of students): squeezes past it on its right, inside the lane, as people on
+                // bicycles do, instead of waiting behind it through the green (and stays over while beside it)
+                if (c.view.bicycle && (o.view.scooter || o.view.bicycle) && o.seg == c.seg && !sg.connection && o.next != c.next
+                    && o.speed < .5f && sg.length - o.s - o.halfLen < 3f && gap < 25f && o.lateral < c.lateral + .5f)
+                    wantLateral = Mathf.Max(wantLateral, Mathf.Min(o.lateral + c.halfW + o.halfW + .25f, BikeSqueezeLimit));
                 // side by side in the lane (passing, or being passed): not in each other's way
                 if (!segs[o.seg].connection && Mathf.Abs(c.lateral - o.lateral) > c.halfW + o.halfW + .2f) continue;
                 if (o.seg == c.seg && gap < blockerGap) { blocker = o; blockerGap = gap; }
@@ -1369,6 +1375,7 @@ public class TrafficSystem : MonoBehaviour
     static bool Overtakes(Car c, Car o) => o.view.bicycle && (!c.view.bicycle || (c.view.electric && !o.view.electric));
 
     const float PassMargin = .35f, PassLimit = 1.05f;   // side clearance when passing a bicycle; how far left of the lane centre to go
+    const float BikeSqueezeLimit = 1.45f;   // how far right of the lane's middle a bicycle squeezes past one waiting to turn
 
     // c has stood a few seconds behind something. If that's stalled — a vehicle stopped a while that isn't queueing
     // (nobody stopped just in front of it, not at the stop line, nor at a crosswalk), or the player standing in the lane —
@@ -1613,7 +1620,9 @@ public class TrafficSystem : MonoBehaviour
         foreach (var o in cars)
         {
             if (!o.active || o == c) continue;
-            if (to >= 0 && o.seg == to && o.s < o.halfLen + c.halfLen * 2f + 1.5f && o.speed < 1.5f) { c.why = "box"; return false; }
+            if (to >= 0 && o.seg == to && o.s < o.halfLen + c.halfLen * 2f + 1.5f && o.speed < 1.5f
+                && !(c.view.bicycle && o.view.bicycle && Mathf.Abs(o.lateral - c.lateral) > c.halfW + o.halfW + .2f))   // bicycles: room beside it
+            { c.why = "box"; return false; }
         }
         return true;
     }
