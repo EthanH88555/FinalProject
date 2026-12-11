@@ -1200,7 +1200,7 @@ public class TrafficSystem : MonoBehaviour
                 ld.y = 0f; ld.Normalize();
                 c.laneRight = new Vector3(ld.z, 0f, -ld.x);
                 SetLunch(c, Lunch.RideOut);
-                c.merging = false;
+                c.merging = false; c.lunchTimer = 0f;
                 int n = Mathf.Min(sp.outPts.Length, c.path.Length);
                 for (int i = 0; i < n; i++) c.path[i] = sp.outPts[i];
                 c.path[0] = p;
@@ -1208,7 +1208,10 @@ public class TrafficSystem : MonoBehaviour
                 break;
             }
             case Lunch.RideOut:
-                if (RidePath(c, dt, 3f)) EnterLane(c, sp);
+                if (RidePath(c, dt, 3f)) { EnterLane(c, sp); break; }
+                // waiting at the kerb a long while out of sight: gone (starts again somewhere)
+                c.lunchTimer = c.speed > 0f ? 0f : c.lunchTimer + dt;
+                if (c.lunchTimer > 30f && !seen) Despawn(c);
                 break;
         }
     }
@@ -1266,7 +1269,8 @@ public class TrafficSystem : MonoBehaviour
         return dp.sqrMagnitude < 2f * 2f && Vector3.Dot(dp, fwd) > 0f;
     }
 
-    // nothing coming along the outer lane to where it goes back into it
+    // room in the outer lane where it goes back into it: nobody there, and nothing coming up on it (moving; a queue
+    // standing still it squeezes into, as people do, or it would wait at the kerb for as long as the rush jams the lane)
     bool LaneClear(TrafficNetwork.ParkSpot sp)
     {
         var segs = network.segments;
@@ -1277,9 +1281,10 @@ public class TrafficSystem : MonoBehaviour
             if (o.seg == sp.lane) s = o.s;
             else if (o.next == sp.lane) s = o.s - segs[o.seg].length;   // still coming through the junction before it
             else continue;
-            float gap = sp.outS - s;
-            if (o.view.bicycle) { if (gap > -3f && gap < 10f && Mathf.Abs(o.lateral - TrafficNetwork.ParkLaneLat) < 1.3f) return false; }
-            else if (gap > -5f && gap < 25f) return false;
+            if (o.view.bicycle && Mathf.Abs(o.lateral - TrafficNetwork.ParkLaneLat) > 1.3f) continue;   // beside it in the lane
+            float gap = sp.outS - s;   // > 0: behind where it goes in
+            if (Mathf.Abs(gap) < o.halfLen + 1.6f) return false;
+            if (o.speed > 1.5f && gap > 0f && gap < (o.view.bicycle ? 10f : 25f)) return false;
         }
         return true;
     }
