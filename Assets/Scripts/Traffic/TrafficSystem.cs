@@ -72,11 +72,14 @@ public class TrafficSystem : MonoBehaviour
         public bool campus, outbound, arrived;
         public float eatLeft;
         // lunch in 大吃 (network.parkSpots): the spot it has picked (while still riding up to it, then parked there), what
-        // it is doing off the road, and the way it is riding / being pushed (pathA → pathB, pathU m of pathLen done)
+        // it is doing off the road, and the way it is riding (through path[0..pathN-1], pathU of the way along: see
+        // TrafficNetwork.PathPoint)
         public int spot = -1;
         public Lunch lunch;
-        public float lunchTimer, pathU, pathLen, pathV0;
-        public Vector3 pathA, pathDA, pathB, pathDB, laneRight;
+        public float lunchTimer, pathU, pathV0;
+        public Vector3[] path;
+        public int pathN;
+        public Vector3 pathBefore, pathAfter, laneAt, laneRight;   // laneAt / laneRight: where (and which way) it rides back into the lane
         public bool merging;     // riding back out: the way into the lane has been seen to be clear
         public MeshFilter[] riderFilters;   // the body meshes with the rider in them (swapped for ones without while parked)
         public Mesh[] withRider, noRider;
@@ -1025,6 +1028,7 @@ public class TrafficSystem : MonoBehaviour
             filters.Add(mf); with.Add(src); without.Add(m);
         }
         c.riderFilters = filters.ToArray(); c.withRider = with.ToArray(); c.noRider = without.ToArray();
+        c.path = new Vector3[TrafficNetwork.ParkMaxPts];
     }
 
     void ShowRider(Car c, bool on)
@@ -1060,7 +1064,7 @@ public class TrafficSystem : MonoBehaviour
     bool TurnIn(Car c)
     {
         var sp = network.parkSpots[c.spot];
-        if (outerOf[c.seg] != sp.lane || c.s > sp.inS + 4f) { FreeSpot(c); return false; }
+        if (outerOf[c.seg] != sp.lane || c.s > sp.inS + 1f) { FreeSpot(c); return false; }   // gone past: another one further on
         if (c.s < sp.inS - .5f) return false;
         if (c.seg != sp.lane)
             foreach (var o in cars)
@@ -1068,7 +1072,11 @@ public class TrafficSystem : MonoBehaviour
         c.active = false; c.seg = -1;
         c.passing = false; c.passAround = null; c.latVel = 0f;
         SetLunch(c, Lunch.RideIn);
-        StartPath(c, c.pos, c.fwd, sp.pos, sp.face, Mathf.Clamp(c.speed, 1.2f, 3f));
+        // from where it is (in place of the way's first point, on the lane), heading on along the lane
+        int n = Mathf.Min(sp.inPts.Length, c.path.Length);
+        c.path[0] = c.pos;
+        for (int i = 1; i < n; i++) c.path[i] = sp.inPts[i];
+        StartPath(c, n, c.pos - c.fwd * 4f, sp.pos + sp.face * 3f, Mathf.Clamp(c.speed, 1.2f, 3f));
         c.view.SetLights(false, 0, false);
         return true;
     }
@@ -1188,12 +1196,15 @@ public class TrafficSystem : MonoBehaviour
                 if (k < 1f) break;
                 var ln = network.segments[sp.lane];
                 int h = 0;
-                Vector3 lp = TrafficNetwork.Sample(ln.p, ln.d, sp.outS, ref h, out Vector3 ld);
-                c.laneRight = new Vector3(ld.z, 0f, -ld.x).normalized;
-                Vector3 to = lp + c.laneRight * TrafficNetwork.ParkLaneLat;
+                c.laneAt = TrafficNetwork.Sample(ln.p, ln.d, sp.outS, ref h, out Vector3 ld);
+                ld.y = 0f; ld.Normalize();
+                c.laneRight = new Vector3(ld.z, 0f, -ld.x);
                 SetLunch(c, Lunch.RideOut);
                 c.merging = false;
-                StartPath(c, p, (ld - sp.face).normalized, to, ld, .8f);
+                int n = Mathf.Min(sp.outPts.Length, c.path.Length);
+                for (int i = 0; i < n; i++) c.path[i] = sp.outPts[i];
+                c.path[0] = p;
+                StartPath(c, n, p + sp.face * 2f, c.path[n - 1] + ld * 4f, .8f);
                 break;
             }
             case Lunch.RideOut:
@@ -1202,44 +1213,36 @@ public class TrafficSystem : MonoBehaviour
         }
     }
 
-    void StartPath(Car c, Vector3 a, Vector3 da, Vector3 b, Vector3 db, float v0)
+    void StartPath(Car c, int n, Vector3 before, Vector3 after, float v0)
     {
-        da.y = 0f; db.y = 0f;
-        c.pathA = a; c.pathDA = da.normalized; c.pathB = b; c.pathDB = db.normalized;
+        c.pathN = n; c.pathBefore = before; c.pathAfter = after;
         c.pathU = 0f; c.pathV0 = v0;
-        float len = 0f; Vector3 prev = a;
-        for (int i = 1; i <= 10; i++) { Vector3 q = TrafficNetwork.ParkPath(a, c.pathDA, b, c.pathDB, i / 10f); len += FlatDist(prev, q); prev = q; }
-        c.pathLen = Mathf.Max(.5f, len);
     }
 
-    // along the path towards vEnd m/s; stops for anyone on foot just ahead, and riding out, at the kerb until the lane is
+    // along the way towards vEnd m/s; stops for anyone on foot just ahead, and riding out, at the kerb until the lane is
     // clear. True at the end.
     bool RidePath(Car c, float dt, float vEnd)
     {
-        float k = Mathf.Clamp01(c.pathU / c.pathLen);
-        float v = Mathf.Lerp(c.pathV0, vEnd, k);
+        int n = c.pathN;
+        float v = Mathf.Lerp(c.pathV0, vEnd, c.pathU / (n - 1));
         if (SomeoneAhead(c.pos, c.fwd)) v = 0f;
-        if (c.lunch == Lunch.RideOut && !c.merging)
+        if (c.lunch == Lunch.RideOut && !c.merging && Vector3.Dot(c.pos - c.laneAt, c.laneRight) < 3.7f)
         {
-            Vector3 lane = c.pathB - c.laneRight * TrafficNetwork.ParkLaneLat;
             // the kerb is about 3.25 m right of the outer lane's middle (神農路): not down off it into a coming bicycle or car
-            if (Vector3.Dot(c.pos - lane, c.laneRight) < 3.7f)
-            {
-                if (LaneClear(network.parkSpots[c.spot])) c.merging = true;
-                else v = 0f;
-            }
+            if (LaneClear(network.parkSpots[c.spot])) c.merging = true;
+            else v = 0f;
         }
         c.speed = v;
-        c.pathU += v * dt;
-        float t = Mathf.Min(1f, c.pathU / c.pathLen);
-        Vector3 p = TrafficNetwork.ParkPath(c.pathA, c.pathDA, c.pathB, c.pathDB, t);
+        int i = Mathf.Clamp((int)c.pathU, 0, n - 2);
+        c.pathU = Mathf.Min(n - 1, c.pathU + v * dt / Mathf.Max(.3f, FlatDist(c.path[i], c.path[i + 1])));
+        Vector3 p = TrafficNetwork.PathPoint(c.path, n, c.pathBefore, c.pathAfter, c.pathU);
         Vector3 step = p - c.pos; step.y = 0f;
         if (step.sqrMagnitude > 1e-6f) c.fwd = step.normalized;
         p.y = GroundY(p, p.y);
         c.pos = p;
         c.tr.SetPositionAndRotation(p, Quaternion.Slerp(c.tr.rotation, Quaternion.LookRotation(c.fwd), Mathf.Min(1f, dt * 10f)));
         c.view.SpinWheels(v * dt);
-        return t >= 1f;
+        return c.pathU >= n - 1;
     }
 
     // the ground under p (the road, a kerb, the sidewalk): a ray from a little above it (from inside anything standing

@@ -80,8 +80,9 @@ public class TrafficNetwork : ScriptableObject
 
     /// <summary>
     /// Where a student rides up onto the sidewalk and leaves the bicycle while buying lunch (大吃: in the storefront band, in
-    /// front of the shop, at right angles to the road). Its way in and out is clear of the trees, lamps, planters and the
-    /// scooters already parked there (checked by the builder along ParkPath).
+    /// front of the shop, at right angles to the road). The ways in and out (curves through inPts / outPts, see PathPoint)
+    /// clear the trees, lamps, planters and the scooters already parked along the kerb: straight up from the lane, or where
+    /// the kerb is lined with parked scooters, through a gap between them and along the sidewalk.
     /// </summary>
     [Serializable]
     public class ParkSpot
@@ -89,7 +90,9 @@ public class TrafficNetwork : ScriptableObject
         public Vector3 pos;          // the middle of the bicycle, on the ground
         public Vector3 face;         // the way the bicycle points (into the shop)
         public int lane;             // the lane it is ridden in from and out to (the outer lane on that side)
-        public float inS, outS;      // where along that lane it leaves it, and where it comes back into it
+        public float inS, outS;      // where along that lane it leaves it (inPts[0]), and comes back into it (outPts' last)
+        public Vector3[] inPts;      // from the lane to pos
+        public Vector3[] outPts;     // from pos − face × ParkBackUp (pushed back off the spot) to the lane
     }
 
     public Segment[] segments = new Segment[0];
@@ -99,17 +102,21 @@ public class TrafficNetwork : ScriptableObject
     public PedEdge[] pedEdges = new PedEdge[0];
     public ParkSpot[] parkSpots = new ParkSpot[0];
 
-    // the way a bicycle is ridden onto and off the sidewalk: a curve from a (heading da) to b (heading db). The builder checks
-    // the same curve the bicycles follow.
     public const float ParkBackUp = 1.4f;   // leaving: first pushed back this far (still facing the shop)
     public const float ParkLaneLat = 1.1f;  // ridden in from / out to this far right of the outer lane's middle
+    public const int ParkMaxPts = 8;
 
-    public static Vector3 ParkPath(Vector3 a, Vector3 da, Vector3 b, Vector3 db, float t)
+    /// <summary>
+    /// The way a bicycle is ridden onto and off the sidewalk: a Catmull-Rom curve through p[0..n-1] (u = 0 … n−1), heading
+    /// from `before` at the start and towards `after` at the end. The builder checks the same curve the bicycles follow.
+    /// </summary>
+    public static Vector3 PathPoint(Vector3[] p, int n, Vector3 before, Vector3 after, float u)
     {
-        float k = .45f * Vector3.Distance(a, b);
-        Vector3 p1 = a + da * k, p2 = b - db * k;
-        float u = 1f - t;
-        return u * u * u * a + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * b;
+        int i = Mathf.Clamp((int)u, 0, n - 2);
+        float t = Mathf.Clamp01(u - i);
+        Vector3 p0 = i > 0 ? p[i - 1] : before, p1 = p[i], p2 = p[i + 1], p3 = i + 2 < n ? p[i + 2] : after;
+        float t2 = t * t, t3 = t2 * t;
+        return .5f * (2f * p1 + (p2 - p0) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 + (3f * p1 - p0 - 3f * p2 + p3) * t3);
     }
 
     /// <summary>Point and direction at distance s along a polyline (hint: index to start searching from, updated).</summary>
