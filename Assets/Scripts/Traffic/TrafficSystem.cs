@@ -29,6 +29,9 @@ public class TrafficSystem : MonoBehaviour
     [Header("Campus bicycles (正中午進出校園、去大吃吃飯)")]
     [SerializeField, Range(0, 600)] int campusBikeCount = 250;   // 小組 2026/12/11：250 台（500 太多），塞車沒關係
     [SerializeField, Range(0f, 1f)] float campusBikeOutShare = .65f;   // 往大吃吃飯的比例（其餘是吃完回校園的）
+    [Tooltip("小組 2026/12/11：學生騎上人行道停在店門口買午餐，再騎回學校。最多這個比例的校園腳踏車同時停在大吃")]
+    [SerializeField, Range(0f, 1f)] float lunchParkedShare = .3f;
+    [SerializeField] Vector2 lunchSeconds = new Vector2(45f, 150f);   // 停在店門口多久（秒）
 
     [Header("Pedestrians")]
     [SerializeField] Pedestrian pedestrianPrefab;
@@ -68,7 +71,24 @@ public class TrafficSystem : MonoBehaviour
         // arrived: parked at a shop, gone once out of sight); else back to the campus
         public bool campus, outbound, arrived;
         public float eatLeft;
+        // lunch in 大吃 (network.parkSpots): the spot it has picked (while still riding up to it, then parked there), what
+        // it is doing off the road, and the way it is riding / being pushed (pathA → pathB, pathU m of pathLen done)
+        public int spot = -1;
+        public Lunch lunch;
+        public float lunchTimer, pathU, pathLen, pathV0;
+        public Vector3 pathA, pathDA, pathB, pathDB, laneRight;
+        public bool merging;     // riding back out: the way into the lane has been seen to be clear
+        public MeshFilter[] riderFilters;   // the body meshes with the rider in them (swapped for ones without while parked)
+        public Mesh[] withRider, noRider;
+        public bool riderOff;
+        public int walker = -1;  // the person walking between the bicycle and the shop (lunchWalkers)
+        public Vector3 walkA, walkB;
+        public float walkU;
     }
+
+    // a student's lunch stop: riding onto the sidewalk to the spot; parked (in the shop); walking back out; pushing the
+    // bicycle back off the spot; riding back into the lane
+    enum Lunch { None, RideIn, Parked, Return, BackUp, RideOut }
 
     enum PedState { Walk, Wait, Browse }
 
@@ -98,6 +118,17 @@ public class TrafficSystem : MonoBehaviour
     int[] campusInIds = new int[0], campusOutIds = new int[0], campusDist, dachiDist;
     float[] campusInCum, campusOutCum;
     bool[] inDachi;
+    // lunch parking: per lane, the spots ridden in from it (by inS); per lane, its outer lane (itself if it is one); who
+    // has each spot; the people walking to and from the shops
+    int[][] laneSpots;
+    int[] outerOf;
+    Car[] spotCar = new Car[0];
+    Pedestrian[] lunchWalkers = new Pedestrian[0];
+    bool[] walkerBusy = new bool[0];
+    int lunchCount;   // students off the road for lunch (riding in, parked, riding out)
+    readonly Dictionary<Mesh, Mesh> noRiderMeshes = new Dictionary<Mesh, Mesh>();
+    const int LunchWalkerCount = 10;
+    const float WalkerRange = 70f, WalkSpeed = 1.25f;
     int campusInSeg = -1;
     const string CampusInLane = "圓環_進校園", CampusOutLane = "圓環_出校園";
     const float DachiNorth = 74f, DachiSouth = -250f, DachiHalfWidth = 12f;   // 大吃 = 神農路 楊家豆漿 → 萊爾富
@@ -127,7 +158,12 @@ public class TrafficSystem : MonoBehaviour
         rng = seed != 0 ? new System.Random(seed) : new System.Random();
     }
 
-    void OnDestroy() { if (Instance == this) Instance = null; }
+    void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+        foreach (var m in noRiderMeshes.Values) if (m) Destroy(m);   // the bicycles' bodies without their riders (PrepareRider)
+        noRiderMeshes.Clear();
+    }
 
     void Start()
     {
@@ -138,6 +174,7 @@ public class TrafficSystem : MonoBehaviour
         BuildScooterTable();
         BuildPassTable();
         BuildCampusTables();
+        BuildParkTables();
         crosswalkWaiting = new bool[network.crosswalks.Length];
 
         int general = vehiclePrefabs.Length > 0 ? vehicleCount : 0;
@@ -157,8 +194,22 @@ public class TrafficSystem : MonoBehaviour
             else if (view.bicycle) { c.accMax = 1f; c.decComf = 2.5f; c.headway = 1f; c.minGap = 1f; }
             else if (view.scooter) { c.accMax = 2.6f; c.decComf = 3.5f; c.headway = .9f; c.minGap = 1.2f; }
             else { c.accMax = 1.8f; c.decComf = 3f; c.headway = 1.3f; c.minGap = 2f; }
+            if (campus && spotCar.Length > 0) PrepareRider(c);
             view.gameObject.SetActive(false);
             cars[i] = c;
+        }
+        if (spotCar.Length > 0 && pedestrianPrefab)
+        {
+            lunchWalkers = new Pedestrian[LunchWalkerCount];
+            walkerBusy = new bool[LunchWalkerCount];
+            for (int i = 0; i < LunchWalkerCount; i++)
+            {
+                var w = Instantiate(pedestrianPrefab, transform);
+                w.name = "Pedestrian_午餐_" + i;
+                if (w.hairLong) w.hairLong.SetActive(false);
+                w.gameObject.SetActive(false);
+                lunchWalkers[i] = w;
+            }
         }
         peds = new Ped[pedestrianPrefab ? pedestrianCount : 0];
         for (int i = 0; i < peds.Length; i++)
@@ -427,6 +478,7 @@ public class TrafficSystem : MonoBehaviour
         for (int i = 0; i < cars.Length; i++)
         {
             var c = cars[i];
+            if (c.lunch != Lunch.None) { UpdateLunch(c, dt); continue; }
             if (!c.active) { SpawnCar(c, false); continue; }
             UpdateCar(c, i, dt);
         }
@@ -553,6 +605,10 @@ public class TrafficSystem : MonoBehaviour
         // a campus bicycle: whichever way keeps the ones about at campusBikeOutShare going to eat (those going back stay
         // around longer: queued at the junction, then the long avenue, so drawing at that share would leave too few)
         bool wantOut = false;
+        // some students turn up already parked at a shop (none at all at first otherwise, and none where the player
+        // goes back to after the ones there have gone)
+        if (c.campus && spotCar.Length > 0 && lunchCount < campusBikeCount * lunchParkedShare
+            && Rand() < (initial ? .5f : .3f) && SpawnParked(c, initial)) return true;
         if (c.campus)
         {
             int around = 0, goingOut = 0;
@@ -607,7 +663,7 @@ public class TrafficSystem : MonoBehaviour
             if (!clear) continue;
 
             c.seg = seg; c.s = s; c.hint = hint;
-            c.outbound = outbound; c.arrived = false;
+            c.outbound = outbound; c.arrived = false; c.spot = -1;
             c.eatLeft = Rand(20f, 260f);   // how far along 大吃 its shop is (from where it starts, if it starts there)
             c.next = Choose(seg, c); c.after = Choose(c.next, c);
             c.factor = c.view.bicycle ? (c.view.electric ? Rand(.85f, 1.1f) : Rand(.8f, 1.2f)) : c.view.scooter ? Rand(.95f, 1.15f) : Rand(.85f, 1.05f);
@@ -644,6 +700,7 @@ public class TrafficSystem : MonoBehaviour
 
     void Despawn(Car c)
     {
+        EndLunch(c);
         c.active = false; c.seg = -1;
         c.view.gameObject.SetActive(false);
     }
@@ -718,7 +775,11 @@ public class TrafficSystem : MonoBehaviour
             Despawn(c); SpawnCar(c, false); return;
         }
         // a student at the shop they rode to (大吃): parked and gone in to eat, once out of sight
-        if (c.campus && c.arrived && !seen) { Despawn(c); SpawnCar(c, false); return; }
+        if (c.campus && c.arrived && !seen)
+        {
+            if (c.outbound && ParkNow(c)) return;
+            Despawn(c); SpawnCar(c, false); return;
+        }
         // a student back on the campus, 60 m in: gone to class, once out of sight
         if (c.campus && !c.outbound && c.seg == campusInSeg && c.s > 60f && !seen) { Despawn(c); SpawnCar(c, false); return; }
 
@@ -882,6 +943,13 @@ public class TrafficSystem : MonoBehaviour
             c.enterTime = Time.time; c.waitSince = -1f;
         }
 
+        // a student at its shop: picks a free spot a little way ahead, then turns off the road to it
+        if (c.campus && c.outbound && c.arrived && laneSpots != null)
+        {
+            if (c.spot < 0) PickSpot(c);
+            else if (TurnIn(c)) return;
+        }
+
         Place(c, false);
         c.view.SpinWheels(ds);
         int blink = 0;
@@ -889,6 +957,402 @@ public class TrafficSystem : MonoBehaviour
         if (turnSeg != null && turnSeg.connection)
             blink = turnSeg.turn == TrafficNetwork.Turn.Right ? 1 : turnSeg.turn == TrafficNetwork.Turn.Left || turnSeg.turn == TrafficNetwork.Turn.UTurn ? -1 : 0;
         c.view.SetLights(c.braking, blink, Mathf.Repeat(blinkClock + index * .13f, .8f) < .4f);
+    }
+
+    // ───────────────────────── lunch in 大吃 ─────────────────────────
+    // 小組 2026/12/11：學生騎腳踏車到大吃，騎上人行道停在店門口買午餐，再騎回學校。A student going to eat (outbound) that
+    // gets to its shop picks a free spot a little way ahead (network.parkSpots, in front of the shops) and rides off the
+    // road up to it; the rider gets off and walks into the shop. After a while they come back out, push the bicycle back
+    // off the spot, ride to the kerb, wait there for a gap and go back into the outer lane, now heading back to the
+    // campus. Off the road a bicycle isn't one of the vehicles (not active): others don't queue behind it, and it moves by
+    // itself here.
+
+    void BuildParkTables()
+    {
+        var spots = network.parkSpots;
+        if (spots == null || spots.Length == 0) return;
+        var segs = network.segments;
+        spotCar = new Car[spots.Length];
+        var byName = new Dictionary<string, int>();
+        for (int i = 0; i < segs.Length; i++) if (!segs[i].connection) byName[segs[i].name] = i;
+        outerOf = new int[segs.Length];
+        for (int i = 0; i < segs.Length; i++)
+        {
+            var sg = segs[i];
+            outerOf[i] = -1;
+            if (sg.connection) continue;
+            if (sg.laneIndex == sg.laneCount - 1) { outerOf[i] = i; continue; }
+            int cut = sg.name.LastIndexOf('_');
+            if (cut > 0 && byName.TryGetValue(sg.name.Substring(0, cut + 1) + (sg.laneCount - 1), out int o)) outerOf[i] = o;
+        }
+        var lists = new List<int>[segs.Length];
+        for (int k = 0; k < spots.Length; k++)
+        {
+            int l = spots[k].lane;
+            if (l < 0 || l >= segs.Length) continue;
+            (lists[l] ??= new List<int>()).Add(k);
+        }
+        laneSpots = new int[segs.Length][];
+        for (int i = 0; i < segs.Length; i++)
+        {
+            if (lists[i] == null) continue;
+            lists[i].Sort((a, b) => spots[a].inS.CompareTo(spots[b].inS));
+            laneSpots[i] = lists[i].ToArray();
+        }
+    }
+
+    // the rider is the outfit part of the bicycle's body mesh: a copy of each body mesh without it, for while it's parked
+    void PrepareRider(Car c)
+    {
+        var filters = new List<MeshFilter>(); var with = new List<Mesh>(); var without = new List<Mesh>();
+        foreach (var slot in c.view.colorSlots)
+        {
+            if (slot.palette != TrafficPalette.Outfit || !slot.renderer) continue;
+            bool leg = false;
+            foreach (var th in c.view.thighs) if (th && slot.renderer.transform.IsChildOf(th)) leg = true;
+            if (leg) continue;   // the legs are parts of their own, hidden whole
+            var mf = slot.renderer.GetComponent<MeshFilter>();
+            if (!mf || !mf.sharedMesh || slot.index >= mf.sharedMesh.subMeshCount) continue;
+            var src = mf.sharedMesh;
+            if (!noRiderMeshes.TryGetValue(src, out var m))
+            {
+                if (!src.isReadable) continue;
+                m = Instantiate(src);
+                m.name = src.name + "_NoRider";
+                m.SetTriangles(System.Array.Empty<int>(), slot.index);
+                noRiderMeshes[src] = m;
+            }
+            filters.Add(mf); with.Add(src); without.Add(m);
+        }
+        c.riderFilters = filters.ToArray(); c.withRider = with.ToArray(); c.noRider = without.ToArray();
+    }
+
+    void ShowRider(Car c, bool on)
+    {
+        if (c.riderFilters == null || c.riderOff == !on) return;
+        c.riderOff = !on;
+        for (int i = 0; i < c.riderFilters.Length; i++) c.riderFilters[i].sharedMesh = on ? c.withRider[i] : c.noRider[i];
+        foreach (var th in c.view.thighs) if (th) th.gameObject.SetActive(on);
+    }
+
+    // a free spot a little way ahead on its side (some ride on past the first free one)
+    void PickSpot(Car c)
+    {
+        int lane = outerOf[c.seg];
+        var list = lane >= 0 ? laneSpots[lane] : null;
+        if (list == null) return;
+        var spots = network.parkSpots;
+        int pick = -1;
+        foreach (int k in list)
+        {
+            float ahead = spots[k].inS - c.s;
+            if (ahead < 2f) continue;
+            if (ahead > 30f) break;
+            if (spotCar[k] != null) continue;
+            if (pick < 0) pick = k;
+            if (Rand() < .35f) { pick = k; break; }
+        }
+        if (pick < 0) return;
+        c.spot = pick; spotCar[pick] = c;
+    }
+
+    // riding up to its spot: off the road once there (the way across the outer lane clear, if it is in the inner one)
+    bool TurnIn(Car c)
+    {
+        var sp = network.parkSpots[c.spot];
+        if (outerOf[c.seg] != sp.lane || c.s > sp.inS + 4f) { FreeSpot(c); return false; }
+        if (c.s < sp.inS - .5f) return false;
+        if (c.seg != sp.lane)
+            foreach (var o in cars)
+                if (o.active && o.seg == sp.lane && !o.view.bicycle && o.s > c.s - 15f && o.s < c.s + 4f) return false;
+        c.active = false; c.seg = -1;
+        c.passing = false; c.passAround = null; c.latVel = 0f;
+        SetLunch(c, Lunch.RideIn);
+        StartPath(c, c.pos, c.fwd, sp.pos, sp.face, Mathf.Clamp(c.speed, 1.2f, 3f));
+        c.view.SetLights(false, 0, false);
+        return true;
+    }
+
+    // a student whose shop is out of the player's sight: parked straight away at a free spot ahead (or just behind)
+    bool ParkNow(Car c)
+    {
+        int lane = outerOf[c.seg];
+        var list = lane >= 0 ? laneSpots[lane] : null;
+        if (list == null) return false;
+        var spots = network.parkSpots;
+        foreach (int k in list)
+        {
+            if (spots[k].inS < c.s - 6f || spotCar[k] != null || Visible(spots[k].pos, 2f)) continue;
+            FreeSpot(c);
+            c.active = false; c.seg = -1;
+            Park(c, k, Rand(lunchSeconds.x, lunchSeconds.y));
+            return true;
+        }
+        return false;
+    }
+
+    // a campus bicycle turning up parked at a shop, its rider inside (not in front of the player, after the start)
+    bool SpawnParked(Car c, bool initial)
+    {
+        var spots = network.parkSpots;
+        for (int a = 0; a < 8; a++)
+        {
+            int k = rng.Next(spots.Length);
+            if (spotCar[k] != null) continue;
+            float d = FlatDist(spots[k].pos, playerPos);
+            if (d > vehicleRadius) continue;
+            if (!initial && (d < 30f || (d < 90f && Visible(spots[k].pos, 2f)))) continue;
+            c.active = false; c.seg = -1; c.spot = -1;
+            c.outbound = false; c.arrived = false;
+            c.factor = c.view.electric ? Rand(.85f, 1.1f) : Rand(.8f, 1.2f);
+            Recolour(c.view.colorSlots);
+            c.view.gameObject.SetActive(true);
+            Park(c, k, initial ? Rand(3f, lunchSeconds.y) : Rand(lunchSeconds.x, lunchSeconds.y));
+            return true;
+        }
+        return false;
+    }
+
+    // left at spot k, its rider gone in
+    void Park(Car c, int k, float seconds)
+    {
+        var sp = network.parkSpots[k];
+        c.spot = k; spotCar[k] = c;
+        SetLunch(c, Lunch.Parked);
+        c.lunchTimer = seconds; c.speed = 0f;
+        c.pos = sp.pos; c.fwd = sp.face;
+        c.tr.SetPositionAndRotation(sp.pos, Quaternion.LookRotation(sp.face));
+        c.view.SetLights(false, 0, false);
+        ShowRider(c, false);
+    }
+
+    void SetLunch(Car c, Lunch to)
+    {
+        if (c.lunch == Lunch.None && to != Lunch.None) lunchCount++;
+        else if (c.lunch != Lunch.None && to == Lunch.None) lunchCount--;
+        c.lunch = to;
+    }
+
+    void FreeSpot(Car c)
+    {
+        if (c.spot >= 0 && c.spot < spotCar.Length && spotCar[c.spot] == c) spotCar[c.spot] = null;
+        c.spot = -1;
+    }
+
+    // gone (despawned): nothing left of its lunch
+    void EndLunch(Car c)
+    {
+        FreeSpot(c);
+        SetLunch(c, Lunch.None);
+        EndWalker(c);
+        ShowRider(c, true);
+    }
+
+    void UpdateLunch(Car c, float dt)
+    {
+        var sp = network.parkSpots[c.spot];
+        float dist = FlatDist(c.pos, playerPos);
+        bool seen = Visible(c.pos, 3f);
+        // far off: gone (the bicycle starts again nearer the player)
+        if (c.walker < 0 && ((dist > vehicleRadius + 30f && !seen) || dist > vehicleRadius + 120f)) { Despawn(c); return; }
+        switch (c.lunch)
+        {
+            case Lunch.RideIn:
+                if (!RidePath(c, dt, .8f)) break;
+                Park(c, c.spot, Rand(lunchSeconds.x, lunchSeconds.y));
+                if (dist < WalkerRange) StartWalker(c, true);
+                break;
+            case Lunch.Parked:
+                if (c.walker >= 0) { if (Walk(c, dt)) EndWalker(c); break; }   // going in
+                if ((c.lunchTimer -= dt) > 0f) break;
+                if (dist > 90f && !seen) { Despawn(c); return; }   // eats on, out of the way: free for another
+                SetLunch(c, Lunch.Return);
+                if (dist < WalkerRange) StartWalker(c, false);
+                break;
+            case Lunch.Return:
+                if (c.walker >= 0 && !Walk(c, dt)) break;
+                EndWalker(c);
+                ShowRider(c, true);
+                SetLunch(c, Lunch.BackUp);
+                c.pathU = 0f;
+                break;
+            case Lunch.BackUp:
+            {
+                // pushed back off the spot (still facing the shop), then turned for the road
+                c.pathU += .7f * dt;
+                float k = Mathf.Min(1f, c.pathU / TrafficNetwork.ParkBackUp);
+                Vector3 p = sp.pos - sp.face * (TrafficNetwork.ParkBackUp * k);
+                p.y = GroundY(p, sp.pos.y);
+                c.pos = p;
+                c.tr.SetPositionAndRotation(p, Quaternion.LookRotation(sp.face));
+                if (k < 1f) break;
+                var ln = network.segments[sp.lane];
+                int h = 0;
+                Vector3 lp = TrafficNetwork.Sample(ln.p, ln.d, sp.outS, ref h, out Vector3 ld);
+                c.laneRight = new Vector3(ld.z, 0f, -ld.x).normalized;
+                Vector3 to = lp + c.laneRight * TrafficNetwork.ParkLaneLat;
+                SetLunch(c, Lunch.RideOut);
+                c.merging = false;
+                StartPath(c, p, (ld - sp.face).normalized, to, ld, .8f);
+                break;
+            }
+            case Lunch.RideOut:
+                if (RidePath(c, dt, 3f)) EnterLane(c, sp);
+                break;
+        }
+    }
+
+    void StartPath(Car c, Vector3 a, Vector3 da, Vector3 b, Vector3 db, float v0)
+    {
+        da.y = 0f; db.y = 0f;
+        c.pathA = a; c.pathDA = da.normalized; c.pathB = b; c.pathDB = db.normalized;
+        c.pathU = 0f; c.pathV0 = v0;
+        float len = 0f; Vector3 prev = a;
+        for (int i = 1; i <= 10; i++) { Vector3 q = TrafficNetwork.ParkPath(a, c.pathDA, b, c.pathDB, i / 10f); len += FlatDist(prev, q); prev = q; }
+        c.pathLen = Mathf.Max(.5f, len);
+    }
+
+    // along the path towards vEnd m/s; stops for anyone on foot just ahead, and riding out, at the kerb until the lane is
+    // clear. True at the end.
+    bool RidePath(Car c, float dt, float vEnd)
+    {
+        float k = Mathf.Clamp01(c.pathU / c.pathLen);
+        float v = Mathf.Lerp(c.pathV0, vEnd, k);
+        if (SomeoneAhead(c.pos, c.fwd)) v = 0f;
+        if (c.lunch == Lunch.RideOut && !c.merging)
+        {
+            Vector3 lane = c.pathB - c.laneRight * TrafficNetwork.ParkLaneLat;
+            // the kerb is about 3.25 m right of the outer lane's middle (神農路): not down off it into a coming bicycle or car
+            if (Vector3.Dot(c.pos - lane, c.laneRight) < 3.7f)
+            {
+                if (LaneClear(network.parkSpots[c.spot])) c.merging = true;
+                else v = 0f;
+            }
+        }
+        c.speed = v;
+        c.pathU += v * dt;
+        float t = Mathf.Min(1f, c.pathU / c.pathLen);
+        Vector3 p = TrafficNetwork.ParkPath(c.pathA, c.pathDA, c.pathB, c.pathDB, t);
+        Vector3 step = p - c.pos; step.y = 0f;
+        if (step.sqrMagnitude > 1e-6f) c.fwd = step.normalized;
+        p.y = GroundY(p, p.y);
+        c.pos = p;
+        c.tr.SetPositionAndRotation(p, Quaternion.Slerp(c.tr.rotation, Quaternion.LookRotation(c.fwd), Mathf.Min(1f, dt * 10f)));
+        c.view.SpinWheels(v * dt);
+        return t >= 1f;
+    }
+
+    // the ground under p (the road, a kerb, the sidewalk): a ray from a little above it (from inside anything standing
+    // there, which it then doesn't see)
+    static float GroundY(Vector3 p, float fallback)
+    {
+        return Physics.Raycast(new Vector3(p.x, p.y + .6f, p.z), Vector3.down, out RaycastHit hit, 1.4f, ~0, QueryTriggerInteraction.Ignore)
+            ? hit.point.y : fallback;
+    }
+
+    // someone walking (or the player) just ahead of a bicycle off the road
+    bool SomeoneAhead(Vector3 pos, Vector3 fwd)
+    {
+        foreach (var p in peds)
+        {
+            if (!p.active) continue;
+            Vector3 d = p.pos - pos; d.y = 0f;
+            if (d.sqrMagnitude < 1.4f * 1.4f && Vector3.Dot(d, fwd) > 0f) return true;
+        }
+        Vector3 dp = playerPos - pos; dp.y = 0f;
+        return dp.sqrMagnitude < 2f * 2f && Vector3.Dot(dp, fwd) > 0f;
+    }
+
+    // nothing coming along the outer lane to where it goes back into it
+    bool LaneClear(TrafficNetwork.ParkSpot sp)
+    {
+        var segs = network.segments;
+        foreach (var o in cars)
+        {
+            if (!o.active) continue;
+            float s;
+            if (o.seg == sp.lane) s = o.s;
+            else if (o.next == sp.lane) s = o.s - segs[o.seg].length;   // still coming through the junction before it
+            else continue;
+            float gap = sp.outS - s;
+            if (o.view.bicycle) { if (gap > -3f && gap < 10f && Mathf.Abs(o.lateral - TrafficNetwork.ParkLaneLat) < 1.3f) return false; }
+            else if (gap > -5f && gap < 25f) return false;
+        }
+        return true;
+    }
+
+    // back on the road, going back to the campus
+    void EnterLane(Car c, TrafficNetwork.ParkSpot sp)
+    {
+        var sg = network.segments[sp.lane];
+        FreeSpot(c);
+        SetLunch(c, Lunch.None);
+        c.seg = sp.lane; c.s = sp.outS; c.hint = 0;
+        c.outbound = false; c.arrived = false;
+        c.next = Choose(c.seg, c); c.after = Choose(c.next, c);
+        c.lateral = c.baseLateral = TrafficNetwork.ParkLaneLat;
+        c.bikeShift = 0f;
+        BikeShift(c, sg);
+        c.speed = Mathf.Max(c.speed, 1.5f);
+        c.enterTime = Time.time; c.waitSince = -1f; c.stillTime = 0f; c.blockedTime = 0f; c.mayGo = true;
+        c.passing = false; c.passAround = null; c.latVel = 0f; c.nextPassTry = 0f;
+        c.active = true;
+        Place(c, false);
+    }
+
+    // the rider walking between the bicycle (its left side) and the shop door, in the same clothes
+    void StartWalker(Car c, bool goingIn)
+    {
+        int w = -1;
+        for (int i = 0; i < walkerBusy.Length; i++) if (!walkerBusy[i]) { w = i; break; }
+        if (w < 0) return;
+        var sp = network.parkSpots[c.spot];
+        Vector3 left = new Vector3(-sp.face.z, 0f, sp.face.x);
+        Vector3 side = sp.pos + left * .55f - sp.face * .2f, door = sp.pos + sp.face * 1.25f + left * .2f;
+        door.y = GroundY(door, sp.pos.y);
+        c.walkA = goingIn ? side : door; c.walkB = goingIn ? door : side;
+        c.walkU = 0f;
+        c.walker = w; walkerBusy[w] = true;
+        var view = lunchWalkers[w];
+        Material outfit = null;
+        foreach (var slot in c.view.colorSlots)
+            if (slot.palette == TrafficPalette.Outfit && slot.renderer && slot.index < slot.renderer.sharedMaterials.Length)
+            { outfit = slot.renderer.sharedMaterials[slot.index]; break; }
+        if (outfit)
+            foreach (var slot in view.colorSlots)
+            {
+                if (!slot.renderer) continue;
+                var mats = slot.renderer.sharedMaterials;
+                if (slot.index < 0 || slot.index >= mats.Length) continue;
+                mats[slot.index] = outfit;
+                slot.renderer.sharedMaterials = mats;
+            }
+        Vector3 dir = c.walkB - c.walkA; dir.y = 0f;
+        view.transform.SetPositionAndRotation(c.walkA, Quaternion.LookRotation(dir.sqrMagnitude > 1e-4f ? dir : sp.face));
+        view.gameObject.SetActive(true);
+    }
+
+    // true once there
+    bool Walk(Car c, float dt)
+    {
+        var view = lunchWalkers[c.walker];
+        float len = Vector3.Distance(c.walkA, c.walkB);
+        c.walkU += WalkSpeed * dt;
+        float t = len > 1e-3f ? Mathf.Min(1f, c.walkU / len) : 1f;
+        view.transform.position = Vector3.Lerp(c.walkA, c.walkB, t);
+        view.Animate(WalkSpeed, dt);
+        return t >= 1f;
+    }
+
+    void EndWalker(Car c)
+    {
+        if (c.walker < 0) return;
+        if (c.walker < lunchWalkers.Length)
+        {
+            lunchWalkers[c.walker].gameObject.SetActive(false);
+            walkerBusy[c.walker] = false;
+        }
+        c.walker = -1;
     }
 
     // c passes o inside the lane: a bicycle, by anything faster than it (a car, a scooter, or an e-bike past a pedal bicycle)

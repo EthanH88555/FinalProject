@@ -727,6 +727,7 @@ public static partial class TrafficBuilder
         foreach (var sg in segs) sg.busy = Busy(sg.p[sg.p.Length / 2]);
         foreach (var sg in segs) if (sg.name == "圓環_進校園" || sg.name == "圓環_出校園") sg.bikeShift = CampusBikeShift(sg);
         foreach (var e in edges) e.busy = PedBusy(e.p[e.p.Length / 2]);
+        var spots = ParkSpots(segs, edges, pnodes, out string parkReport);
 
         var net = ScriptableObject.CreateInstance<TrafficNetwork>();
         net.segments = segs.ToArray();
@@ -734,6 +735,7 @@ public static partial class TrafficBuilder
         net.crosswalks = cws;
         net.pedNodes = pnodes;
         net.pedEdges = edges.ToArray();
+        net.parkSpots = spots;
 
         net.name = System.IO.Path.GetFileNameWithoutExtension(NetworkPath);   // CopySerialized copies the name too
         var existing = AssetDatabase.LoadAssetAtPath<TrafficNetwork>(NetworkPath);
@@ -741,7 +743,7 @@ public static partial class TrafficBuilder
         else AssetDatabase.CreateAsset(net, NetworkPath);
         AssetDatabase.SaveAssets();
 
-        report = problems.Count == 0 ? "路網檢查：沒有問題。" : "路網檢查發現問題：\n" + string.Join("\n", problems);
+        report = (problems.Count == 0 ? "路網檢查：沒有問題。" : "路網檢查發現問題：\n" + string.Join("\n", problems)) + parkReport;
         if (problems.Count > 0) Debug.LogWarning(report);
         return net;
     }
@@ -842,6 +844,135 @@ public static partial class TrafficBuilder
     }
 
     static Vector3 Last(TrafficNetwork.Segment s) => s.p[s.p.Length - 1];
+
+    // ═════════════════════════ lunch parking (大吃) ═════════════════════════
+    // 小組 2026/12/11：學生騎腳踏車到大吃，騎上人行道停在店門口買午餐，再騎回學校。Spots in the storefront band (|x| 15–16.5,
+    // the red tiles) of 神農路's shop sidewalks from the gate junction to 三興路, at right angles to the road, nose to the
+    // shop. Kept only where the way in from the outer lane and the way back out to it (TrafficNetwork.ParkPath, as the
+    // bicycles ride it) clears everything standing on the sidewalk: trees, lamps, signal poles, planters, benches and the
+    // scooters in the bays (renderers as well as colliders: the planters' shrubs have none).
+    const float ParkStep = .85f, ParkInset = 2.05f;   // spacing along the sidewalk; band middle out from the people's line (|x| 13.6)
+    const float ParkHalfLen = .88f, ParkHalfW = .36f;
+
+    static TrafficNetwork.ParkSpot[] ParkSpots(List<TrafficNetwork.Segment> segs, List<TrafficNetwork.PedEdge> edges,
+        TrafficNetwork.PedNode[] pnodes, out string report)
+    {
+        Physics.SyncTransforms();
+        bool Skip(Component c) => c.GetComponentInParent<TrafficSystem>() || c.GetComponentInParent<MotorcycleController>() || c.GetComponentInParent<Camera>();
+        bool Near(Bounds b) => Mathf.Abs(b.center.x) < 19f && Mathf.Abs(b.center.x) > 7f && b.center.z > -272f && b.center.z < 80f;
+        // things standing up (above the kerb), not ground and not buildings
+        bool Standing(Bounds b) => b.size.x < 6f && b.size.z < 6f && b.max.y > .24f && b.size.y > .08f && b.min.y < 1.4f;
+        var all = new List<Bounds>();
+        foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+            if (r.enabled && !(r is ParticleSystemRenderer) && Near(r.bounds) && Standing(r.bounds) && !Skip(r)) all.Add(r.bounds);
+        foreach (var c in Object.FindObjectsByType<Collider>(FindObjectsInactive.Exclude))
+            if (c.enabled && !c.isTrigger && Near(c.bounds) && Standing(c.bounds) && !Skip(c)) all.Add(c.bounds);
+        var obstacles = new List<Bounds>();   // those near the spot being looked at
+
+        // a bicycle's footprint at p, pointing f: circles along its length against the obstacles' boxes (from above)
+        bool Free(Vector3 p, Vector3 f)
+        {
+            f.y = 0f; f = f.sqrMagnitude > 1e-6f ? f.normalized : Vector3.forward;
+            for (float a = -ParkHalfLen + ParkHalfW; a <= ParkHalfLen - ParkHalfW + .01f; a += .3f)
+            {
+                Vector3 q = p + f * a;
+                foreach (var b in obstacles)
+                {
+                    float dx = Mathf.Max(b.min.x - q.x, 0f, q.x - b.max.x), dz = Mathf.Max(b.min.z - q.z, 0f, q.z - b.max.z);
+                    if (dx * dx + dz * dz < ParkHalfW * ParkHalfW) return false;
+                }
+            }
+            return true;
+        }
+        bool PathFree(Vector3 a, Vector3 da, Vector3 b, Vector3 db)
+        {
+            const int n = 30;
+            Vector3 prev = a;
+            for (int i = 1; i <= n; i++)
+            {
+                Vector3 q = TrafficNetwork.ParkPath(a, da, b, db, i / (float)n);
+                if (!Free(q, q - prev)) return false;
+                prev = q;
+            }
+            return true;
+        }
+
+        // the outer lanes of 神農路 (bicycles keep to them), and the people's waiting places at the crosswalks (kept clear)
+        var outer = Enumerable.Range(0, segs.Count).Where(i => !segs[i].connection && segs[i].name.StartsWith("神農路_")
+            && segs[i].laneIndex == segs[i].laneCount - 1).ToArray();
+        var waits = new List<Vector3>();
+        foreach (var e in edges) if (e.crosswalk >= 0) { waits.Add(pnodes[e.a].pos); waits.Add(pnodes[e.b].pos); }
+
+        var spots = new List<TrafficNetwork.ParkSpot>();
+        int tried = 0, blocked = 0;
+        foreach (var e in edges)
+        {
+            if (e.crosswalk >= 0 || e.shopSide == Vector3.zero) continue;
+            Vector3 mid = e.p[e.p.Length / 2];
+            if (Mathf.Abs(mid.x) > 20f || mid.z < -250f || mid.z > 74f) continue;   // 大吃: the gate junction to 三興路
+            int hint = 0;
+            for (float t = 1.2f; t <= e.length - 1.2f; t += ParkStep)
+            {
+                Vector3 baseP = TrafficNetwork.Sample(e.p, e.d, t, ref hint, out _);
+                if (waits.Any(w => FlatDistance(w, baseP) < 3.5f)) continue;
+                tried++;
+                Vector3 face = e.shopSide.normalized;
+                Vector3 pos = Ground(baseP + face * ParkInset, .5f, out _);
+                obstacles.Clear();
+                foreach (var b in all) if (Mathf.Abs(b.center.z - pos.z) < 14f && Mathf.Abs(b.center.x - pos.x) < 14f) obstacles.Add(b);
+                if (!Free(pos, face)) { blocked++; continue; }
+
+                // the lane it's ridden in from: the nearest outer lane with the spot on its right
+                int lane = -1; float best = 12f, sAt = 0f;
+                foreach (int li in outer)
+                {
+                    var sg = segs[li];
+                    for (int k = 1; k < sg.p.Length; k++)
+                    {
+                        Vector3 a = sg.p[k - 1], b = sg.p[k], ab = b - a; ab.y = 0f;
+                        float len = ab.magnitude; if (len < 1e-4f) continue;
+                        Vector3 dirK = ab / len;
+                        float u = Mathf.Clamp(Vector3.Dot(pos - a, dirK), 0f, len);
+                        Vector3 q = a + dirK * u;
+                        float dd = FlatDistance(q, pos);
+                        if (dd >= best || Vector3.Dot(new Vector3(dirK.z, 0f, -dirK.x), pos - q) <= 0f) continue;
+                        best = dd; lane = li; sAt = sg.d[k - 1] + u;
+                    }
+                }
+                if (lane < 0) { blocked++; continue; }
+                var ln = segs[lane];
+                bool found = false; float inS = 0f, outS = 0f;
+                foreach (float back in new[] { 3f, 4.5f, 6f })
+                {
+                    inS = sAt - back;
+                    if (inS < 2f) break;
+                    int h = 0;
+                    Vector3 p0 = TrafficNetwork.Sample(ln.p, ln.d, inS, ref h, out Vector3 d0);
+                    p0 += new Vector3(d0.z, 0f, -d0.x) * TrafficNetwork.ParkLaneLat;
+                    if (PathFree(p0, d0, pos, face)) { found = true; break; }
+                }
+                if (!found) { blocked++; continue; }
+                found = false;
+                Vector3 backTo = pos - face * TrafficNetwork.ParkBackUp;
+                if (Free(Vector3.Lerp(pos, backTo, .5f), face) && Free(backTo, face))
+                    foreach (float ahead in new[] { 3.5f, 5f, 6.5f })
+                    {
+                        outS = sAt + ahead;
+                        if (outS > ln.length - 2f) break;
+                        int h = 0;
+                        Vector3 p1 = TrafficNetwork.Sample(ln.p, ln.d, outS, ref h, out Vector3 d1);
+                        p1 += new Vector3(d1.z, 0f, -d1.x) * TrafficNetwork.ParkLaneLat;
+                        if (PathFree(backTo, (d1 - face).normalized, p1, d1)) { found = true; break; }
+                    }
+                if (!found) { blocked++; continue; }
+                spots.Add(new TrafficNetwork.ParkSpot { pos = pos, face = face, lane = lane, inS = inS, outS = outS });
+            }
+        }
+        report = $"\n大吃午餐停車位：{spots.Count} 個（試了 {tried} 個位置，{blocked} 個被擋住或進出不了）。";
+        return spots.ToArray();
+    }
+
+    static float FlatDistance(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
 
     // the ground under p: the highest surface below `maxY`; ok = it's at road level (not a kerb, island or sidewalk)
     static Vector3 Ground(Vector3 p, float maxY, out bool ok)

@@ -78,11 +78,39 @@ public class TrafficNetwork : ScriptableObject
         public int[] edges;
     }
 
+    /// <summary>
+    /// Where a student rides up onto the sidewalk and leaves the bicycle while buying lunch (大吃: in the storefront band, in
+    /// front of the shop, at right angles to the road). Its way in and out is clear of the trees, lamps, planters and the
+    /// scooters already parked there (checked by the builder along ParkPath).
+    /// </summary>
+    [Serializable]
+    public class ParkSpot
+    {
+        public Vector3 pos;          // the middle of the bicycle, on the ground
+        public Vector3 face;         // the way the bicycle points (into the shop)
+        public int lane;             // the lane it is ridden in from and out to (the outer lane on that side)
+        public float inS, outS;      // where along that lane it leaves it, and where it comes back into it
+    }
+
     public Segment[] segments = new Segment[0];
     public Node[] nodes = new Node[0];
     public Crosswalk[] crosswalks = new Crosswalk[0];
     public PedNode[] pedNodes = new PedNode[0];
     public PedEdge[] pedEdges = new PedEdge[0];
+    public ParkSpot[] parkSpots = new ParkSpot[0];
+
+    // the way a bicycle is ridden onto and off the sidewalk: a curve from a (heading da) to b (heading db). The builder checks
+    // the same curve the bicycles follow.
+    public const float ParkBackUp = 1.4f;   // leaving: first pushed back this far (still facing the shop)
+    public const float ParkLaneLat = 1.1f;  // ridden in from / out to this far right of the outer lane's middle
+
+    public static Vector3 ParkPath(Vector3 a, Vector3 da, Vector3 b, Vector3 db, float t)
+    {
+        float k = .45f * Vector3.Distance(a, b);
+        Vector3 p1 = a + da * k, p2 = b - db * k;
+        float u = 1f - t;
+        return u * u * u * a + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * b;
+    }
 
     /// <summary>Point and direction at distance s along a polyline (hint: index to start searching from, updated).</summary>
     // a value given per point (v, along with p's d) at distance s, near point hint
