@@ -1762,17 +1762,7 @@ public static partial class ShennongShopsBuilder
     {
         if (!treePf) return;
         var placed = new List<Vector2>();
-        bool Clear(Vector2 p, float gap)
-        {
-            if ((p - Circle).magnitude < CircleR + 2.5f) return false;                  // the round circle and its benches
-            if (p.x > -38.5f && p.y > 119f) return false;                                // the plaza paving
-            if (p.y > DaxueBack(p.x) - 1.2f || p.x < W4West + 1f || p.x > -17.5f) return false;
-            if (p.y > HedgeS - 1.2f && p.y < HedgeN + 1.2f) return false;              // the hedge
-            if (p.y > LotN - .5f && p.y < HedgeS && p.x < LotE) return false;           // the dirt strip
-            if (p.x < LotE + 1f && p.y < LotN + .5f) return false;                       // the car park
-            if (p.y < LotS + 1.2f) return false;
-            return placed.All(q => (q - p).magnitude >= gap);
-        }
+        bool Clear(Vector2 p, float gap) => W4TreeClear(p, gap, placed);
         void Zone(float x0, float x1, float z0, float z1, float step, float keep, Func<Vector2, bool> inside = null)
         {
             for (float z = z0; z <= z1; z += step)
@@ -1789,6 +1779,90 @@ public static partial class ShennongShopsBuilder
         Zone(-62f, -38f, 120f, 158f, 5f, .9f);                                           // clump west of the plaza
         Zone(LotE, -18f, LotS, 119f, 5.5f, .85f);                                        // the grove
         Zone(-90f, -62f, 132f, 175f, 11f, .55f);                                         // scattered over the lawn
+        BuildW4MovedTrees(g, placed);
+    }
+
+    // a tree may stand at p: on the park's ground (not the plaza paving, its circle, the hedge, the dirt strip, the car
+    // park or 大學路's sidewalk) and gap from those already placed
+    static bool W4TreeClear(Vector2 p, float gap, List<Vector2> placed)
+    {
+        if ((p - Circle).magnitude < CircleR + 2.5f) return false;                  // the round circle and its benches
+        if (p.x > -38.5f && p.y > 119f) return false;                                // the plaza paving
+        if (p.y > DaxueBack(p.x) - 1.2f || p.x < W4West + 1f || p.x > -17.5f) return false;
+        if (p.y > HedgeS - 1.2f && p.y < HedgeN + 1.2f) return false;              // the hedge
+        if (p.y > LotN - .5f && p.y < HedgeS && p.x < LotE) return false;           // the dirt strip
+        if (p.x < LotE + 1f && p.y < LotN + .5f) return false;                       // the car park
+        if (p.y < LotS + 1.2f) return false;
+        return placed.All(q => (q - p).magnitude >= gap);
+    }
+
+    // 小組 2026/12/11：大學路廣場那側人行道上的行道樹移除，改種在公園裡. ShennongRoadBuilder no longer plants the 10 street
+    // trees on the south sidewalk west of the junction; as many go on the park's lawn instead (north of the hedge, off
+    // the path across it, clear of the trees already there). Their own random numbers, so the rest of the park (and
+    // whatever is built after it) is as it was.
+    const int W4MovedTreeCount = 10;
+
+    static List<(Vector2 p, float yaw, float scale)> W4MovedTreeSpots(List<Vector2> placed)
+    {
+        var r = new System.Random(20261211);
+        float F(float a, float b) => a + (float)r.NextDouble() * (b - a);
+        Vector2[] path = { new(-38f, 141f), new(-66f, 146.5f), new(W4West + .5f, 138f) };   // 公園步道 (BuildW4)
+        bool OffPath(Vector2 p)
+        {
+            for (int i = 0; i + 1 < path.Length; i++)
+            {
+                Vector2 a = path[i], d = path[i + 1] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, d) / d.sqrMagnitude);
+                if ((a + d * t - p).magnitude < 2.5f) return false;
+            }
+            return true;
+        }
+        var spots = new List<(Vector2, float, float)>();
+        for (int tries = 0; spots.Count < W4MovedTreeCount && tries < 5000; tries++)
+        {
+            var p = new Vector2(F(W4West + 2f, -40f), F(HedgeN + 2.5f, 186f));
+            float yaw = F(0f, 360f), scale = F(.95f, 1.25f);
+            if (!OffPath(p) || !W4TreeClear(p, 6.5f, placed)) continue;
+            placed.Add(p);
+            spots.Add((p, yaw, scale));
+        }
+        return spots;
+    }
+
+    static void BuildW4MovedTrees(Transform g, List<Vector2> placed)
+    {
+        foreach (var (p, yaw, scale) in W4MovedTreeSpots(placed))
+        {
+            var before = g.childCount;
+            Place(treePf, g, new Vector3(p.x, Walk, p.y), yaw, scale);
+            g.GetChild(before).name = "Tree_從大學路移來";
+        }
+    }
+
+    // Plants those trees in the existing prefab (the park is otherwise left as it is, with any changes made to it), once:
+    // trees already planted this way are left alone. Returns how many were added.
+    public static int AddW4MovedTrees()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        // only the tree (LoadAssets would write the shops' materials again)
+        treePf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Tree.prefab") ?? throw new Exception("找不到 Assets/Prefabs/Tree.prefab");
+        const string name = "W4_校門路口到大學路_西側廣場";
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        int n = 0;
+        try
+        {
+            var g = root.transform.Find(name) ?? throw new Exception(PrefabPath + " 裡找不到 " + name);
+            if (g.Cast<Transform>().Any(t => t.name == "Tree_從大學路移來")) return 0;
+            var placed = g.Cast<Transform>().Where(t => PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject) == treePf)
+                .Select(t => new Vector2(t.localPosition.x, t.localPosition.z)).ToList();
+            int before = g.childCount;
+            BuildW4MovedTrees(g, placed);
+            n = g.childCount - before;
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+            if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        return n;
     }
 
     static void Place(GameObject pf, Transform parent, Vector3 pos, float yaw, float scale)

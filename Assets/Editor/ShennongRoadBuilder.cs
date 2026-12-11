@@ -1073,8 +1073,14 @@ public static class ShennongRoadBuilder
                 {
                     if (x < from) continue;
                     if (z > W) { Rand(0f, 360f); Rand(.95f, 1.1f); continue; }
-                    Place(treePf, g, new Vector3(s * x, .15f, z), Rand(0f, 360f), Rand(.95f, 1.1f));
-                    Box("TreePit", g, s * (x - .6f), s * (x + .6f), .15f, .16f, z - .6f, z + .6f, soil, false);
+                    // west of the junction the south side is the park (廣場公園): no street trees on its sidewalk, they are
+                    // planted in the park instead (小組 2026/12/11, ShennongShopsBuilder.BuildW4MovedTrees); lamps stay
+                    if (s < 0) { Rand(0f, 360f); Rand(.95f, 1.1f); }
+                    else
+                    {
+                        Place(treePf, g, new Vector3(s * x, .15f, z), Rand(0f, 360f), Rand(.95f, 1.1f));
+                        Box("TreePit", g, s * (x - .6f), s * (x + .6f), .15f, .16f, z - .6f, z + .6f, soil, false);
+                    }
                     if (x + 5f < L - 2f) Place(planterLampPf, g, new Vector3(s * (x + 5f), .15f, z), 0f, 1f);
                 }
             }
@@ -2295,6 +2301,44 @@ public static class ShennongRoadBuilder
                 var b = WorldBounds(c);
                 float z = b.size == Vector3.zero ? daxue.InverseTransformPoint(c.position).z : daxue.InverseTransformPoint(b.center).z;
                 if (z < DaxueW) continue;
+                gone.AddRange(c.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh).Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath));
+                Object.DestroyImmediate(c.gameObject);
+                n++;
+            }
+            var used = new HashSet<Mesh>(root.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh).Where(m => m));
+            foreach (var m in gone.Distinct().Where(m => !used.Contains(m)))
+            {
+                AssetDatabase.RemoveObjectFromAsset(m);
+                Object.DestroyImmediate(m, true);
+            }
+            KeepMainMesh();
+            AssetDatabase.SaveAssets();
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+            if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        return n;
+    }
+
+    // 2026/12/11: the street trees (and their pits) on the south sidewalk west of the junction, along the park, out of the
+    // existing prefab (BuildDaxueRoad no longer makes them; ShennongShopsBuilder plants as many in the park). The lamps,
+    // the sidewalk and everything else stay as they are. Returns how many objects went.
+    public static int RemoveDaxueParkSideTrees()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        LoadAssets();   // IsTree needs treePf
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        int n = 0;
+        try
+        {
+            var daxue = root.transform.Find("DaxueRoad_Sec1") ?? throw new Exception(PrefabPath + " 裡找不到 DaxueRoad_Sec1。");
+            var gone = new List<Mesh>();
+            foreach (Transform c in daxue.Cast<Transform>().ToList())
+            {
+                if (!IsTree(c)) continue;
+                var b = WorldBounds(c);
+                var local = daxue.InverseTransformPoint(c.name == "TreePit" && b.size != Vector3.zero ? b.center : c.position);
+                if (local.x >= 0f || local.z > 0f) continue;   // west of the junction, on the south sidewalk (z' < 0)
                 gone.AddRange(c.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh).Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath));
                 Object.DestroyImmediate(c.gameObject);
                 n++;
