@@ -1629,10 +1629,15 @@ public class TrafficSystem : MonoBehaviour
             int cs = conn.conflicts[k];
             var other = segs[cs];
             bool merge = conn.next.Length > 0 && other.next != null && other.next.Length > 0 && other.next[0] == conn.next[0];
+            // bicycles running into the same lane go in side by side, not one at a time: they don't take turns with other
+            // bicycles (only with cars and scooters). (The noon rush from both of 神農路's lanes into the one lane into the
+            // roundabout: the inner lane's students waited the whole green while the outer lane's stream went on.)
+            bool bikeMerge = merge && c.view.bicycle;
             float myClear = Mathf.Sqrt(2f * Mathf.Max(1f, remain + conn.conflictS[k] + c.halfLen) / c.accMax) + 1.2f;
             foreach (var o in cars)
             {
                 if (!o.active || o == c) continue;
+                if (bikeMerge && o.view.bicycle) continue;
                 if (o.seg == cs)
                 {
                     if (merge)
