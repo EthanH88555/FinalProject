@@ -1853,7 +1853,7 @@ public static partial class ShennongShopsBuilder
         {
             var g = root.transform.Find(name) ?? throw new Exception(PrefabPath + " 裡找不到 " + name);
             if (g.Cast<Transform>().Any(t => t.name == "Tree_從大學路移來")) return 0;
-            var placed = g.Cast<Transform>().Where(t => PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject) == treePf)
+            var placed = g.Cast<Transform>().Where(t => PrefabUtility.GetCorrespondingObjectFromOriginalSource(t.gameObject) == treePf)
                 .Select(t => new Vector2(t.localPosition.x, t.localPosition.z)).ToList();
             int before = g.childCount;
             BuildW4MovedTrees(g, placed);
