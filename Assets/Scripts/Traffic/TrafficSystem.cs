@@ -1232,7 +1232,7 @@ public class TrafficSystem : MonoBehaviour
         if (c.lunch == Lunch.RideOut && !c.merging && Vector3.Dot(c.pos - c.laneAt, c.laneRight) < 3.7f)
         {
             // the kerb is about 3.25 m right of the outer lane's middle (神農路): not down off it into a coming bicycle or car
-            if (LaneClear(network.parkSpots[c.spot])) c.merging = true;
+            if (LaneClear(c, network.parkSpots[c.spot])) c.merging = true;
             else v = 0f;
         }
         c.speed = v;
@@ -1271,7 +1271,7 @@ public class TrafficSystem : MonoBehaviour
 
     // room in the outer lane where it goes back into it: nobody there, and nothing coming up on it (moving; a queue
     // standing still it squeezes into, as people do, or it would wait at the kerb for as long as the rush jams the lane)
-    bool LaneClear(TrafficNetwork.ParkSpot sp)
+    bool LaneClear(Car c, TrafficNetwork.ParkSpot sp)
     {
         var segs = network.segments;
         foreach (var o in cars)
@@ -1281,10 +1281,12 @@ public class TrafficSystem : MonoBehaviour
             if (o.seg == sp.lane) s = o.s;
             else if (o.next == sp.lane) s = o.s - segs[o.seg].length;   // still coming through the junction before it
             else continue;
-            if (o.view.bicycle && Mathf.Abs(o.lateral - TrafficNetwork.ParkLaneLat) > 1.3f) continue;   // beside it in the lane
+            // a bicycle further over in the lane (the rush rides three abreast) is beside where it goes in, not in the way
+            if (o.view.bicycle && Mathf.Abs(o.lateral - TrafficNetwork.ParkLaneLat) > c.halfW + o.halfW + .2f) continue;
             float gap = sp.outS - s;   // > 0: behind where it goes in
-            if (Mathf.Abs(gap) < o.halfLen + 1.6f) return false;
-            if (o.speed > 1.5f && gap > 0f && gap < (o.view.bicycle ? 10f : 25f)) return false;
+            if (Mathf.Abs(gap) < o.halfLen + c.halfLen + (o.view.bicycle ? .3f : .8f)) return false;
+            // coming up on it: a queue crawling along lets it in
+            if (o.speed > 2.5f && gap > 0f && gap < (o.view.bicycle ? 10f : 25f)) return false;
         }
         return true;
     }
