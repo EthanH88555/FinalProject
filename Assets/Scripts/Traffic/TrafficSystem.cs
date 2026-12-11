@@ -27,7 +27,7 @@ public class TrafficSystem : MonoBehaviour
 
     // 正中午：學生騎腳踏車進出校園，大部分是去大吃（神農路 楊家豆漿 → 萊爾富）吃飯。這些車另外算，不在 vehicleCount 裡
     [Header("Campus bicycles (正中午進出校園、去大吃吃飯)")]
-    [SerializeField, Range(0, 600)] int campusBikeCount = 250;   // 小組 2026/12/11：250 台（500 太多），塞車沒關係
+    [SerializeField, Range(0, 600)] int campusBikeCount = 130;   // 小組 2026/12/11：大吃路上約 100 台（總數 130；250 台時大吃約 200 台，太多）
     [SerializeField, Range(0f, 1f)] float campusBikeOutShare = .65f;   // 往大吃吃飯的比例（其餘是吃完回校園的）
     [Tooltip("小組 2026/12/11：學生騎上人行道停在店門口買午餐，再騎回學校。最多這個比例的校園腳踏車同時停在大吃")]
     [SerializeField, Range(0f, 1f)] float lunchParkedShare = .3f;
