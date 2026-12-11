@@ -276,12 +276,16 @@ public class TrafficSystem : MonoBehaviour
         for (int i = 0; i < n; i++)
         {
             var sg = segs[i];
-            if (sg.connection || sg.length <= 10f || sg.laneIndex != sg.laneCount - 1) continue;   // bicycles: the outer lane
+            if (sg.connection || sg.length <= 10f) continue;
+            // bicycles: the outer lane; but at noon the students take both of 大吃's lanes (小組 2026/12/11：大吃的左車道也可以騎),
+            // and the lane straight on from the campus exit (that is 神農路's inner lane)
+            bool follows = campusOut >= 0 && FollowsLane(campusOut, i);
+            if (sg.laneIndex != sg.laneCount - 1 && !inDachi[i] && !follows) continue;
             bool south = sg.p[sg.p.Length - 1].z < sg.p[0].z;
             if (i == campusIn || campusDist[i] == 1 || (inDachi[i] && !south && campusDist[i] < int.MaxValue))
             { inIds.Add(i); inW.Add(sg.length); }
             if (i == campusOut || (inDachi[i] && south)
-                || (campusOut >= 0 && dachiDist[i] == 1 && FollowsLane(campusOut, i)))
+                || (dachiDist[i] == 1 && follows))
             { outIds.Add(i); outW.Add(sg.length); }
         }
         campusInIds = inIds.ToArray(); campusInCum = Cumulate(inW);
@@ -570,7 +574,8 @@ public class TrafficSystem : MonoBehaviour
             }
             else seg = laneIds[PickCum(laneCum, Rand() * laneCum[laneCum.Length - 1])];
             var sg = segs[seg];
-            if (c.view.bicycle && !sg.connection && sg.laneIndex != sg.laneCount - 1) continue;   // bicycles start in the outer lane
+            // bicycles start in the outer lane (students: in the lanes picked for them, 大吃's inner lane too)
+            if (c.view.bicycle && !c.campus && !sg.connection && sg.laneIndex != sg.laneCount - 1) continue;
             if (c.view.scooter && !scooterOk[seg]) continue;                                       // 機車不能進校園
             float s = Rand(c.halfLen + 2f, sg.length - c.halfLen - 4f);
             int hint = 0;
@@ -581,9 +586,9 @@ public class TrafficSystem : MonoBehaviour
             // in view only far off (a bicycle 90 m away is tiny, so students may appear there; at 萊爾富 there is no 大吃 behind the player)
             if (!initial && dist < (c.campus ? 90f : 160f) && Visible(pos, 3f)) continue;
             bool outer = sg.laneIndex == sg.laneCount - 1;
-            // students fill the lane, up to three abreast (it is their rush hour: cars just wait behind them); others ride
-            // along the right edge
-            float lat = c.campus ? (outer ? Rand(-.6f, 1.3f) : Rand(.6f, 1f)) : 0f;
+            // students fill the lane, up to three abreast (it is their rush hour: cars just wait behind them), the inner
+            // lane across its width; others ride along the right edge
+            float lat = c.campus ? (outer ? Rand(-.6f, 1.3f) : Rand(-1.1f, 1.1f)) : 0f;
             // where it would really be: over to its side (and into the cycle lane, where there is one)
             float latAll = c.campus ? lat + (sg.bikeShift == null ? 0f : TrafficNetwork.SampleValue(sg.bikeShift, sg.d, s, hint)) : 0f;
             Vector3 at = pos + new Vector3(dir.z, 0f, -dir.x).normalized * latAll;
