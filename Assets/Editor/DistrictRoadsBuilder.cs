@@ -818,7 +818,13 @@ public static class DistrictRoadsBuilder
                         if (Free(x)) { R(0f, 360f); R(.95f, 1.1f); }
                         continue;
                     }
-                    if (Free(x))
+                    if (Free(x) && s < 0 && x < ParkSideEndXp)
+                    {
+                        // along the park (樹林_西北, the plaza park carried on west): no street trees, they are in the
+                        // park (小組 2026/12/11, ParkSideTreeSpots); the numbers are still drawn, the lamps stay
+                        R(0f, 360f); R(.95f, 1.1f);
+                    }
+                    else if (Free(x))
                     {
                         Place(treePf, t, new Vector3(s * x, WalkH, z), R(0f, 360f), R(.95f, 1.1f));
                         mb.Prism(fieldSoil, RectPoly(s * x - .6f, s * x + .6f, z - .6f, z + .6f), WalkH, WalkH + .01f);
@@ -929,6 +935,7 @@ public static class DistrictRoadsBuilder
         int trees = 0;
         // north-west: woods along Daxue Rd (the plaza park carried on west), two crop plots, then four fallow plots
         trees += Woods(g, "樹林_西北", -161.5f, -111.5f, 124f, 230f, 45, true);
+        trees += PlantParkSideTrees(g.Find("樹林_西北"));
         Field(g, "農地_西北_1", -161.5f, -111.5f, 94.8f, 114.5f, true, crop, 1f, .55f, .35f);
         Field(g, "農地_西北_2", -161.5f, -111.5f, 68f, 92.8f, true, crop, 1f, .55f, .3f);
         Field(g, "農地_西_1", -161.5f, -111.5f, 30f, 57.5f, true, fieldSoilDark, .9f, .45f, .16f);
@@ -1067,6 +1074,106 @@ public static class DistrictRoadsBuilder
             n++;
         }
         return n;
+    }
+
+    // 小組 2026/12/11：大學路廣場（公園）那側人行道的行道樹移除，改種在公園裡. West of ShennongRoad's part, the south
+    // sidewalk runs along the park's woods (樹林_西北) from x' -120 out to 裕農路's junction (kept clear from x' ≈ -175):
+    // its street trees (x' -125 … -165) and their pits go, and as many trees go into the woods instead. Their places
+    // come from their own random numbers and only look at the woods' own trees, so nothing else moves and the menu
+    // below gives the same places as a rebuild.
+    const float ParkSideEndXp = 170f;
+    const int ParkSideTreeCount = 5;
+
+    static List<(Vector2 p, float yaw, float scale)> ParkSideTreeSpots(List<Vector2> woods)
+    {
+        var r = new System.Random(202612112);
+        float F(float a, float b) => a + (float)r.NextDouble() * (b - a);
+        var taken = new List<Vector2>(woods);
+        var spots = new List<(Vector2, float, float)>();
+        for (int tries = 0; spots.Count < ParkSideTreeCount && tries < 5000; tries++)
+        {
+            var p = new Vector2(F(-158f, -115f), F(126f, 228f));
+            float yaw = F(0f, 360f), scale = F(.85f, 1.2f);
+            if (Zp(p.x, p.y) > -DaxueKerb - DaxueWalk - 2.5f) continue;   // off the sidewalk, as the woods' own
+            if (taken.Any(q => (q - p).sqrMagnitude < 4.5f * 4.5f)) continue;
+            taken.Add(p);
+            spots.Add((p, yaw, scale));
+        }
+        return spots;
+    }
+
+    static int PlantParkSideTrees(Transform woods)
+    {
+        var have = woods.Cast<Transform>().Select(t => new Vector2(t.localPosition.x, t.localPosition.z)).ToList();
+        int n = 0;
+        foreach (var (p, yaw, scale) in ParkSideTreeSpots(have))
+        {
+            Place(treePf, woods, new Vector3(p.x, 0f, p.y), yaw, scale).name = "Tree_從大學路移來";
+            n++;
+        }
+        return n;
+    }
+
+    // The same in the existing prefab, without building anything else again: the 5 street trees out of
+    // DaxueRoad_Ext/Trees_W, their pits out of DaxueRoad_Ext/路面 (the soil squares, a sub-mesh of the merged mesh),
+    // 5 trees into Ground/樹林_西北. Once: if the woods already have them, nothing happens. Returns what it did.
+    public static string MoveParkSideTreesInPrefab()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        // only the tree (LoadAssets would set the district materials' colours again)
+        treePf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Tree.prefab") ?? throw new Exception("找不到 Assets/Prefabs/Tree.prefab");
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        try
+        {
+            var woods = root.transform.Find("Ground/樹林_西北") ?? throw new Exception(PrefabPath + " 裡找不到 Ground/樹林_西北");
+            if (woods.Cast<Transform>().Any(t => t.name == "Tree_從大學路移來")) return "已經移過了，沒有變更";
+            var ext = root.transform.Find("DaxueRoad_Ext") ?? throw new Exception(PrefabPath + " 裡找不到 DaxueRoad_Ext");
+            var row = ext.Find("Trees_W") ?? throw new Exception("找不到 DaxueRoad_Ext/Trees_W");
+            // the street trees: south side (z' < 0), between ShennongRoad's part and 裕農路
+            var gone = new List<Vector3>();
+            foreach (Transform t in row.Cast<Transform>().ToList())
+            {
+                if (PrefabUtility.GetCorrespondingObjectFromOriginalSource(t.gameObject) != treePf) continue;
+                var w = t.position;
+                float xp = Xp(w.x, w.z), zp = Zp(w.x, w.z);
+                if (zp > 0f || xp > -120f || xp < -ParkSideEndXp) continue;
+                gone.Add(w);
+                Object.DestroyImmediate(t.gameObject);
+            }
+            // their pits: the soil sub-mesh's triangles that lie in a 1.2 m square round one of them
+            var road = ext.Find("路面") ?? throw new Exception("找不到 DaxueRoad_Ext/路面");
+            var mf = road.GetComponent<MeshFilter>();
+            var mats = road.GetComponent<MeshRenderer>().sharedMaterials;
+            var mesh = mf.sharedMesh;
+            int soil = Array.FindIndex(mats, m => m && m.name.Contains("FieldSoil"));
+            int pits = 0;
+            if (soil >= 0 && soil < mesh.subMeshCount && gone.Count > 0)
+            {
+                var v = mesh.vertices;
+                var tri = mesh.GetTriangles(soil);
+                var keep = new List<int>();
+                bool InPit(int i)
+                {
+                    var w = road.TransformPoint(v[i]);
+                    return gone.Any(c => Mathf.Abs(Xp(w.x, w.z) - Xp(c.x, c.z)) < .65f && Mathf.Abs(Zp(w.x, w.z) - Zp(c.x, c.z)) < .65f);
+                }
+                for (int i = 0; i < tri.Length; i += 3)
+                {
+                    if (InPit(tri[i]) && InPit(tri[i + 1]) && InPit(tri[i + 2])) { pits++; continue; }
+                    keep.Add(tri[i]); keep.Add(tri[i + 1]); keep.Add(tri[i + 2]);
+                }
+                mesh.SetTriangles(keep, soil);
+                EditorUtility.SetDirty(mesh);
+                var col = road.GetComponent<MeshCollider>();
+                if (col && col.sharedMesh == mesh) { col.sharedMesh = null; col.sharedMesh = mesh; }
+            }
+            int added = PlantParkSideTrees(woods);
+            AssetDatabase.SaveAssets();
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool ok);
+            if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
+            return $"移除行道樹 {gone.Count} 棵、樹穴三角形 {pits} 個，樹林_西北 加種 {added} 棵";
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
     }
 
     static int TreeRow(Transform g, string name, Vector2 a, Vector2 b, float step)
