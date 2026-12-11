@@ -27,7 +27,7 @@ public class TrafficSystem : MonoBehaviour
 
     // 正中午：學生騎腳踏車進出校園，大部分是去大吃（神農路 楊家豆漿 → 萊爾富）吃飯。這些車另外算，不在 vehicleCount 裡
     [Header("Campus bicycles (正中午進出校園、去大吃吃飯)")]
-    [SerializeField, Range(0, 250)] int campusBikeCount = 160;   // 小組 2026/12/11：車潮要多，塞車沒關係
+    [SerializeField, Range(0, 600)] int campusBikeCount = 500;   // 小組 2026/12/11：車潮要多（500 台），塞車沒關係
     [SerializeField, Range(0f, 1f)] float campusBikeOutShare = .65f;   // 往大吃吃飯的比例（其餘是吃完回校園的）
 
     [Header("Pedestrians")]
@@ -109,6 +109,10 @@ public class TrafficSystem : MonoBehaviour
     Vector3 playerPos, playerVel, playerFwd;
     float playerStill;         // seconds the player has been standing still
     float blinkClock;
+    // campus bicycles waiting for room to start that try this frame: with hundreds waiting while the roads are full, each
+    // trying every frame (16 places, each checked against every vehicle) would cost more than all the driving
+    int campusSpawnTries;
+    const int CampusSpawnTriesPerFrame = 12;
     // per lane, every PassStep m along it: the lane beside it on the left (lateral offset, < 0, either way; 0 = none: a
     // median, an island, the kerb) and on the right going the same way (> 0). See BuildPassTable.
     float[][] passLeft, passRight;
@@ -413,6 +417,7 @@ public class TrafficSystem : MonoBehaviour
         UpdatePlayer();
         UpdateFrustum();
         blinkClock += dt;
+        campusSpawnTries = 0;
         UpdateCrosswalks();
         FindLeads();
         for (int i = 0; i < cars.Length; i++)
@@ -539,6 +544,7 @@ public class TrafficSystem : MonoBehaviour
     bool SpawnCar(Car c, bool initial)
     {
         if (laneIds.Length == 0) return false;
+        if (c.campus && !initial && ++campusSpawnTries > CampusSpawnTriesPerFrame) return false;   // its turn comes in a later frame
         var segs = network.segments;
         // a campus bicycle: whichever way keeps the ones about at campusBikeOutShare going to eat (those going back stay
         // around longer: queued at the junction, then the long avenue, so drawing at that share would leave too few)
@@ -574,15 +580,24 @@ public class TrafficSystem : MonoBehaviour
             if (dist > vehicleRadius || dist < (initial ? 25f : c.campus ? 30f : 70f)) continue;
             // in view only far off (a bicycle 90 m away is tiny, so students may appear there; at 萊爾富 there is no 大吃 behind the player)
             if (!initial && dist < (c.campus ? 90f : 160f) && Visible(pos, 3f)) continue;
+            bool outer = sg.laneIndex == sg.laneCount - 1;
+            // students fill the lane, up to three abreast (it is their rush hour: cars just wait behind them); others ride
+            // along the right edge
+            float lat = c.campus ? (outer ? Rand(-.6f, 1.3f) : Rand(.6f, 1f)) : 0f;
+            // where it would really be: over to its side (and into the cycle lane, where there is one)
+            float latAll = c.campus ? lat + (sg.bikeShift == null ? 0f : TrafficNetwork.SampleValue(sg.bikeShift, sg.d, s, hint)) : 0f;
+            Vector3 at = pos + new Vector3(dir.z, 0f, -dir.x).normalized * latAll;
             bool clear = true;
             foreach (var o in cars)
             {
                 if (!o.active || o == c) continue;
-                // students ride in bunches: a campus bicycle may start close behind another bicycle
+                // students ride in bunches: a campus bicycle may start close behind or beside another bicycle
                 bool bunch = c.campus && o.view.bicycle;
                 float gap = bunch ? 2.5f : 10f;
-                if (o.seg == seg && Mathf.Abs(o.s - s) < gap + o.halfLen + c.halfLen) { clear = false; break; }
-                if ((o.pos - pos).sqrMagnitude < gap * gap) { clear = false; break; }
+                if (o.seg == seg && Mathf.Abs(o.s - s) < gap + o.halfLen + c.halfLen
+                    && (!bunch || Mathf.Abs(o.lateral - latAll) < c.halfW + o.halfW + .3f)) { clear = false; break; }
+                float near = bunch ? 1.6f : gap;
+                if ((o.pos - at).sqrMagnitude < near * near) { clear = false; break; }
             }
             if (!clear) continue;
 
@@ -592,8 +607,7 @@ public class TrafficSystem : MonoBehaviour
             c.next = Choose(seg, c); c.after = Choose(c.next, c);
             c.factor = c.view.bicycle ? (c.view.electric ? Rand(.85f, 1.1f) : Rand(.8f, 1.2f)) : c.view.scooter ? Rand(.95f, 1.15f) : Rand(.85f, 1.05f);
             // bicycles ride along the right edge; scooters keep to the right of the outer lane, or anywhere in an inner one
-            bool outer = sg.laneIndex == sg.laneCount - 1;
-            c.lateral = c.view.bicycle ? (outer ? (c.campus ? Rand(.6f, 1.3f) : Rand(.95f, 1.3f)) : Rand(.6f, 1f))   // students: two abreast at times
+            c.lateral = c.campus ? lat : c.view.bicycle ? (outer ? Rand(.95f, 1.3f) : Rand(.6f, 1f))   // students: as picked above
                 : c.view.scooter ? (outer ? Rand(.5f, 1.1f) : Rand(-.6f, .6f)) : Rand(-.15f, .15f);
             c.baseLateral = c.lateral;
             c.bikeShift = 0f;
