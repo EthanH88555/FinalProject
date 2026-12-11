@@ -1,0 +1,16 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Backup: Assets/CCU_Gate_Additions/ActivityCenterSymmetricFront/Backups/Before_Symmetric_Entrance.unity
+Original roots and components unchanged: True
+Original FirstPerson.unity unchanged: True
+Existing asset/settings/package files changed: 0
+
+Entrance doors at identical positions and headings: True
+Lake facade and main roof unchanged: True
+Missing materials: 0
+Missing scripts: 0
+Road/cycle obstructions: 0
+Active exterior stair treads/landing/handrails: 0
+
+Changes: symmetric splayed brick wings with matching colonnades; solid brick above and beside a limited central window; existing entry doors and entrance name retained; smaller centered information screen; independently supported 4-column canopy with green triangulated steel structure; exterior stair removed from rendered mesh and colliders, bicycle parking retained.
+No external downloads or runtime scripts.

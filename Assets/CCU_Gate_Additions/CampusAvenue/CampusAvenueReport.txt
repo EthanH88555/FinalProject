@@ -1,0 +1,23 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Backup: Assets/CCU_Gate_Additions/CampusAvenue/Backups/Before_Campus_Avenue_Extension.unity
+Original roots/components unchanged: True
+Entrance door world poses unchanged: True
+Original FirstPerson.unity unchanged: True
+Existing asset/settings/package files changed: 0
+
+PASS infill roof probes with open gaps: 0
+PASS avenue travel samples: holes=0, obstructions=0
+PASS electric scooter overlap probes: 0
+PASS parked electric scooters: 33
+PASS missing new materials: 0
+PASS missing scripts: 0
+
+Changes:
+Marked triangular court fully infilled with solid building mass and continuous roof to the main/rear wings; tower integrated into the mass.
+33 parked static electric scooters in the two requested strips; central entry remains open.
+Grass triangle from activity plaza to relocated bus stop paved using the same material; tree retained in its existing pit.
+Avenue extended from z=452 to 680; campus crossroad at z=489 with four crossings, lane markings, low speed hump, sidewalks and street furniture.
+Two pale-beige campus building complexes with folded white roof crowns, windows, recessed entries, matching wings and colonnades; tree-lined continuation, bicycle parking and landscaped corners.
+All new geometry and materials are local, low-poly and grouped under CCU_Gate_Additions. No external assets, packages, runtime scripts or scene cameras changed.
+Street views are interpreted visually at gameplay scale; no survey accuracy claimed.

@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63ac10d17cf824a48841e008e71e4171, type: 3}
+  m_Name: L1_A_SpeedCamFilm
+  m_EditorClassIdentifier: Assembly-CSharp::TreasureData
+  id: L1_A_SpeedCamFilm
+  displayName: "\u5927\u5B78\u8DEF\u6E2C\u901F\u7167\u76F8\u6A5F\u5E95\u7247"
+  tier: 1
+  level: 1
+  description: "\u57FA\u790E\u79FB\u52D5\u901F\u5EA6 +20%\uFF0C\u6301\u7E8C 15 \u79D2\u3002"
+  oncePerRun: 0
+  levelStartDropChance: 0
+  effect:
+    deliveries: 0
+    duration: 15
+    speed: 20
+    topSpeed: 0
+    acceleration: 0
+    steering: 0
+    hitbox: 0
+    dodge: 0
+    pedestrianSlow: 0
+    hornPushDistance: 0
+    boostTime: 0
+    boostAcceleration: 0
+    shields: 0
+    invincibleTime: 0
+    obstacleBounce: 0
+    obstacleBounceStep: 0
+    pedestrianBounce: 0
+    abilities: 0

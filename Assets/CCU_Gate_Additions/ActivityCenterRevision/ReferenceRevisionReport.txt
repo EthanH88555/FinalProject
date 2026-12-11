@@ -1,0 +1,33 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Original objects/components unchanged during model construction and final spacing checks.
+Original FirstPerson.unity SHA256: FC21A4C27ABA9C350EC3CE6BBB2F12606864B86BE1E6797C252FDA5539F9431A
+Existing asset/settings/package files changed during finalization: 0
+
+PASS independently visible left stone wall bounds: -34.6808..-25.81501
+PASS missing materials: 0
+PASS missing visible meshes: 0
+PASS independent sunshade-to-building separation: 2.807983 m
+PASS entrance faces north/campus; open rear faces south/gate
+PASS invented west-side vehicle road disabled
+PASS road/cycle samples: obstacles=0, holes=0
+PASS curved lake boundary crossing probes without blocker: 0
+PASS missing scripts: 0
+
+Changes:
+Left stone wall restored with independent meshes.
+Old west-side activity-center road removed; continuous bridge-exit sidewalk restored.
+Entrance faces campus/north, while the gate-facing side is the open multi-storey lake colonnade.
+Splayed half-hexagonal brick wings replace the rectangular frontage.
+Freestanding sunshade uses its own columns and a visible gap from the building.
+Curved north-west lake bank moved closer to the building and the closed hedge perimeter rebuilt.
+Front plaza, organized bicycle racks, wayfinding sign and bus shelter follow the corrected entrance side.
+
+New hierarchy:
+Restored_Left_School_Stone_Wall
+Curved_North_Lake_Bank_And_Campus_Ground
+Restored_Avenue_And_Pedestrian_Access_Only
+North_Facing_Activity_Center_And_Front_Plaza
+Small_Garden_Tree_Pits_Beside_Plaza
+Bus_Stop_At_North_Plaza_Access
+Model is based on visual interpretation of the five supplied photos; dimensions and orientation are game-scale estimates, not survey data. No external downloads or runtime scripts.

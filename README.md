@@ -16,7 +16,7 @@
 1. 打開 GitHub Desktop → **File → Clone repository** → 選 `FinalProject` → Clone
 2. 打開 Unity Hub → **Add → Add project from disk** → 選剛剛下載的 `FinalProject` 資料夾
 3. 開啟專案。**第一次開啟會花幾分鐘**，因為 Unity 要重建 `Library` 資料夾（這個資料夾不會上傳到 GitHub）
-4. 在 Project 視窗打開 `Assets/Scenes/FirstPerson.unity`
+4. 在 Project 視窗打開 `Assets/Scenes/FirstPerson_CCU_Gate.unity`
 5. 按上方的 ▶ **Play**，先點一下 Game 視窗再開始操作
 
 ## 操作方式
@@ -34,7 +34,7 @@
 
 ## 團隊合作規則
 
-- **兩個人不要同時修改同一個場景檔**（`.unity`）。場景檔合併很容易出錯，衝突時常常只能保留一方的修改。要改 `FirstPerson.unity` 前，先在群組說一聲
+- **兩個人不要同時修改同一個場景檔**（`.unity`）。場景檔合併很容易出錯，衝突時常常只能保留一方的修改。要改 `FirstPerson_CCU_Gate.unity` 前，先在群組說一聲
 - 新內容盡量做成 **Prefab**，每個人負責不同的 Prefab 或腳本
 - 開始工作前先 **Pull**（GitHub Desktop 的 Fetch / Pull origin），拿到大家最新的進度
 - 完成一小段就 **Commit + Push**，不要累積好幾天
@@ -45,7 +45,8 @@
 
 ```
 Assets/
-├── Scenes/FirstPerson.unity   主要場景
+├── Scenes/FirstPerson_CCU_Gate.unity  主要場景（整張地圖）
+├── CCU_Gate_Additions/        中正大學校門的素材
 ├── Scripts/                   遊戲程式（機車、引擎聲、HUD、紅綠燈）
 ├── Prefabs/                   可重複使用的物件（玩家機車、路邊機車、樹、路燈、石椅…）
 ├── Materials/                 材質
@@ -53,7 +54,7 @@ Assets/
 └── UI/HUD/                    畫面介面圖示
 ```
 
-座標規則：1 單位 = 1 公尺，+z 是北方，路口中心在原點。詳細的道路尺寸寫在 `AGENTS.md`。
+座標規則：1 單位 = 1 公尺，+z 是北方，路口中心在原點。詳細的道路尺寸見 [道路與地圖規格](docs/ai-reference/roads.md)。
 
 ## 目前進度
 
@@ -69,9 +70,8 @@ Assets/
 
 ## 使用 AI 工具（Claude Code / Codex）
 
-專案根目錄的 `AGENTS.md` 記錄了專案規則和道路規格：
+專案根目錄的 [AGENTS.md](AGENTS.md) 記錄 AI 工作規則；詳細規格與操作流程依檔內索引查閱 `docs/ai-reference/`：
 
-- **Codex** 會直接讀取 `AGENTS.md`
-- **Claude Code** 會讀取 `CLAUDE.md`，而 `CLAUDE.md` 只有一行 `@AGENTS.md`，會引用同一份內容
+- **Codex** 與 **Claude Code** 都會直接讀取 `AGENTS.md`（專案沒有 `CLAUDE.md`）
 
-專案規則有變動時，**只要改 `AGENTS.md`**，不要改 `CLAUDE.md`。
+專案規則有變動時，**只要改 `AGENTS.md`**；詳細規格改在 `docs/ai-reference/` 對應的文件。

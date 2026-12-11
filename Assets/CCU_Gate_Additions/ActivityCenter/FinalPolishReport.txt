@@ -1,0 +1,1 @@
+COMPLETE: appearance, left-turn route and closed lake boundaries checked.

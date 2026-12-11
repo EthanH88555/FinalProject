@@ -1,0 +1,1 @@
+COMPLETE: three preview PNGs in C:\Users\User\Documents\UnityProjects\FinalProject-download-20261120\FinalProject-main\outputs\CCUBridgePreview. Temporary cameras removed; scene cameras and settings unchanged.

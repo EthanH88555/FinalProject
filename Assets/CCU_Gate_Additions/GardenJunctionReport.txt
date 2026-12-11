@@ -1,0 +1,9 @@
+COMPLETE
+Original map objects/components unchanged
+Existing asset file changes: 0
+
+Floating text removed: 2
+Road material: Assets/Materials/Asphalt.mat
+New intersection centre: (0,0,116); campus additions moved +32 north
+New signals use copied original TrafficLightController with internal-only renderer references.
+Flower heads: 1380 combined in four meshes.

@@ -1,0 +1,12 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Playing during build: False
+Original objects/components: unchanged
+Existing asset/settings/package file changes: 0
+
+Existing road end z=218; bridge z=252..348
+Bridge deck road y=1.02, lake surface y=-7.3; elevation difference 8.32 m (game-scale estimate).
+Three main arch spans of 32 m, inset spandrel columns, pedestrian sidewalks, right bicycle lane, parapets and lamps.
+Root objects added: 943
+PASS: 276 road/cycle-lane collider and surface-height samples; three open lake-depth probes; material/script checks.
+Reference dimensions are visual estimates from supplied photos, not surveyed measurements. No traffic NPCs or pedestrians were added.

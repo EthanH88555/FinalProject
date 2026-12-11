@@ -1,0 +1,30 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Current in-memory scene backed up before rebuilding.
+Original objects/components unchanged: True
+Original FirstPerson.unity unchanged: True
+Existing asset/settings/package files modified: 0
+
+PASS existing activity-center complex transform unchanged
+PASS entrance doors retain exact world positions and headings: count=4, differences=0
+PASS existing independent entrance sunshade transform unchanged
+PASS lake-facing wings/central column line coplanar deviation: 0.01001867 m
+PASS road/cycle samples: obstacles=0, holes=0
+PASS missing new materials: 0
+PASS missing scripts: 0
+PASS side external staircase treads: 52
+
+Geometry changes:
+The existing entrance location/direction, independent sunshade and parent complex orientation are preserved exactly.
+The former angled body is disabled, replaced by a flat lake-facing structural line, asymmetric side wings, and a north connection wrapping around the unchanged entrance.
+Central open court has three upper galleries, seven tall coplanar columns, a large pale glazed roof with a sheared plan, exposed structural grid and selective dark cells.
+Photovoltaic arrays are placed on the two lower side-wing roofs rather than replacing the entire central glass roof.
+Added a 52-step external side stair, roof landing, railings and three organized bicycle-parking rows beside it.
+Retained the rear building but aligned its massing with the rebuilt body and replaced its covered connection.
+Exterior dimensions are visual estimates from the four supplied photos, not survey data. No external assets, packages or runtime scripts added.
+
+Hierarchy:
+Existing_Entrance_Position_And_Direction_Locked
+Existing_Side_Tower_Retained
+Flat_Lake_Facade_Building_Frame
+Support_Ground_Under_Corrected_Wings

@@ -1,66 +1,88 @@
 # FinalProject — AI 工作說明（Claude Code / Codex 共用）
 
-> 這是唯一的正本。`CLAUDE.md` 只是引用這個檔案，規則請改在這裡。
+本檔是 AI 工作規則的正本，Claude Code 與 Codex 都直接讀取本檔（專案沒有 `CLAUDE.md`）。詳細規格與操作流程依下方索引查閱，不必每次載入全部文件。
 
-## 專案概要
-- 第一人稱 3D 遊戲：玩家是**外送員**，騎機車（速克達，後座有保冰箱）在台灣街道上送餐。
-- 目前場景是依實際路口的照片（衛星圖＋街景）重現的十字路口；之後新增內容也以照片為準。
-- 最終要做成**網頁版（WebGL）**放上 itch.io 讓玩，之後可能支援手機。
+## 專案與技術環境
 
-## 溝通方式
-- 用**繁體中文**回答。
-- 組員多為 Unity 初學者：說明 Editor 操作時要具體，例如「Hierarchy 點選 X → Inspector 找 Y」。
-- 改動場景或刪除東西前，先說明會影響什麼。
+- 第一人稱 3D 外送遊戲：玩家騎後座有保冰箱的速克達，在台灣街道送餐。
+- 地圖依 `Reference/` 的空拍圖與街景照片重現；新增區域沿用已確認的照片與小組決定。
+- 主要目標是 WebGL／itch.io，之後可能支援手機。
+- Unity **6000.6.8f1**、URP Universal（3D）Renderer；版本以 `ProjectSettings/ProjectVersion.txt` 核對，不自行升級。
+- 使用新版 Input System，禁止舊版 `Input.GetKey` 等 API。沿用現有 `Keyboard.current`／`Gamepad.current` 寫法；需要輸入綁定、觸控或重新映射時可使用 Input Actions 等新版功能。
+- UI 使用 uGUI + TextMeshPro（Screen Space Overlay）。
+- 主場景：`Assets/Scenes/FirstPerson_CCU_Gate.unity`；首頁：`Assets/Scenes/MainMenu.unity`。
+- 三關連續、共用同一張地圖；新區域優先做成 Prefab 加入主場景，不為每關複製整個場景。
 
-## 技術環境
-- Unity **6000.6.8f1**、URP、**新版 Input System**（只用 `Keyboard.current` / `Gamepad.current`，不要用舊的 `Input.GetKey`）
-- UI：uGUI + TextMeshPro（Screen Space Overlay）
-- 專案原本從 2D 範本建立，已改成 3D；URP 預設渲染器是 Universal（3D）
-- 修改場景前先確認 `Application.isPlaying == false`：組員常在 Play 模式測試，Play 模式中的修改都會消失
+## 溝通與自主工作
 
-## 網頁版相容性（新功能必須遵守）
-- 不要用 `OnAudioFilterRead`、多執行緒、每幀大量配置記憶體
-- 已知問題：`EngineAudio.cs` 用 `OnAudioFilterRead` 即時合成引擎聲，**網頁版會沒有聲音**，之後要改成預先產生的音檔加上音高調整
-- 手機版還需要觸控按鈕（尚未製作）
+- 用繁體中文回答。說明 Editor 操作時寫出具體路徑，例如「Hierarchy 點選 X → Inspector 找 Y」。
+- 改動場景或刪除物件前，先簡短說明影響範圍。
+- 使用者已授權的任務，例行實作、局部修正與驗證可自行完成，不必反覆確認。
+- 缺少必要資訊、需要決定尚未定案的玩法，或將覆蓋不在授權範圍內的組員成果時，才針對該部分詢問；其餘不受阻的工作繼續進行。
+- 回報時說明改了什麼、做了哪些驗證、還有哪些未驗證；只有診斷時，明確說明沒有修改檔案。
 
-## 世界座標與道路規格
-- 1 單位 = 1 公尺；**+z = 北**，+x = 東；靠右行駛
-- 路口中心在原點；主要道路沿 z 軸（z = -100 ~ 100），橫向道路沿 x 軸（半寬 4 m）
-- 主要道路橫斷面（從中心往外，|x|）：
-  - 0–1.5 分隔島（高 0.2 m，種樹，|z| < 9.5 斷開；兩側有黃色實線）
-  - 1.75–5.25 內車道、5.25–8.75 外車道（各 3.5 m，白虛線分隔；停止線前 30 m 改白實線）
-  - 8.75–9.75 路肩（白色邊線在 8.75–8.9）、9.75–10.25 水泥排水溝
-  - 10.25–10.5 路緣石；人行道 10.5–16.5（高 0.15 m），其中 15–16.5 是店門口的紅色花磚
-  - 機車停車格：人行道凹進去，與路面同高（x 10.25–12.5），位於 |z| = 14.5–21.5、24.5–31.5、…、54.5–61.5；停車格之間是植栽島
-- 斑馬線 |z| 4.5–8.5；停止線 |z| 10.5；店家建築（尚未製作）應放在 |x| > 16.5
-- 道路、人行道、街道設施是用編輯器腳本一次產生的：修改時要針對特定物件，不要整條重建，以免蓋掉組員的手動調整
+## 場景與產生器
 
-## 場景與資料夾
-- 主要場景：`Assets/Scenes/FirstPerson.unity`（`SampleScene` 是範本留下的，沒在用）
-- `Assets/Scripts/`
-  - `MotorcycleController.cs`：機車操控（Rigidbody，前進、轉向、壓車、騎士視角）
-  - `EngineAudio.cs`：程式合成的引擎聲
-  - `MotorcycleHUD.cs`：畫面上的時速表
-  - `TrafficLightController.cs`：紅綠燈週期（綠 30 → 黃 3 → 全紅 2 → 橫向綠 15 → 黃 3 → 全紅 2 秒）
-  - `FirstPersonController.cs`：走路用的玩家控制（Player 物件目前停用，之後做「下車送餐」）
-- `Assets/Prefabs/`：PlayerMotorcycle、Scooter（路邊停的機車）、Tree、StreetLight、PlanterLamp、MedianLight、StoneBench
-- `Assets/Materials/`：所有材質；`Assets/Road/Textures/`：人行道地磚貼圖；`Assets/UI/HUD/`：HUD 圖示
+- 修改或儲存場景前，確認 `Application.isPlaying == false`，且 Editor 沒有正在進入 Play 模式。
+- 兩人不要同時修改同一個場景檔。修改主場景前需由使用者／組員先在群組通知；本次工作已確認通知後，不必對同一範圍重複詢問。
+- 只讀檢查、獨立腳本與不寫入場景的 Prefab 修改可先進行。會自動儲存場景的選單／工具也適用上述協調規則。
+- 預設局部修改，保留場景覆寫與組員手動調整。變更會由產生器維護的內容時，同步修正產生器，避免下次重建復原。
+- 執行產生器前，確認會重建哪些 Prefab、網格、材質及場景實例。優先使用既有的局部重建或 `BuildPrefabOnly()`；僅在該工具確實提供此功能時使用。
+- 任務明確需要整體重建時，先檢查並說明覆寫範圍，保留需保護的成果；不要直接還原整個場景或蓋掉不相關修改。
+- 已停用的範本與原始網格保留；裁切網格優先建立複本。刪除它們需有涵蓋該範圍的任務授權。
 
-## 操作方式
-- W/S：油門／煞車（停住後按住 S 會倒退）　A/D：轉向
-- 滑鼠：轉頭看　C：視角回正　Esc：放開滑鼠游標
-- 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭
+## WebGL 與執行期整合
 
-## 團隊合作規則（GitHub）
-- **兩個人不要同時修改同一個場景檔**；要改 `FirstPerson.unity` 前先在群組說一聲
-- 新內容盡量做成 Prefab，各自負責不同的 Prefab 或腳本
-- 開始工作前先 Pull；完成一小段就 Commit + Push
-- 不要上傳 `Library/`、`Temp/`、`Logs/`、`UserSettings/`（.gitignore 已設定）
-- 新增大型素材（3D 模型、音效）之前要先設定好 Git LFS
+- 以下限制適用於遊戲執行期：不新增依賴 `OnAudioFilterRead` 或多執行緒的功能，避免每幀大量配置記憶體；Editor 與離線素材工具依其執行環境選擇實作。
+- `EngineAudio.cs` 的即時合成聲音是已知 WebGL 待修項目；修改音訊前核對現況，網頁版採預先產生音檔搭配音高調整的方向。
+- 新的操控腳本需尊重 `PauseMenu.IsPaused`；滑鼠靈敏度套用 `GameSettings.MouseSensitivity`。
+- 游標鎖定統一呼叫 `CursorLock.Set(true/false)`，避免直接寫 `Cursor.lockState`。
+- `PauseMenu`、`TreasureSystem` 由執行期自動產生，新增功能前先檢查既有初始化方式，避免在場景放入重複實例。
+- 新增 TMP 文字時檢查對應字型子集與圖集是否含所有新字，保留既有字元；依相關文件更新，不為補字直接重建無關內容。
 
-## 待辦
-- 路人隨機行為（NavMesh、等紅燈過馬路）
-- 路邊店家（一層樓店面、綠色鐵皮屋頂、雨棚、招牌，店名用虛構的）
-- 送餐玩法、上下車
-- 行人號誌、倒數計時器
-- 網頁版引擎聲修正、觸控操作
+## 世界與美術的共通規格
+
+- 1 Unity 單位 = 1 m；+z = 北、+x = 東，靠右行駛。神農一街／二街路口為原點。
+- 神農路既有路口位置是小組確認的基準，其他道路配合它；不要因地圖量測略有差異就自行搬動。
+- 所有道路的白色車道虛線及黃／白分向虛線：長 **4 m**、間隔 **6 m**。路口導引短虛線另依規格（0.5 m／0.5 m）。
+- 店家與招牌採模型、純色材質與 TMP 文字，不貼街景照片或 Logo 圖檔；真實店名與配色可依照片使用。
+- 上述店家規則不限制首頁背景照片；樹木、地磚等程式產生貼圖依各自規格維護。
+- 未定的送達判定、碰撞扣餐份數、第 1 關目的店家等玩法，不自行定案；先完成不依賴這些決定的部分。
+
+## 變更後的必要更新與驗證
+
+- 道路、路口、斑馬線或號誌變更：檢查 `TrafficBuilder` 的道路、停止線、號誌對應及行人路線，只修改受影響的資料，再執行「Tools → 交通 → 只更新路網」。
+- 地圖的道路、建築或鋪面外觀變更：執行「Tools → 小地圖 → 重新產生小地圖」；新區域超出範圍時同步調整 `WorldRect`。
+- 新增／移動地面、道路、區域或出生點等使可達範圍改變時：執行「Tools → 地圖 → 重新產生自動邊界牆」，再用「檢查地圖邊界」確認沒有缺口。
+- 上述工具若會寫入主場景，先遵守場景協調規則；不能執行時，明確列出待完成的更新，不宣稱已完成。
+- 依改動範圍驗證：程式變更檢查編譯與相關功能；道路／碰撞變更檢查實際通行；畫面／UI 變更檢查截圖、文字與缺字。歷史測試紀錄不能代替本次驗證。
+- 只改文件時檢查內容、連結與差異，不必啟動 Unity 或重建資產。
+
+## Git 與團隊合作
+
+- 開始前檢查分支與工作區，保留使用者尚未提交的修改；需要同步遠端時，在工作區狀態允許且任務需要的情況下再 Pull。
+- Commit／Push 依本次任務或既有明確授權執行，單純檢查與修改不自動觸發提交或推送。
+- 不提交 `Library/`、`Temp/`、`Logs/`、`UserSettings/`。新增大型模型、音效等二進位素材前，檢查 Git LFS 設定。
+- 新內容盡量拆成獨立 Prefab／腳本，減少多人同時修改主場景。
+
+## 按任務查閱的文件
+
+修改對應系統前，先讀相關文件及目前程式；跨系統變更再補讀相關項目。
+
+| 任務 | 參考文件 | 主要程式／入口 |
+|---|---|---|
+| 神農路、大學路、周邊道路、號誌、圓角、邊界 | [道路與地圖](docs/ai-reference/roads.md) | `ShennongRoadBuilder`、`DistrictRoadsBuilder`、`SignalKit`、`CornerKit`、`MapBoundaryBuilder` |
+| 校園大道標線、貼地、校園側人行道與圍牆 | [校園設施](docs/ai-reference/campus.md) | `CampusAvenueBuilder`、`CampusGroundingBuilder`、`CampusFrontageBuilder` |
+| 店家、招牌、店名字型 | [路邊店家](docs/ai-reference/shops.md) | `ShennongShopsBuilder` 與其分檔 |
+| 樹木、材質、光影與後處理 | [樹木與畫面](docs/ai-reference/visuals.md) | `TreeBuilder`、`LookBuilder` |
+| NPC 車流、行人、路網與生成比例 | [車流與行人](docs/ai-reference/traffic.md) | `TrafficBuilder`、`Assets/Scripts/Traffic/` |
+| 場景、機車、音訊、首頁、暫停、小地圖、操作 | [系統與操作](docs/ai-reference/systems.md) | `Assets/Scripts/`、相關 Editor Builder |
+| 關卡、餐點、寶物效果與整合介面 | [關卡與寶物](docs/ai-reference/gameplay.md) | `TreasureBuilder`、`Assets/Scripts/Treasure/` |
+| 待辦、未完成系統與缺少的參考照片 | [待辦清單](docs/ai-reference/backlog.md) | 開始相關任務時核對現況 |
+
+## 文件維護
+
+- 工作與授權規則改在本檔；尺寸、工具流程、設計表與歷史背景改在對應參考文件，避免持續膨脹主檔。
+- 參考文件從 2026/12/10 的原 AGENTS.md 拆出；「目前」、效能數字及測試結果只代表紀錄當時，不是即時保證。
+- 最新使用者要求與已確認的小組決定優先；實作狀態需核對程式、Prefab 與場景。規格與現況不一致時，先區分未實作、過期文件或程式缺陷，再修正相關內容。
+- 具體任務完成後，只更新受影響的規格、狀態與待辦，不重複抄寫整段修改歷史。

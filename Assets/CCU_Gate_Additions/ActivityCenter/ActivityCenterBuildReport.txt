@@ -1,0 +1,42 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Backup preserves current in-memory user edits.
+Original scene objects/components unchanged: True
+Original FirstPerson.unity unchanged: True
+Existing asset/settings/package files modified: 0
+
+PASS missing new materials: 0
+PASS road/cycle corridor samples: obstacles=0, holes=0
+PASS former red-marked flat plot removed at x=-30, z=230
+PASS former red-marked flat plot removed at x=30, z=230
+PASS lake collision barriers: 273, invalid=0
+PASS old continuous metal fence assemblies active: 0
+PASS missing scripts: 0
+
+Changes:
+Both continuous metal fence assemblies replaced by low granite wall panels, coping, diamond insets and stone piers matching the existing Low_Stone_Boundary_Wall vocabulary.
+Removed the old 130 m wide approach ground extension. The two red-marked flat plots now open down toward the lake; only retained corner/parking foundations and a narrow road causeway remain. Descending lake steps and lower path disabled.
+Both lake halves are enclosed by visible hedge loops plus continuous non-trigger collision barriers; approach, bridge edges, far shore and outer banks protected. Existing road/bicycle corridors remain open.
+Activity center and stone plaza added on the left after the bridge, facing the avenue; a left-turn access road and avenue continuation added. Cleared only generated planting in the new envelope: 4
+Facade follows reference photos: warm brick wings, glazed atrium, silver diagonal bracing, folded photovoltaic roof, raised pale-green entrance canopy, large cylindrical columns and side tower. Bus shelter, benches, stop sign, notice boards and bicycle racks added.
+
+Hierarchy:
+Stone_Boundary_Wall_Combinations_Both_Sides
+Trimmed_Approach_And_Extended_Ningjing_Lake
+Closed_Lake_Perimeter_Hedges_And_Blockers
+Activity_Center_Plaza_After_Bridge_Left
+Exterior modeled from supplied photos; dimensions are game-scale estimates, not survey data. Bus shelter is scenery, with no timetable/boarding gameplay. No external models, textures or packages downloaded.
+References: https://specialedu.ccu.edu.tw/p/412-1169-1048.php?Lang=zh-tw ; https://www.ccu.edu.tw/p/404-1000-25665.php?Lang=zh-tw
+
+FINAL POLISH COMPLETE
+Double-sided canopy/roof faces and structural supports added; original source planting stranded over the extended lake disabled: 19
+40 bicycles arranged in two side clusters with a clear central entry axis.
+PASS missing new materials: 0
+PASS road/cycle corridor samples: obstacles=0, holes=0
+PASS former red-marked flat plot removed at x=-30, z=230
+PASS former red-marked flat plot removed at x=30, z=230
+PASS lake collision barriers: 273, invalid=0
+PASS old continuous metal fence assemblies active: 0
+PASS missing scripts: 0
+PASS left-turn access samples blocked: 0
+PASS lake/bridge boundary crossing probes without blocker: 0

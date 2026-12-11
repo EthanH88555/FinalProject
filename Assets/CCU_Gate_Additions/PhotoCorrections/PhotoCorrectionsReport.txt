@@ -1,0 +1,38 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Backup includes the unsaved edits present when this task began.
+Original objects/components unchanged: True
+Original FirstPerson.unity unchanged: True
+Existing asset/settings/package files modified: 0
+
+PASS missing/invalid new materials: 0
+PASS missing scripts: 0
+PASS sampled road/cycle access: obstacles=0, holes=0
+PASS active terracotta edges: left=1, right=1
+PASS matching gatehouse cap height: left=9.05, right=9.05
+
+Changes:
+Replaced approximate geometric crest with the exact user-provided 800 x 761 transparent PNG; image bytes preserved: True
+Left oversized planted plaza replaced with narrow ordinary sidewalk and a small corner apron; only three trees beside the north/right edge of the westbound left-turn road. Extra nearby approach trees disabled: 6
+Parking reduced from 35 x 56 m to 19 x 32 m (about 69% less area), with four car bays, two static cars and 16 bicycles.
+Added continuous 1.15 m protective hedge rows around the compact areas and both approach edges up to the bridge; left-turn road and parking entry remain open.
+Right gatehouse now mirrors the existing raised left gatehouse: matching 9.05 m cap height, upper open columns, arched lintel, windows and outward covered walkway.
+Missing Plaza_Terracotta_Edge restored from its original mesh: False. Both edges now carry continuous dark metal railings, pickets and stone-footed posts.
+
+Hierarchy:
+Supplied_Exact_CCU_Crest
+Compact_Left_Pedestrian_Entrance
+Compact_Right_Parking
+Continuous_PreBridge_Protective_Hedges
+Matching_Raised_Right_Gatehouse
+Restored_Terracotta_Edges_And_Campus_Fences
+No external downloads or runtime scripts. The crest texture is a byte-for-byte copy of the user-supplied PNG.
+
+FINAL CHECK COMPLETE
+Left Plaza_Terracotta_Edge restored from original mesh with reset transform, correct material and enabled renderer.
+Duplicate old sidewalk surface disabled; hedge renderers combined while protective colliders retained.
+PASS missing/invalid new materials: 0
+PASS missing scripts: 0
+PASS sampled road/cycle access: obstacles=0, holes=0
+PASS active terracotta edges: left=1, right=1
+PASS matching gatehouse cap height: left=9.05, right=9.05

@@ -1,0 +1,18 @@
+COMPLETE
+Scene: Assets/Scenes/FirstPerson_CCU_Gate.unity
+Backup: Assets/CCU_Gate_Additions/ActivityCenterRearConnection/Backups/Before_Rear_Connection_And_Bus_Move.unity
+Original roots/components unchanged: True
+Original FirstPerson.unity unchanged: True
+Main entrance and symmetric facade unchanged: True
+Rear building world pose unchanged: True
+Existing asset/settings/package files modified: 0
+
+PASS missing materials: 0
+PASS road/cycle probes: obstacles=0, holes=0
+PASS pedestrian route floor gaps: 0
+PASS main/connector/rear roof seam probe gaps: 0
+PASS bus shelter within marked lakeside area, clear of avenue and lake: Center: (-19.80, 1.88, 380.65), Extents: (2.50, 1.88, 6.10)
+PASS missing scripts: 0
+
+Connected the marked gap with a lower three-storey brick wing, aligned floor bands, windows, a flat roof and parapet. Replaced the temporary narrow connector with paved tower-side circulation and colonnades. Covered rear windows removed from visible geometry at the junction.
+Bus shelter moved toward the bridge/lake side to world (-19.80, 0.00, 381.00), retaining its heading. Added a paved waiting area, sloping sidewalk connection and plaza path. Existing road, bicycle lanes, lake hedge barriers, gameplay and cameras preserved. No external downloads.

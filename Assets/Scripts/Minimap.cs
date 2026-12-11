@@ -1,0 +1,63 @@
+using UnityEngine;
+
+/// <summary>
+/// Round minimap in the top-left corner. The map is one top-down picture of the whole area, rendered ahead of time
+/// (Tools → 小地圖 → 重新產生小地圖), so it costs almost nothing per frame. The map turns so the riding direction is
+/// always up; the arrow in the middle is the player, the N on the ring points north.
+/// </summary>
+public class Minimap : MonoBehaviour
+{
+    [SerializeField] Transform target;           // the player's bike
+    [SerializeField] RectTransform window;       // the round mask
+    [SerializeField] RectTransform rotator;      // turns with the player's heading
+    [SerializeField] RectTransform map;          // the baked picture
+    [SerializeField] RectTransform north;        // "N" marker that runs around the ring
+
+    [Header("World area covered by the picture (metres, +z = north)")]
+    [SerializeField] Rect worldRect = new(-210f, -290f, 500f, 1000f);
+
+    [Header("View")]
+    [SerializeField] float viewDiameter = 180f;  // metres across the circle
+    [SerializeField] float northInset = 2f;      // UI units from the ring towards the centre
+
+    public RectTransform Window => window;
+
+    /// <summary>Where a world point shows in the circle (UI units from its centre, before the circle cuts it off).</summary>
+    public Vector2 WorldToWindow(Vector3 world)
+    {
+        if (target == null || window == null) return Vector2.zero;
+        float uiPerMetre = window.rect.width / viewDiameter;
+        Vector3 d = world - target.position;
+        return Quaternion.Euler(0f, 0f, target.eulerAngles.y) * new Vector3(d.x * uiPerMetre, d.z * uiPerMetre, 0f);
+    }
+
+    void Awake()
+    {
+        // a screen overlay canvas does not need to ride along with the bike
+        if (transform.parent != null) transform.SetParent(null, false);
+    }
+
+    void LateUpdate()
+    {
+        if (target == null || window == null || rotator == null || map == null) return;
+
+        float diameter = window.rect.width;
+        float uiPerMetre = diameter / viewDiameter;
+        map.sizeDelta = worldRect.size * uiPerMetre;
+
+        // put the player's spot on the picture at the centre of the circle
+        Vector3 p = target.position;
+        map.pivot = new Vector2((p.x - worldRect.xMin) / worldRect.width, (p.z - worldRect.yMin) / worldRect.height);
+        map.anchoredPosition = Vector2.zero;
+
+        float yaw = target.eulerAngles.y;
+        rotator.localRotation = Quaternion.Euler(0f, 0f, yaw);
+
+        if (north != null)
+        {
+            float r = diameter * 0.5f - northInset;
+            float rad = yaw * Mathf.Deg2Rad;
+            north.anchoredPosition = new Vector2(-Mathf.Sin(rad), Mathf.Cos(rad)) * r;
+        }
+    }
+}

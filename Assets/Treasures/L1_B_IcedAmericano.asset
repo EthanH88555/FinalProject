@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63ac10d17cf824a48841e008e71e4171, type: 3}
+  m_Name: L1_B_IcedAmericano
+  m_EditorClassIdentifier: Assembly-CSharp::TreasureData
+  id: L1_B_IcedAmericano
+  displayName: "\u6C11\u96C4\u661F\u5DF4\u514B\u7684\u51B0\u7F8E\u5F0F"
+  tier: 2
+  level: 1
+  description: "\u79FB\u52D5\u901F\u5EA6 +10%\uFF0C\u6309\u5587\u53ED\u6642\u524D\u65B9 15 \u516C\u5C3A\u5167\u7684\u8ECA\u8F1B\u6703\u5F80\u65C1\u908A\u8B93\u958B\uFF0C\u6301\u7E8C 10 \u79D2\u3002"
+  oncePerRun: 0
+  levelStartDropChance: 0
+  effect:
+    deliveries: 0
+    duration: 10
+    speed: 10
+    topSpeed: 0
+    acceleration: 0
+    steering: 0
+    hitbox: 0
+    dodge: 0
+    pedestrianSlow: 0
+    hornPushDistance: 15
+    boostTime: 0
+    boostAcceleration: 0
+    shields: 0
+    invincibleTime: 0
+    obstacleBounce: 0
+    obstacleBounceStep: 0
+    pedestrianBounce: 0
+    abilities: 2

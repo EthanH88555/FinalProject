@@ -1,3 +1,4 @@
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -5,7 +6,8 @@ using UnityEngine.InputSystem;
 /// Arcade scooter for the delivery rider, seen from the rider's eyes.
 /// W / Up / right trigger = throttle, S / Down / Space / left trigger = brake (hold when stopped to roll back),
 /// A D / Left Right / left stick = steer, mouse / right stick = look around, C = look straight ahead.
-/// Esc releases the cursor, left click locks it again.
+/// Esc opens the pause menu (or just releases the cursor without one), left click locks it again.
+/// Treasures change top speed, acceleration, steering and the hitbox through PlayerStats.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class MotorcycleController : MonoBehaviour
@@ -19,7 +21,7 @@ public class MotorcycleController : MonoBehaviour
 
     [Header("Engine")]
     [SerializeField] float maxSpeedKmh = 60f;
-    [SerializeField] float reverseSpeedKmh = 4f;
+    [SerializeField] float reverseSpeedKmh = 20f;
     [SerializeField] float acceleration = 4.5f;      // m/s² from standstill
     [SerializeField] float brakeDeceleration = 9f;   // m/s²
     [SerializeField] float coastDeceleration = 1.2f; // m/s² with no input
@@ -40,13 +42,25 @@ public class MotorcycleController : MonoBehaviour
     [SerializeField] float defaultPitch = 6f;
     [SerializeField, Range(0f, 1f)] float cameraLeanFollow = 0.6f;
 
+    [Header("Bumps")]
+    [Tooltip("Edges lower than this above the bottom of the bike (road mesh rims, thin asphalt boxes, seams) are driven over instead of stopping the bike. Kerbs (0.15 m) still block.")]
+    [SerializeField] float stepHeight = 0.05f;
+
     Rigidbody rb;
+    CapsuleCollider hitbox;
+    bool hardHit;   // touched a wall, kerb, car or person during the last physics step
+
+    // read by the contact callback, which may run off the main thread: plain values only
+    static EntityId bodyId;
+    static float bottomY, stepTop;
+    float hitboxRadius, hitboxHeight;
+    Vector3 hitboxCenter;
     Vector3 eyeOffset;
     float speed, steer, lean, wheelSpin, lookYaw, lookPitch;
     float throttleInput, brakeInput, steerInput;
 
     public float SpeedKmh => speed * 3.6f;
-    public float MaxSpeedKmh => maxSpeedKmh;
+    public float MaxSpeedKmh => maxSpeedKmh * PlayerStats.TopSpeedMultiplier;
     public float Throttle01 => throttleInput;
     public float SteerInput => steerInput;
 
@@ -63,17 +77,110 @@ public class MotorcycleController : MonoBehaviour
             dynamicFriction = 0f, staticFriction = 0f,
             frictionCombine = PhysicsMaterialCombine.Minimum,
         };
-        foreach (var c in GetComponents<Collider>()) c.material = slick;
+        foreach (var c in GetComponents<Collider>())
+        {
+            c.material = slick;
+            c.hasModifiableContacts = true; // see ModifyContacts
+        }
+
+        hitbox = GetComponent<CapsuleCollider>();
+        if (hitbox != null)
+        {
+            hitboxRadius = hitbox.radius;
+            hitboxHeight = hitbox.height;
+            hitboxCenter = hitbox.center;
+        }
 
         if (cameraPivot != null) eyeOffset = cameraPivot.localPosition;
         lookPitch = defaultPitch;
     }
 
-    void OnEnable() => LockCursor(true);
-    void OnDisable() => LockCursor(false);
+    void OnEnable()
+    {
+        LockCursor(true);
+        PlayerStats.Changed += ApplyHitbox;
+        ApplyHitbox();
+        bodyId = rb.GetEntityId();
+        UpdateBumpLevel();
+        Physics.ContactModifyEvent += ModifyContacts;
+        Physics.ContactModifyEventCCD += ModifyContacts;
+    }
+
+    void OnDisable()
+    {
+        LockCursor(false);
+        PlayerStats.Changed -= ApplyHitbox;
+        Physics.ContactModifyEvent -= ModifyContacts;
+        Physics.ContactModifyEventCCD -= ModifyContacts;
+    }
+
+    // The road is many separate pieces: each road mesh has a 2 cm rim around it, thin asphalt boxes have edges,
+    // and where they meet (every junction, every seam) the bike's body caught on those edges and stopped dead.
+    // Contacts this low under the bike now only push it up, so it rolls over them like a tyre would.
+    void UpdateBumpLevel()
+    {
+        bottomY = rb.position.y; // the hitbox's bottom is at the bike's origin (ApplyHitbox keeps it there)
+        stepTop = stepHeight;
+    }
+
+    static void ModifyContacts(PhysicsScene scene, NativeArray<ModifiableContactPair> pairs)
+    {
+        for (int p = 0; p < pairs.Length; p++)
+        {
+            var pair = pairs[p];
+            // the solver pushes the first body along the normal; we want the push on the bike
+            float side;
+            if (pair.bodyEntityId == bodyId) side = 1f;
+            else if (pair.otherBodyEntityId == bodyId) side = -1f;
+            else continue;
+            for (int i = 0; i < pair.contactCount; i++)
+            {
+                Vector3 n = pair.GetNormal(i) * side;        // push on the bike
+                if (n.y > 0.999f || n.y < -0.2f) continue;     // flat ground already / something above
+                float h = pair.GetPoint(i).y - bottomY;
+                if (h > stepTop) continue;                     // a real kerb / wall / vehicle
+                float sep = pair.GetSeparation(i);
+                // A slope (speed hump, ramp) we are actually touching keeps its own normal, so we climb it smoothly.
+                // But even a flush seam gives a slanted "about to touch" contact (sep > 0) on its edge,
+                // and at 50 km/h that slant threw the bike 8 cm into the air: those push straight up.
+                if (n.y > 0.7f && sep <= 0f) continue;
+                // Steep low edges (2 cm road rims, thin asphalt boxes) push straight up too,
+                // and only by the height of the edge, not by how far the body poked in sideways.
+                pair.SetNormal(i, Vector3.up * side);          // writes straight into the physics data
+                pair.SetSeparation(i, Mathf.Max(sep, -Mathf.Clamp(h, 0f, stepTop)));
+            }
+        }
+    }
+
+    // only a real obstacle (higher than a bump: kerb, wall, car, person, speed hump) may take speed away
+    void OnCollisionEnter(Collision c) => CheckHit(c);
+    void OnCollisionStay(Collision c) => CheckHit(c);
+
+    void CheckHit(Collision c)
+    {
+        if (hardHit) return;
+        for (int i = 0; i < c.contactCount; i++)
+        {
+            var ct = c.GetContact(i);
+            // bottomY = where the bike was before this physics step (a kerb can already have lifted it);
+            // the round front end meets a kerb at a slant, so "not flat ground" is enough
+            if (ct.normal.y < 0.9f && ct.point.y - bottomY > stepHeight) { hardHit = true; return; }
+        }
+    }
+
+    // treasures can shrink (or grow) the body; its bottom stays on the ground
+    void ApplyHitbox()
+    {
+        if (hitbox == null) return;
+        float k = PlayerStats.HitboxScale;
+        hitbox.radius = hitboxRadius * k;
+        hitbox.height = hitboxHeight * k;
+        hitbox.center = new Vector3(hitboxCenter.x, hitboxCenter.y - hitboxRadius + hitbox.radius, hitboxCenter.z);
+    }
 
     void Update()
     {
+        if (PauseMenu.IsPaused) return; // pause menu owns the cursor and input
         HandleCursor();
         ReadDriveInput();
         HandleLook();
@@ -83,29 +190,33 @@ public class MotorcycleController : MonoBehaviour
     void FixedUpdate()
     {
         float dt = Time.fixedDeltaTime;
-        float maxFwd = maxSpeedKmh / 3.6f, maxRev = reverseSpeedKmh / 3.6f;
+        float maxFwd = MaxSpeedKmh / 3.6f, maxRev = reverseSpeedKmh / 3.6f;
+        float accel = acceleration * PlayerStats.AccelerationMultiplier;
+        float agility = PlayerStats.SteeringMultiplier;
 
         // if we hit something, take on the speed the body actually has
+        // (not for bumps and road seams: those used to stop the bike out of nowhere)
         float actual = Vector3.Dot(rb.linearVelocity, transform.forward);
-        if (Mathf.Abs(actual) + 0.5f < Mathf.Abs(speed)) speed = actual;
+        if (hardHit && Mathf.Abs(actual) + 0.5f < Mathf.Abs(speed)) speed = actual;
+        hardHit = false;
 
         if (throttleInput > 0.01f)
         {
             if (speed < 0f) speed = Mathf.MoveTowards(speed, 0f, brakeDeceleration * dt);
-            else speed = Mathf.MoveTowards(speed, maxFwd, acceleration * throttleInput * (1f - 0.7f * speed / maxFwd) * dt);
+            else speed = Mathf.MoveTowards(speed, maxFwd, accel * throttleInput * (1f - 0.7f * speed / maxFwd) * dt);
         }
         else if (brakeInput > 0.01f)
         {
             if (speed > 0.05f) speed = Mathf.MoveTowards(speed, 0f, brakeDeceleration * brakeInput * dt);
-            else speed = Mathf.MoveTowards(speed, -maxRev, 1.5f * brakeInput * dt);
+            else speed = Mathf.MoveTowards(speed, -maxRev, acceleration * brakeInput * (1f + 0.7f * speed / maxRev) * dt);
         }
         else speed = Mathf.MoveTowards(speed, 0f, coastDeceleration * dt);
 
         // the faster you go, the less the handlebar can turn (keeps sideways g below maxLateralAccel)
         float v = Mathf.Abs(speed);
-        float gripLimit = v > 0.1f ? Mathf.Atan(wheelBase * maxLateralAccel / (v * v)) * Mathf.Rad2Deg : maxSteerAngle;
+        float gripLimit = v > 0.1f ? Mathf.Atan(wheelBase * maxLateralAccel * agility / (v * v)) * Mathf.Rad2Deg : maxSteerAngle;
         float steerLimit = Mathf.Min(maxSteerAngle, gripLimit);
-        steer = Mathf.MoveTowards(steer, steerInput * steerLimit, steerSpeed * dt);
+        steer = Mathf.MoveTowards(steer, steerInput * steerLimit, steerSpeed * agility * dt);
 
         float yawRate = speed / wheelBase * Mathf.Tan(steer * Mathf.Deg2Rad); // rad/s
         rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, yawRate * Mathf.Rad2Deg * dt, 0f));
@@ -114,6 +225,7 @@ public class MotorcycleController : MonoBehaviour
         vel.y = rb.linearVelocity.y;
         rb.linearVelocity = vel;
         rb.angularVelocity = Vector3.zero;
+        UpdateBumpLevel();
 
         float lateral = speed * yawRate;
         float targetLean = Mathf.Clamp(-Mathf.Atan2(lateral, 9.81f) * Mathf.Rad2Deg, -maxLeanAngle, maxLeanAngle);
@@ -146,7 +258,7 @@ public class MotorcycleController : MonoBehaviour
     {
         Vector2 look = Vector2.zero;
         if (Mouse.current != null && Cursor.lockState == CursorLockMode.Locked)
-            look += Mouse.current.delta.ReadValue() * mouseSensitivity;
+            look += Mouse.current.delta.ReadValue() * mouseSensitivity * GameSettings.MouseSensitivity;
         if (Gamepad.current != null)
             look += Gamepad.current.rightStick.ReadValue() * gamepadLookSpeed * Time.deltaTime;
 
@@ -182,9 +294,5 @@ public class MotorcycleController : MonoBehaviour
         else if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked) LockCursor(true);
     }
 
-    static void LockCursor(bool locked)
-    {
-        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !locked;
-    }
+    static void LockCursor(bool locked) => CursorLock.Set(locked);
 }

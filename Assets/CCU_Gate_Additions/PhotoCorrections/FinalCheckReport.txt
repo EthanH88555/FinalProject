@@ -1,0 +1,1 @@
+COMPLETE: left red-brick edge visible and restored; corridor, matching tower and missing-material checks passed.

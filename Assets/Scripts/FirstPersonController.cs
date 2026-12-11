@@ -41,6 +41,7 @@ public class FirstPersonController : MonoBehaviour
 
     void Update()
     {
+        if (PauseMenu.IsPaused) return; // pause menu owns the cursor and input
         HandleCursor();
         HandleLook();
         HandleMove();
@@ -58,7 +59,7 @@ public class FirstPersonController : MonoBehaviour
     {
         Vector2 look = Vector2.zero;
         if (Mouse.current != null && Cursor.lockState == CursorLockMode.Locked)
-            look += Mouse.current.delta.ReadValue() * mouseSensitivity;
+            look += Mouse.current.delta.ReadValue() * mouseSensitivity * GameSettings.MouseSensitivity;
         if (Gamepad.current != null)
             look += Gamepad.current.rightStick.ReadValue() * gamepadLookSpeed * Time.deltaTime;
 
@@ -105,9 +106,5 @@ public class FirstPersonController : MonoBehaviour
         controller.Move(move * Time.deltaTime);
     }
 
-    static void LockCursor(bool locked)
-    {
-        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !locked;
-    }
+    static void LockCursor(bool locked) => CursorLock.Set(locked);
 }

@@ -1,0 +1,99 @@
+using System.Collections;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+/// <summary>
+/// Title screen: main page, controls, settings; 開始遊戲 loads the game scene asynchronously with a progress bar.
+/// There is no level select: one run plays all three levels in a row. The pages are siblings; only one is active at a time.
+/// </summary>
+public class MainMenu : MonoBehaviour
+{
+    [SerializeField] string gameScene = "FirstPerson_CCU_Gate";
+
+    [Header("Pages")]
+    [SerializeField] GameObject mainPage;
+    [SerializeField] GameObject controlsPage;
+    [SerializeField] GameObject settingsPage;
+    [SerializeField] GameObject loadingPage;
+
+    [Header("First button of each page (keyboard / gamepad)")]
+    [SerializeField] Selectable mainFirst;
+    [SerializeField] Selectable controlsFirst;
+    [SerializeField] Selectable settingsFirst;
+
+    [Header("Loading")]
+    [SerializeField] Image loadingFill;
+    [SerializeField] TMP_Text loadingPercent;
+
+    GameObject currentPage;
+    Selectable currentFirst;
+    bool loading;
+
+    void Start()
+    {
+        // coming back from the pause menu: make sure nothing is left frozen or muted
+        Time.timeScale = 1f;
+        AudioListener.pause = false;
+        CursorLock.Set(false);
+        MenuInput.EnsureEventSystem();
+        ShowMain();
+    }
+
+    void Update()
+    {
+        if (loading) return;
+        if (currentPage != mainPage && MenuInput.BackPressed()) ShowMain();
+        MenuInput.KeepSelection(currentFirst);
+    }
+
+    public void ShowMain() => Show(mainPage, mainFirst);
+    public void ShowControls() => Show(controlsPage, controlsFirst);
+    public void ShowSettings() => Show(settingsPage, settingsFirst);
+
+    void Show(GameObject page, Selectable first)
+    {
+        foreach (var p in new[] { mainPage, controlsPage, settingsPage, loadingPage })
+            if (p != null) p.SetActive(p == page);
+        currentPage = page;
+        currentFirst = first;
+        MenuInput.SelectFirst(first);
+    }
+
+    public void StartGame()
+    {
+        if (loading) return;
+        GameProgress.NewGame(); // level 1, no treasures
+        StartCoroutine(LoadGame());
+    }
+
+    IEnumerator LoadGame()
+    {
+        loading = true;
+        Show(loadingPage, null);
+        SetProgress(0f);
+        yield return null; // draw the loading page before the load starts
+
+        var op = SceneManager.LoadSceneAsync(gameScene);
+        if (op == null)
+        {
+            Debug.LogError($"找不到場景 {gameScene}：請確認它在 File → Build Profiles 的場景清單裡。");
+            loading = false;
+            ShowMain();
+            yield break;
+        }
+        while (!op.isDone)
+        {
+            SetProgress(op.progress / 0.9f); // Unity reports 0–0.9 while loading, 0.9–1 while activating
+            yield return null;
+        }
+    }
+
+    void SetProgress(float p)
+    {
+        p = Mathf.Clamp01(p);
+        if (loadingFill != null) loadingFill.fillAmount = p;
+        if (loadingPercent != null) loadingPercent.SetText("{0}%", Mathf.Round(p * 100f));
+    }
+}
