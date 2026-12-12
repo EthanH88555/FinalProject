@@ -38,6 +38,9 @@ public static class MinimapBuilder
     const int MapWidth = 1024, MapHeight = 2048, Supersample = 2;
 
     const float Diameter = 300f, Margin = 36f;   // UI units at 1920 x 1080
+    // the circle sits in the top-right corner (the treasure list, TreasureBuilder, is in the top-left one)
+    static readonly Vector2 Corner = new(1f, 1f);
+    static Vector2 FromCorner(float inX, float down) => new(inX * (1f - 2f * Corner.x), -down);
 
     // ── map palette (flat, muted, like a navigation map) ──
     static Color32 H(int hex) => new((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex, 255);
@@ -423,11 +426,11 @@ public static class MinimapBuilder
 
             // soft shadow behind the circle
             var shadow = Img(go.transform, "Shadow", circle, new Color(0f, 0f, 0f, 0.28f));
-            Place(shadow.rectTransform, Diameter + 18f, new Vector2(Margin + Diameter * 0.5f + 3f, -(Margin + Diameter * 0.5f + 5f)));
+            Place(shadow.rectTransform, Diameter + 18f, FromCorner(Margin + Diameter * 0.5f, Margin + Diameter * 0.5f + 5f) + new Vector2(3f, 0f));
 
             // round window: everything inside is cut to the circle
             var window = Img(go.transform, "Window", circle, Color.white);
-            Place(window.rectTransform, Diameter, new Vector2(Margin + Diameter * 0.5f, -(Margin + Diameter * 0.5f)));
+            Place(window.rectTransform, Diameter, FromCorner(Margin + Diameter * 0.5f, Margin + Diameter * 0.5f));
             window.gameObject.AddComponent<Mask>().showMaskGraphic = true;
             window.color = (Color)GroundColor;
 
@@ -484,7 +487,7 @@ public static class MinimapBuilder
 
     static void Place(RectTransform rt, float size, Vector2 pos)
     {
-        rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+        rt.anchorMin = rt.anchorMax = Corner;
         rt.pivot = new Vector2(0.5f, 0.5f);
         rt.sizeDelta = new Vector2(size, size);
         rt.anchoredPosition = pos;

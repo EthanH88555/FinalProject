@@ -475,10 +475,10 @@ public static class TreasureBuilder
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = .5f;
 
-            // ── list, top right ──
+            // ── list, top left (the minimap, MinimapBuilder, is in the top-right corner) ──
             var list = Rect("List", canvasGo.transform);
-            list.anchorMin = list.anchorMax = list.pivot = new Vector2(1f, 1f);
-            list.anchoredPosition = new Vector2(-36f, -36f);
+            list.anchorMin = list.anchorMax = list.pivot = new Vector2(0f, 1f);
+            list.anchoredPosition = new Vector2(36f, -36f);
             list.sizeDelta = new Vector2(430f, 0f);
             list.gameObject.AddComponent<Image>().color = Panel;
             var vl = list.gameObject.AddComponent<VerticalLayoutGroup>();

@@ -4,12 +4,12 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Treasure UI: the treasures working right now in the top-right corner (with the seconds left or what is still
+/// Treasure UI: the treasures working right now in the top-left corner (with the seconds left or what is still
 /// waiting to be used, and the delivery count) and a banner at the top when one is found. Part of Assets/Resources/TreasureSystem.prefab (made by Tools → 寶物 → 建立寶物資料與道具).
 /// </summary>
 public class TreasureHUD : MonoBehaviour
 {
-    [Header("List (top right)")]
+    [Header("List (top left)")]
     [SerializeField] GameObject listPanel;
     [SerializeField] RectTransform listRows;
     [SerializeField] GameObject rowTemplate;       // children: Chip (Image) / Letter (TMP), Name (TMP), Status (TMP)
