@@ -28,6 +28,7 @@ public static class StreetCollidersBuilder
     const float TallTop = 2.2f;
     const float MaxGroup = 3f;       // hidden parts under one parent make one box if they fit in this (a bicycle)
     const float MinThick = .06f;
+    const float MaxGround = 4f;      // standing higher than this (on a roof): nowhere the scooter goes
 
     // a thing to box: one mesh, or the hidden parts of one merged-away object, in the frame of `frame`
     class Source
@@ -107,6 +108,7 @@ public static class StreetCollidersBuilder
         {
             if (Shown(s, mergedPts) < .6f) continue;
             if (Mathf.Max(s.world.size.x, s.world.size.z) <= MaxGroup) { sources.Add(s); continue; }
+            // (a hidden copy of a whole merged area is not one thing to box: each part on its own, the size rules apply)
             // too big for one box (a parent holding a whole row): each part on its own
             foreach (var part in s.parts)
             {
@@ -125,11 +127,12 @@ public static class StreetCollidersBuilder
         foreach (var s in sources)
         {
             var b = s.world;
-            if (b.size.y < MinHeight * .5f) continue;
+            if (b.size.y < MinHeight * .5f || !SizeOk(b)) continue;
             // its ground: whatever is under it (the road, the pavement, a planter it stands in); nothing: it's up in the air
             if (!Physics.Raycast(new Vector3(b.center.x, b.min.y + .05f, b.center.z), Vector3.down, out var gh, 3f, ~0, QueryTriggerInteraction.Ignore))
                 continue;
             float ground = gh.point.y;
+            if (ground > MaxGround) continue;   // on a roof, up a tower: out of the scooter's reach
             if (b.min.y - ground > MaxStartGap || b.max.y - ground < MinHeight) continue;
 
             // its low part, in its frame
