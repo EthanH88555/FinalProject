@@ -60,6 +60,7 @@ public class TrafficSystem : MonoBehaviour
         public float enterTime, waitSince = -1f, stillTime, blockedTime;
         public bool mayGo = true, braking;
         public bool lead;    // nobody ahead of it in its lane (this frame): the one at the front of a queue
+        public float hornYieldUntil;
         public string why;   // what it's waiting for (for debugging)
         public int whySeg;
         // going round something stalled in its lane (see TryPass): out to passTarget (lateral) until its tail is past passUntil
@@ -140,6 +141,7 @@ public class TrafficSystem : MonoBehaviour
     readonly Plane[] frustum = new Plane[6];
     Rigidbody playerRb;
     Transform playerTr;
+    DeliveryLevelConfig deliveryTraffic;
     Vector3 playerPos, playerVel, playerFwd;
     float playerStill;         // seconds the player has been standing still
     float blinkClock;
@@ -154,6 +156,9 @@ public class TrafficSystem : MonoBehaviour
 
     public static TrafficSystem Instance { get; private set; }
     public TrafficNetwork Network => network;
+    public int ActiveVehicles {get{int n=0;foreach(var c in cars)if(c.active)n++;return n;}}
+    public int ActivePedestrians {get{int n=0;foreach(var p in peds)if(p.active)n++;return n;}}
+    public int ActiveMainRoadVehicles {get{int n=0;foreach(var c in cars)if(c.active&&Mathf.Abs(c.pos.x)<10&&c.pos.z> -269&&c.pos.z<138)n++;return n;}}
 
     void Awake()
     {
@@ -170,6 +175,19 @@ public class TrafficSystem : MonoBehaviour
 
     void Start()
     {
+        if(GameProgress.Level==1) {
+            deliveryTraffic=Resources.Load<DeliveryLevelConfig>("LevelOneConfig");
+            if(deliveryTraffic) {
+                vehicleCount=deliveryTraffic.vehicles;pedestrianCount=deliveryTraffic.pedestrians;
+                int scooters=0,bikes=0,autos=0;
+                foreach(var v in vehiclePrefabs){if(v.bicycle)bikes++;else if(v.scooter)scooters++;else autos++;}
+                vehicleWeights=new float[vehiclePrefabs.Length];
+                for(int i=0;i<vehiclePrefabs.Length;i++){
+                    var v=vehiclePrefabs[i];vehicleWeights[i]=v.bicycle?deliveryTraffic.bicycleShare/Mathf.Max(1,bikes):
+                        v.scooter?deliveryTraffic.scooterShare/Mathf.Max(1,scooters):(1-deliveryTraffic.bicycleShare-deliveryTraffic.scooterShare)/Mathf.Max(1,autos);
+                }
+            }
+        }
         if (!network || network.segments.Length == 0) { enabled = false; return; }
         FindPlayer();
         BindLights();
@@ -265,7 +283,9 @@ public class TrafficSystem : MonoBehaviour
         for (int i = 0; i < segs.Length; i++)
         {
             if (segs[i].connection || segs[i].length <= 10f) continue;
-            acc += segs[i].length * RankWeight(segs[i].rank) * Mathf.Pow(segs[i].busy, .6f); laneIds[k] = i; laneCum[k++] = acc;   // busy 4 → ×2.3: more would jam
+            float focus=deliveryTraffic&&segs[i].rank==4?7f:1f;
+            if(deliveryTraffic&&segs[i].rank==4&&segs[i].p[0].x>0&&segs[i].laneIndex==segs[i].laneCount-1)focus*=2;
+            acc += segs[i].length * RankWeight(segs[i].rank) * Mathf.Pow(segs[i].busy, .6f)*focus; laneIds[k] = i; laneCum[k++] = acc;
         }
         var edges = network.pedEdges;
         int pe = 0;
@@ -496,6 +516,8 @@ public class TrafficSystem : MonoBehaviour
     void UpdatePlayer()
     {
         if (!cam || !cam.isActiveAndEnabled) cam = Camera.main;
+        var traversal=DeliveryLevel.Instance?DeliveryLevel.Instance.Traversal:null;
+        if(traversal&&traversal.OnFoot){playerPos=traversal.Position;playerVel=traversal.WalkingVelocity;playerFwd=traversal.ActiveTransform.forward;return;}
         if (playerTr && playerTr.gameObject.activeInHierarchy)
         {
             playerPos = playerRb ? playerRb.position : playerTr.position;
@@ -619,7 +641,7 @@ public class TrafficSystem : MonoBehaviour
             wantOut = goingOut < campusBikeOutShare * (around + 1);
         }
         // campus bicycles try harder: their start lanes run the length of 大吃 and the campus avenue, mostly far from the player
-        for (int attempt = 0; attempt < (initial ? 40 : c.campus ? 16 : 6); attempt++)
+        for (int attempt = 0; attempt < (initial ? (deliveryTraffic && !c.campus ? 100 : 40) : c.campus ? 16 : 6); attempt++)
         {
             int seg;
             bool outbound = false;
@@ -641,7 +663,10 @@ public class TrafficSystem : MonoBehaviour
             Vector3 pos = TrafficNetwork.Sample(sg.p, sg.d, s, ref hint, out Vector3 dir);
             float dist = FlatDist(pos, playerPos);
             // students also turn up close behind the player (out of view), so the rush is round the player, not only far off
-            if (dist > vehicleRadius || dist < (initial ? 25f : c.campus ? 30f : 70f)) continue;
+            if (dist > vehicleRadius || dist < (initial ? (deliveryTraffic && !c.campus ? 18f : 25f) : c.campus ? 30f : 70f)) continue;
+            // Prefer the pickup corridor while retaining side-street and oncoming traffic; never spawn on the rider.
+            if(!c.campus&&deliveryTraffic&&DeliveryLevel.Instance&&DeliveryLevel.Instance.Target!=null&&
+                DistToSegment(pos,playerPos,DeliveryLevel.Instance.Target.pickupPoint)>65f&&Rand()<.8f)continue;
             // in view only far off (a bicycle 90 m away is tiny, so students may appear there; at 萊爾富 there is no 大吃 behind the player)
             if (!initial && dist < (c.campus ? 90f : 160f) && Visible(pos, 3f)) continue;
             bool outer = sg.laneIndex == sg.laneCount - 1;
@@ -657,10 +682,10 @@ public class TrafficSystem : MonoBehaviour
                 if (!o.active || o == c) continue;
                 // students ride in bunches: a campus bicycle may start close behind or beside another bicycle
                 bool bunch = c.campus && o.view.bicycle;
-                float gap = bunch ? 2.5f : 10f;
+                float gap = bunch ? 2.5f : deliveryTraffic && !c.campus ? (c.view.bicycle || c.view.scooter ? 3.3f : 5f) : 10f;
                 if (o.seg == seg && Mathf.Abs(o.s - s) < gap + o.halfLen + c.halfLen
                     && (!bunch || Mathf.Abs(o.lateral - latAll) < c.halfW + o.halfW + .3f)) { clear = false; break; }
-                float near = bunch ? 1.6f : gap;
+                float near = bunch ? 1.6f : deliveryTraffic && !c.campus ? Mathf.Max(2.5f, c.halfLen + o.halfLen + 1.2f) : gap;
                 if ((o.pos - at).sqrMagnitude < near * near) { clear = false; break; }
             }
             if (!clear) continue;
@@ -928,6 +953,7 @@ public class TrafficSystem : MonoBehaviour
         // move
         float oldSpeed = c.speed;
         c.speed = Mathf.Max(0f, c.speed + acc * dt);
+        if(Time.time<c.hornYieldUntil)c.speed=0;
         float ds = (oldSpeed + c.speed) * .5f * dt;
         c.s += ds;
         if (c.campus && c.outbound && !c.arrived && inDachi[c.seg] && (c.eatLeft -= ds) <= 0f) c.arrived = true;
@@ -1549,7 +1575,18 @@ public class TrafficSystem : MonoBehaviour
     {
         float v = network.segments[seg].speed;
         if (c.view.maxSpeed > 0f) v = Mathf.Min(v, c.view.maxSpeed);
-        return v * c.factor;
+        v*=c.factor;
+        if(deliveryTraffic&&!c.view.bicycle)v=Mathf.Min(v,(c.view.scooter?deliveryTraffic.scooterMaxKmh:deliveryTraffic.carMaxKmh)/3.6f);
+        return v;
+    }
+
+    public float VehicleSpeed(TrafficVehicle vehicle)
+    { foreach(var c in cars)if(c.view==vehicle)return c.speed;return 0; }
+    public void Retreat(TrafficVehicle vehicle)
+    { foreach(var c in cars)if(c.active&&c.view==vehicle){c.s=Mathf.Max(0,c.s-1.2f);c.speed=0;c.hornYieldUntil=Time.time+1;break;} }
+    public void Horn(Vector3 from,Vector3 forward,float range)
+    {
+        foreach(var c in cars){var d=c.pos-from;d.y=0;if(c.active&&d.sqrMagnitude<range*range&&Vector3.Dot(d.normalized,forward)>.65f)Retreat(c.view);}
     }
 
     int IndexOf(Car o) { for (int i = 0; i < cars.Length; i++) if (cars[i] == o) return i; return -1; }
@@ -2010,7 +2047,7 @@ public class TrafficSystem : MonoBehaviour
         {
             float d = DistToSegment(playerPos, a, b);
             Vector3 to = ClosestOnSegment(playerPos, a, b) - playerPos;
-            if (d < 25f && to.x * playerVel.x + to.z * playerVel.z > 0f) return false;
+            if (d < (deliveryTraffic ? 12f : 25f) && to.x * playerVel.x + to.z * playerVel.z > 0f) return false;
         }
         return true;
     }

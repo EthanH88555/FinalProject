@@ -57,6 +57,7 @@ public sealed class OwnedTreasure
 /// </summary>
 public static class TreasureInventory
 {
+    public const int EquipmentLimit = 5;
     static readonly List<OwnedTreasure> owned = new();
     static readonly HashSet<TreasureData> gotThisRun = new();   // oncePerRun treasures already found
 
@@ -82,7 +83,7 @@ public static class TreasureInventory
         if (!t) return false;
         if (t.oncePerRun && gotThisRun.Contains(t)) return false;
         var o = Find(t);
-        if (o == null) return true;
+        if (o == null) return !t.effect.Lasts || owned.Count < EquipmentLimit;
         // still running: only a purely timed one may be found again (it adds its time)
         var e = t.effect;
         return e.duration > 0f && !o.GuardReady && o.InvincibleLeft <= 0f && o.Shields == 0 && !o.BounceReady && !o.PedestrianBounceReady;

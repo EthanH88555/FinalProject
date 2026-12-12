@@ -38,7 +38,7 @@ public static class MainMenuBuilder
     static readonly (string action, string keys, string pad)[] Controls =
     {
         ("油門", "W / ↑", "RT"),
-        ("煞車／倒退", "S / ↓ / 空白鍵", "LT"),
+        ("煞車／倒退", "S / ↓", "LT"),
         ("轉向", "A D / ← →", "左搖桿"),
         ("轉頭看", "滑鼠", "右搖桿"),
         ("視角回正", "C", "—"),

@@ -43,6 +43,8 @@ public static class PlayerStats
     public static float AccelerationMultiplier { get; private set; } = 1f;
     public static float SteeringMultiplier { get; private set; } = 1f;
     public static float HitboxScale { get; private set; } = 1f;
+    public static float ObstacleBounceChance { get; private set; }
+    public static float PedestrianBounceChance { get; private set; }
     public static float DodgeChance { get; private set; }
     /// <summary>Walking speed of people in front of the bike (1 = normal, .5 = half).</summary>
     public static float PedestrianSpeedFactor { get; private set; } = 1f;
@@ -141,6 +143,7 @@ public static class PlayerStats
 
     public static void Recalculate()
     {
+        float obstacle = 0f, pedestrian = 0f;
         float speed = 0f, top = 0f, accel = 0f, steer = 0f, dodge = 0f, hitbox = 1f, pedSpeed = 1f, horn = 0f;
         int shields = 0;
         bool invincible = false;
@@ -150,6 +153,8 @@ public static class PlayerStats
         {
             var e = o.Data.effect;
             shields += o.Shields;
+            if (o.BounceReady) obstacle += o.BounceChance;
+            if (o.PedestrianBounceReady) pedestrian += e.pedestrianBounce / 100f;
             if (o.GuardReady) abilities |= TreasureAbility.CarCrashGuard;
             if (o.InvincibleLeft > 0f) invincible = true;
             if (!o.Timed) continue;
@@ -168,8 +173,10 @@ public static class PlayerStats
         TopSpeedMultiplier = Mathf.Max(.1f, (1f + speed / 100f) * (1f + top / 100f));
         AccelerationMultiplier = Mathf.Max(.1f, (1f + speed / 100f) * (1f + accel / 100f));
         SteeringMultiplier = Mathf.Max(.1f, 1f + steer / 100f);
-        HitboxScale = Mathf.Clamp(hitbox, .3f, 2f);
-        DodgeChance = Mathf.Clamp01(dodge / 100f);
+        ObstacleBounceChance = Mathf.Clamp01(obstacle);
+        PedestrianBounceChance = Mathf.Clamp(pedestrian, 0f, .5f);
+        HitboxScale = Mathf.Clamp(hitbox, .6f, 2f);
+        DodgeChance = Mathf.Clamp(dodge / 100f, 0f, .5f);
         PedestrianSpeedFactor = Mathf.Clamp01(pedSpeed);
         HornPushDistance = horn;
         Shields = shields;
