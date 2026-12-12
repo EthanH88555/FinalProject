@@ -212,16 +212,19 @@ public static partial class ShennongShopsBuilder
             font.material.name = font.name + " Material";
             AssetDatabase.AddObjectToAsset(font.material, font);
         }
-        // 1024 x 1024 held only ~230 glyphs: the signs outgrew it (2026-12-06), so the atlas is 2048 wide
-        if (font.atlasWidth != 2048 || font.atlasHeight != 1024)
-        {
-            var so = new SerializedObject(font);
-            so.FindProperty("m_AtlasWidth").intValue = 2048;
-            so.FindProperty("m_AtlasHeight").intValue = 1024;
-            so.ApplyModifiedPropertiesWithoutUndo();
-        }
+        EnsureAtlasSize();
         font.atlasPopulationMode = AtlasPopulationMode.Dynamic;
         font.ClearFontAssetData(false);
+    }
+
+    // 1024 x 1024 held only ~230 glyphs: the signs outgrew it (2026-12-06), so the atlas is 2048 wide
+    static void EnsureAtlasSize()
+    {
+        if (font.atlasWidth == 2048 && font.atlasHeight == 1024) return;
+        var so = new SerializedObject(font);
+        so.FindProperty("m_AtlasWidth").intValue = 2048;
+        so.FindProperty("m_AtlasHeight").intValue = 1024;
+        so.ApplyModifiedPropertiesWithoutUndo();
     }
 
     static void FreezeFont()
@@ -229,6 +232,52 @@ public static partial class ShennongShopsBuilder
         font.atlasPopulationMode = AtlasPopulationMode.Static;
         EditorUtility.SetDirty(font);
         if (font.atlasTextures.Length > 0) EditorUtility.SetDirty(font.atlasTextures[0]);
+    }
+
+    // For the one-area menus, which leave the frozen font as it is (new characters would show as boxes): renders the
+    // atlas again with every character it holds now plus every character of the prefab's signs, and freezes it.
+    // Nothing else is rebuilt. New characters must be in the OTF subset first (pyftsubset from the full Noto Sans TC
+    // Bold with the subset's own characters plus the new ones; docs/ai-reference/shops.md).
+    [MenuItem("Tools/神農路/更新招牌字型圖集（保留既有字）")]
+    static void RefreshFontMenu()
+    {
+        try { Debug.Log(RefreshFont()); }
+        catch (Exception e) { EditorUtility.DisplayDialog("招牌字型", e.Message, "OK"); throw; }
+    }
+
+    public static string RefreshFont()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
+        font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontAssetPath) ?? throw new Exception("找不到 " + FontAssetPath + "，請先執行「建立路邊店家」。");
+        var chars = new HashSet<uint>(font.characterTable.Select(c => c.unicode));
+        int before = chars.Count;
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        try
+        {
+            foreach (var t in root.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (t.font != font || string.IsNullOrEmpty(t.text)) continue;
+                for (int i = 0; i < t.text.Length; i += char.IsSurrogatePair(t.text, i) ? 2 : 1)
+                {
+                    int cp = char.ConvertToUtf32(t.text, i);
+                    if (cp >= 0x20) chars.Add((uint)cp);
+                }
+            }
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        EnsureAtlasSize();
+        font.atlasPopulationMode = AtlasPopulationMode.Dynamic;
+        font.ClearFontAssetData(false);
+        font.TryAddCharacters(chars.OrderBy(c => c).ToArray(), out uint[] missing);
+        FreezeFont();
+        AssetDatabase.SaveAssets();
+        string msg = $"招牌字型圖集：{font.characterTable.Count} 個字（原有 {before} 個，招牌新用到 {chars.Count - before} 個）";
+        if (missing != null && missing.Length > 0)
+        {
+            msg += "；加不進去的字：" + string.Concat(missing.Select(u => char.ConvertFromUtf32((int)u))) + "（字型子集沒有，或圖集滿了）";
+            Debug.LogWarning(msg);
+        }
+        return msg;
     }
 
     // ───────────────────────── entry ─────────────────────────

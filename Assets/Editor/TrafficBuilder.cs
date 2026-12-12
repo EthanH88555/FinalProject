@@ -338,13 +338,13 @@ public static partial class TrafficBuilder
     }
 
     // where the people walk most (小組決定 2026/12/8): 神農路 from 楊家豆漿 (the north end of the shops south of the gate
-    // junction) down to the Hi-Life (萊爾富) at 三興路, and the L of shops west of 裕農路 (大學路's 123 Energy Breakfast →
-    // the corner → 麥味登 on the 文學路 corner). Pedestrians spawn by length × this, and pick their way by it.
+    // junction) down to the Hi-Life (萊爾富) at 三興路, and the L of shops west of 裕農路 (大學路's 123活力早餐屋 / 全家 →
+    // the corner (7-ELEVEN) → 麥味登 on the 文學路 corner). Pedestrians spawn by length × this, and pick their way by it.
     // Vehicles go by Busy (the shop street out of the roundabout).
     static float PedBusy(Vector3 p)
     {
         if (Mathf.Abs(p.x) < 22f && p.z > -250f && p.z < 74f) return 5f;                   // 神農路 楊家豆漿 → 萊爾富
-        if (p.x < -176f && p.x > -300f && p.z > 80f && p.z < 262f) return 5f;              // 123 Energy Breakfast → 麥味登
+        if (p.x < -176f && p.x > -300f && p.z > 80f && p.z < 262f) return 5f;              // 123活力早餐屋 / 全家 → 麥味登
         var q = new Vector2(p.x, p.z);
         float xp = q.x * Cos - (q.y - 150f) * Sin, zp = q.x * Sin + (q.y - 150f) * Cos;   // Daxue frame
         if (Mathf.Abs(p.x) < 22f && p.z >= 74f && p.z < 150f) return 2f;                 // 神農路 on to 大學路
@@ -446,8 +446,8 @@ public static partial class TrafficBuilder
             lines.Add(new PedLine { A = DW(s * 21f, 58f), B = DW(s * 21f, 92f), HalfWidth = .9f });
         }
 
-        // west of 裕農路: the L of shops, 123 Energy Breakfast on 大學路 (x' -281, next to The Golden Spoon at 升學路) east to
-        // the corner (the DHL building), then down 裕農路 to 麥味登 on the 文學路 corner (z 84.25 … 91). 大學路's sidewalk
+        // west of 裕農路: the L of shops, 大學路 from x' -281 (全家, next to 123活力早餐屋; 果然有貓 is on to 升學路) east to
+        // the corner (the 7-ELEVEN), then down 裕農路 to 麥味登 on the 文學路 corner (z 84.25 … 91). 大學路's sidewalk
         // here is 4 m too (line 1 m off the shop fronts at z' -4.25); 裕農路 has no sidewalks (2026/12/8): people walk on
         // the asphalt apron in front of the shops (x -183.75 … -180.5), 1 m off the fronts. Dead ends both: out of sight,
         // they've gone into a shop.

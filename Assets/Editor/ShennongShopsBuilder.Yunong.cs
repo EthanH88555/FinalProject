@@ -8,8 +8,9 @@ using Object = UnityEngine.Object;
 
 /// <summary>
 /// 裕農路以西那一塊（大學路南側、裕農路西側的 L 形店面，L 裡面的嘉義富野渡假酒店），
-/// 依 Apple 地圖空拍（Reference/Screenshot 2026-12-07 at 23.41.04）與飯店照片（… 23.43.38，從升學路那側的空地拍）。
-/// 店面沒有街景照片：店名是地圖上標的，外觀（4 層樓、紅瓦屋頂、米白色立面）是依空拍圖推測的。
+/// 店面依 Google 地圖空拍（Reference/Screenshot 2026-12-12 at 22.12.49、22.13.56、22.14.10、22.14.31：店名、位置、
+/// 開間寬度、屋頂），飯店依 Apple 地圖空拍（… 2026-12-07 at 23.41.04）與飯店照片（… 23.43.38，從升學路那側的空地拍）。
+/// 店面沒有街景照片：樓層數（4 層）、米白色立面與招牌配色是推測的。
 /// 只重建這一區：Tools → 神農路 → 重建裕農路以西店面與富野渡假酒店
 /// </summary>
 public static partial class ShennongShopsBuilder
@@ -45,14 +46,16 @@ public static partial class ShennongShopsBuilder
     const float HG = 4.5f, HFH = 3.2f;
     static float HBlockNorthZ => YZOnDaxue(HBackX, HWingBack);   // the block's back meets the wing's back here
 
-    static Material yCream, yWhite, yRoofRed, acGrey, hCream, hWhite, hOrnament, hSolar, hPave, hYard, hOrange,
-        palmTrunk, palmLeaf, dhlYellow, dhlRed, smRed, mwdGreen, potRed, goldText;
+    static Material yCream, yWhite, yRoofRed, yDeck, yTan, acGrey, hCream, hWhite, hOrnament, hSolar, hPave, hYard, hOrange,
+        palmTrunk, palmLeaf, smRed, mwdGreen, potRed, goldText;
 
     static void LoadYunongMaterials()
     {
         yCream = Mat("Shop_YunongCream", C(0xE9E1CF), .15f);
         yWhite = Mat("Shop_YunongWhite", C(0xF4F1EA), .15f);
         yRoofRed = Mat("Shop_RoofRedTile", C(0xB0523C), .2f);
+        yDeck = Mat("Shop_YunongRoofDeck", C(0xBDB8B0), .1f);    // 大學路側: flat concrete roofs before and between the red roofs (aerial)
+        yTan = Mat("Shop_YunongRoofTan", C(0xCDBDA2), .15f);     //   the back rooms' beige roofs
         acGrey = Mat("Shop_AirConditioner", C(0xD4D5D1), .3f);
         hCream = Mat("Shop_HoyaCream", C(0xEDE5D1), .15f);         // 富野渡假酒店: cream walls
         hWhite = Mat("Shop_HoyaWhite", C(0xF8F5EE), .15f);         //   white pilasters, cornices, window frames
@@ -63,8 +66,6 @@ public static partial class ShennongShopsBuilder
         hOrange = Mat("Shop_HoyaOrange", C(0xEE7A22));
         palmTrunk = Mat("Shop_PalmTrunk", C(0x857A68));
         palmLeaf = Mat("Shop_PalmLeaf", C(0x58714A));
-        dhlYellow = Mat("Shop_DHLYellow", C(0xFFCC00));
-        dhlRed = Mat("Shop_DHLRed", C(0xD40511));
         smRed = Mat("Shop_SimpleMartRed", C(0xE2422B));
         mwdGreen = Mat("Shop_MWDGreen", C(0x1F5A3A));   // 麥味登: dark green (guess, no photo)
         potRed = Mat("Shop_PotRed", C(0x9E1B1B));
@@ -118,7 +119,7 @@ public static partial class ShennongShopsBuilder
         {
             BuildYunongRow(g);
             BuildDaxueRow(g);
-            BuildDhlCorner(g);
+            BuildCornerStore(g);
             BuildHotel(g);
             BuildHotelGrounds(g);
         }
@@ -183,9 +184,9 @@ public static partial class ShennongShopsBuilder
     }
 
     // A hip roof over x0..x1, z0..z1 (deeper than wide: the ridge runs along z), eaves at y, overhanging at the back.
-    static void HipRoof(MB mb, Material m, float x0, float x1, float z0, float z1, float y, float pitch = .9f)
+    static void HipRoof(MB mb, Material m, float x0, float x1, float z0, float z1, float y, float pitch = .9f, float overhang = .4f)
     {
-        z1 += .4f;
+        z1 += overhang;
         float hw = (x1 - x0) * .5f, cx = (x0 + x1) * .5f, yr = y + hw * pitch;
         Vector3 A = new(x0, y, z0), B = new(x1, y, z0), Cc = new(x1, y, z1), Dd = new(x0, y, z1);
         Vector3 R0 = new(cx, yr, z0 + hw), R1 = new(cx, yr, z1 - hw);
@@ -206,9 +207,12 @@ public static partial class ShennongShopsBuilder
         public string Sign;
         public Material SignMat, Pane, Shutter;
         public Color SignCol = Color.white;
+        public Action<Bld, Matrix4x4, float, float> Fascia;   // a chain store's own sign band over x0 .. x1 (instead of the board)
         public YU(float w, Front f, string sign = null, Material signMat = null, Color? col = null, Material pane = null, Material shutterMat = null)
         { W = w; Front = f; Sign = sign; SignMat = signMat; SignCol = col ?? Color.white; Pane = pane; Shutter = shutterMat; }
     }
+
+    const float YSignY0 = 3.15f, YSignY1 = YG - .1f;   // the sign band over the shop fronts
 
     // One unit's street front (in frame f, x0 .. x0 + w): shop front with a canopy and a sign board, three floors
     // of windows with air conditioners, a parapet hiding the foot of the roof.
@@ -237,7 +241,7 @@ public static partial class ShennongShopsBuilder
         }
         mb.Box(yWhite, x0, head - .05f, -1f, x1, head + .08f, 0f);      // canopy over the shop front
 
-        int nWin = Mathf.Max(1, Mathf.RoundToInt(w / 6.5f));
+        int nWin = Mathf.Max(1, Mathf.RoundToInt(w / 4.6f));
         float sw = w / nWin;
         for (int fl = 1; fl < YFloors; fl++)
         {
@@ -253,30 +257,81 @@ public static partial class ShennongShopsBuilder
         mb.Box(yWhite, o0, YEave - .15f, -.15f, o1, YEave + .1f, 0f);   // cornice line
         mb.Box(yWhite, x0 - .02f, top, -.25f, x1 + .02f, top + .2f, .35f);   // coping
         mb.Pop();
-        if (!string.IsNullOrEmpty(u.Sign) || u.SignMat != null)
-            Board(b, u.SignMat ?? signWhite, u.Sign, u.SignCol, o0 + .1f, head + .15f, o1 - .1f, YG - .1f, -.18f, f, pad: .1f);
+        if (u.Fascia != null) u.Fascia(b, f, o0, o1);
+        else if (!string.IsNullOrEmpty(u.Sign) || u.SignMat != null)
+            Board(b, u.SignMat ?? signWhite, u.Sign, u.SignCol, o0 + .1f, YSignY0, o1 - .1f, YSignY1, -.18f, f, pad: .1f);
+    }
+
+    // 7-ELEVEN's sign band, as on its Shennong Rd building: white, red / green / orange stripes, the mark on a raised
+    // panel in the middle.
+    static void SevenFascia(Bld b, Matrix4x4 f, float x0, float x1)
+    {
+        var mb = b.Mb;
+        float y0 = YSignY0, y1 = YSignY1, z = -.25f, mid = (x0 + x1) * .5f, l0 = mid - .9f, l1 = mid + .9f;
+        mb.Push(f);
+        mb.Box(signWhite, x0, y0, z, x1, y1, 0f);
+        foreach (var (m, s0, s1) in new[] { (s711Red, .13f, .24f), (s711Green, .34f, .54f), (s711Orange, .64f, .75f) })
+            foreach (var (a, c) in new[] { (x0, l0), (l1, x1) })
+                mb.Quad(m, new(a, y0 + s0, z - .006f), new(a, y0 + s1, z - .006f), new(c, y0 + s1, z - .006f), new(c, y0 + s0, z - .006f));
+        mb.Box(signWhite, l0, y0 + .02f, z - .08f, l1, y1 - .02f, z);
+        mb.Pop();
+        SevenMark(b, f * Matrix4x4.Translate(new Vector3(mid, (y0 + y1) * .5f, z - .08f)), .8f);
+    }
+
+    // 全家's sign band, as on its Shennong Rd building: white, a thin blue line, the green band at the top,
+    // 「全家 FamilyMart」 in blue.
+    static void FamilyFascia(Bld b, Matrix4x4 f, float x0, float x1)
+    {
+        var mb = b.Mb;
+        float y0 = YSignY0, y1 = YSignY1, z = -.25f;
+        mb.Push(f);
+        mb.Box(signWhite, x0, y0, z, x1, y1, 0f);
+        mb.Box(famBlue, x0, y0 + .12f, z - .01f, x1, y0 + .19f, z);
+        mb.Box(famGreen, x0, y1 - .3f, z - .01f, x1, y1, z);
+        mb.Pop();
+        float t0 = y0 + .22f, t1 = y1 - .33f;
+        Text(b, "全家 FamilyMart", new Vector3((x0 + x1) * .5f, (t0 + t1) * .5f, z - .022f), new Vector2(x1 - x0 - 1f, t1 - t0), C(0x1F67B1), f, false, 80f);
     }
 
     // A row of units along the front (x 0..L), the back with windows, end walls (or a shop front on an end facing a
-    // street: end1 at x = 0, end2 at x = L), a hip roof over each window bay.
-    static void TownRow(Bld b, YU[] units, YU end1, YU end2)
+    // street: end1 at x = 0, end2 at x = L), one red hip roof per unit (the aerial).
+    // 裕農路 (decks false): the roof covers the whole unit; white coping on the party walls between the roofs.
+    // 大學路 (decks true): the roof stands 1 m in from the party walls, behind a flat strip at the front and before
+    // the back rooms' beige roofs; flat concrete between the roofs.
+    static void TownRow(Bld b, YU[] units, YU end1, YU end2, bool decks)
     {
         var mb = b.Mb;
         float L = b.L, D = b.D, eave = YEave;
+        float sum = units.Sum(u => u.W);
+        if (Mathf.Abs(sum - L) > .05f) throw new Exception($"{b.Go.name}：店面寬度合計 {sum:0.00} m，與店面排長度 {L:0.00} m 不符");
         mb.Box(yCream, 0f, 0f, D - .3f, L, eave, D);
         if (end1 == null) mb.Box(yCream, 0f, 0f, 0f, .3f, eave, D);
         else TownFacade(b, Face(1, L, D), 0f, D, end1);
         if (end2 == null) mb.Box(yCream, L - .3f, 0f, 0f, L, eave, D);
         else TownFacade(b, Face(2, L, D), 0f, D, end2);
 
+        const float deckFront = 2.2f, deckBack = 2.6f, deckSide = 1f, pitch = .7f;
         float x = 0f;
-        foreach (var u in units)
+        for (int i = 0; i < units.Length; i++)
         {
+            var u = units[i];
+            float x1 = x + u.W;
             TownFacade(b, Matrix4x4.identity, x, u.W, u);
-            int n = Mathf.Max(1, Mathf.RoundToInt(u.W / 6.5f));
-            float sw = u.W / n;
-            for (int k = 0; k < n; k++) HipRoof(mb, yRoofRed, x + k * sw, x + (k + 1) * sw, .3f, D, eave);
+            if (decks)
+            {
+                mb.Box(yDeck, x, eave - .1f, .3f, x1, eave + .04f, D - deckBack);
+                mb.Box(yTan, x, eave - .1f, D - deckBack, x1, eave + .15f, D);
+                HipRoof(mb, yRoofRed, x + deckSide, x1 - deckSide, deckFront, D - deckBack, eave + .05f, pitch, 0f);
+                if (i > 0) mb.Box(yWhite, x - .12f, eave, .3f, x + .12f, eave + .4f, D);   // low wall on the party line
+            }
+            else
+            {
+                HipRoof(mb, yRoofRed, x + .12f, x1 - .12f, .3f, D, eave, pitch);
+                if (i > 0) mb.Box(yWhite, x - .12f, eave - .1f, .3f, x + .12f, eave + .3f, D + .4f);
+            }
             // back windows
+            int n = Mathf.Max(1, Mathf.RoundToInt(u.W / 4.6f));
+            float sw = u.W / n;
             mb.Push(Face(3, L, D));
             for (int k = 0; k < n; k++)
             {
@@ -285,69 +340,110 @@ public static partial class ShennongShopsBuilder
                 for (int fl = 1; fl < YFloors; fl++) SimpleWin(mb, c - .9f, YG + (fl - 1) * YFH + .9f, 1.8f, 1.3f, yWhite);
             }
             mb.Pop();
-            x += u.W;
+            x = x1;
         }
         Finish(b, Vector3.zero, new Vector3(L, eave + YParapet, D));
     }
 
-    // 裕農路 west side, Wenxue Rd → the corner (local x runs south → north). Names from Apple Maps, placed by the
-    // aerial: 麥味登 (My Warm Day on the map) on the Wenxue corner, 8 Pot, 瘋Beef, Cheese Fun, 高點中正分班, 花園巧芋, Samira, 明發影印行,
-    // Simple Mart (美廉社) next to the corner building.
+    // 裕農路 west side, Wenxue Rd → the corner store (local x runs south → north), one unit per red roof on the aerial
+    // (about 11 m each): 麥味登 on the 文學路 corner (a bigger building), 8鍋, (no name), A-bao 阿寶早午餐, (no name),
+    // 高點文理短期補習班中正班, 花圓巧芋, 明發影印行, 美廉社 民雄裕農店, 三米藍 (義大利料理) next to the corner store.
     static void BuildYunongRow(Transform g)
     {
         var b = NewBldAt(g, "裕農路側店面", new Vector2(YYunongFront, YWenxueEdge), Vector2.right, YCornerZ - YWenxueEdge, YRowD);
         var white = Color.white;
+        const float w = 11.25f;   // after 麥味登's 13.5 m, 9 units fill the row to the corner store
         TownRow(b, new[]
         {
-            new YU(6.75f, Front.Glass, "麥味登", mwdGreen, white, storeGlass),
-            new YU(6.75f, Front.Glass),
-            new YU(6.75f, Front.Open, "8 Pot", potRed, C(0xFFE7A8)),
-            new YU(6.75f, Front.Glass, "瘋Beef", awnBlack, C(0xE53935), storeGlass),
-            new YU(6.75f, Front.Shutter, shutterMat: shutterBlue),
-            new YU(6.75f, Front.Glass),
-            new YU(6.75f, Front.Glass, "Cheese Fun", signYellow, C(0x6B3E12), storeGlass),
-            new YU(6.75f, Front.Shutter, "店面出租", signWhite, C(0xC8201B)),
-            new YU(6.75f, Front.HalfShutter),
-            new YU(13.5f, Front.Glass, "高點中正分班", signBlue, white, storeGlass),
-            new YU(6.75f, Front.Open, "花園巧芋", signPurple, white),
-            new YU(6.75f, Front.Shutter, shutterMat: shutterGreen),
-            new YU(6.75f, Front.Glass, "Samira", signDarkTeal, white, storeGlass),
-            new YU(6.75f, Front.Glass, "明發影印行", signWhite, C(0x1D4FA0), storeGlass),
-            new YU(13.5f, Front.Glass, "美廉社　Simple Mart", smRed, white, storeGlass),
-        }, new YU(YRowD, Front.Glass, "麥味登", mwdGreen, white, storeGlass), null);
+            new YU(13.5f, Front.Glass, "麥味登", mwdGreen, white, storeGlass),
+            new YU(w, Front.Glass, "8鍋", potRed, C(0xFFE7A8), storeGlass),
+            new YU(w, Front.Shutter, shutterMat: shutterBlue),
+            new YU(w, Front.Open, "A-bao 阿寶早午餐", signYellow, C(0x8A3B12)),
+            new YU(w, Front.HalfShutter),
+            new YU(w, Front.Glass, "高點文理補習班　中正班", signBlue, white, storeGlass),
+            new YU(w, Front.Open, "花圓巧芋", signPurple, white),
+            new YU(w, Front.Glass, "明發影印行", signWhite, C(0x1D4FA0), storeGlass),
+            new YU(w, Front.Glass, "美廉社　Simple Mart", smRed, white, storeGlass),
+            new YU(w, Front.Glass, "三米藍　義大利料理", C2(0x1F3F7A), white, storeGlass),
+        }, new YU(YRowD, Front.Glass, "麥味登", mwdGreen, white, storeGlass), null, false);
     }
 
-    // 大學路 south side, from the corner building west to Shengxue Rd (local x runs east → west): 麥香堡, 麻舍,
-    // Yamaha 中正機車行, 123 Energy Breakfast, and The Golden Spoon on the Shengxue Rd corner.
+    // 大學路 south side, from the corner store west to Shengxue Rd (local x runs east → west), one unit per red roof
+    // on the aerial (about 9.4 m each): 麥香堡, 中正偉文, 百田中西式早午餐, 麻舍24h自助桌遊, 誠石火鍋, 中正蔬果攤,
+    // YAMAHA 中正車坊, 123活力早餐屋, 全家 民雄旺萊店; west of 全家 a one-storey 果然有貓 where the aerial shows trees
+    // next to 升學路. (The Golden Spoon is on the hotel wing's 升學路 end.)
+    const float YDaxueUnit = 9.4f;
+
     static void BuildDaxueRow(Transform g)
     {
         float xe = YRowEastXp;
-        var b = NewBldAt(g, "大學路側店面", YDW(xe, YDaxueFront), new Vector2(YS, YC), xe - YShengxueEdge, YRowD);
         var white = Color.white;
-        var gold = C(0xE8C66A);
-        TownRow(b, new[]
+        var units = new[]
         {
-            new YU(6.5f, Front.Shutter),
-            new YU(6.5f, Front.Open, "麥香堡", signYellow, C(0xC8201B)),
-            new YU(6.5f, Front.Glass),
-            new YU(6.5f, Front.Shutter, "店面出租", signWhite, C(0xC8201B)),
-            new YU(6.5f, Front.Glass, "麻舍24h自助桌遊", signLavender, white, storeGlass),
-            new YU(6.5f, Front.Glass),
-            new YU(6.5f, Front.HalfShutter, shutterMat: shutterNavy),
-            new YU(6.5f, Front.Shutter),
-            new YU(6.5f, Front.Shutter, shutterMat: shutterBlue),
-            new YU(6.5f, Front.Open, "YAMAHA 中正機車行", signBlue, white),
-            new YU(6.5f, Front.Glass),
-            new YU(6.5f, Front.Open, "123 Energy Breakfast", signOrange, white),
-            new YU(13.8f, Front.Glass, "The Golden Spoon 金湯匙", signGreen, gold, storeGlass),
-        }, null, new YU(YRowD, Front.Glass, "金湯匙 Halal Restaurant", signGreen, gold, storeGlass));
+            new YU(YDaxueUnit, Front.Open, "麥香堡", signYellow, C(0xC8201B)),
+            new YU(YDaxueUnit, Front.Glass, "中正偉文", signWhite, C(0x1D4FA0), storeGlass),
+            new YU(YDaxueUnit, Front.Open, "百田中西式早午餐", C2(0xF4E6C0), C(0xB0452A)),
+            new YU(YDaxueUnit, Front.Glass, "麻舍24h自助桌遊", signLavender, white, storeGlass),
+            new YU(YDaxueUnit, Front.Glass, "誠石火鍋", C2(0x3A2620), C(0xF0C46A), storeGlass),
+            new YU(YDaxueUnit, Front.Open, "中正蔬果攤", signGreen, white),
+            new YU(YDaxueUnit, Front.Open, "YAMAHA 中正車坊", signBlue, white),
+            new YU(YDaxueUnit, Front.Open, "123活力早餐屋", signOrange, white),
+            new YU(YDaxueUnit, Front.Glass, pane: storeGlass) { Fascia = FamilyFascia },
+        };
+        float rowL = units.Sum(u => u.W), lot = xe - YShengxueEdge - rowL;
+        if (lot < 4f) throw new Exception($"大學路側店面：升學路那頭只剩 {lot:0.00} m");
+        var b = NewBldAt(g, "大學路側店面", YDW(xe, YDaxueFront), new Vector2(YS, YC), rowL, YRowD);
+        TownRow(b, units, null, null, true);
+        BuildCatShop(g, xe - rowL, lot);
     }
 
-    // The corner building (DHL Express Service Point) between the two rows: a five-sided plan with shop fronts on
-    // Yunong Rd and Daxue Rd and a hipped roof.
-    static void BuildDhlCorner(Transform g)
+    // 果然有貓 (小菜) at the 升學路 end of the 大學路 row: one storey with planters on its roof (the aerial shows trees
+    // there), the shop front on 升學路, a window to 大學路. Local x runs east → west like the row; xp0 = x' of its east
+    // side (全家's end wall, so it has no wall of its own there).
+    static void BuildCatShop(Transform g, float xp0, float w)
     {
-        var b = NewBldAt(g, "DHL轉角店面", new Vector2(YYunongFront, YCornerZ), Vector2.right, 0f, YRowD);
+        var b = NewBldAt(g, "果然有貓", YDW(xp0, YDaxueFront), new Vector2(YS, YC), w, YRowD);
+        var mb = b.Mb;
+        float L = b.L, D = b.D, h = YG, top = h + .8f;
+        var ink = C(0x5A3A22);
+        var board = C2(0xF2E3C6);
+        mb.Box(yCream, 0f, 0f, D - .3f, L, top, D);                 // back wall and parapet
+        mb.Box(concrete, 0f, h - .2f, .3f, L - .3f, h, D - .3f);    // roof
+        // 大學路 side: a window under a name band
+        mb.Box(yWhite, 0f, 0f, -.1f, .35f, top, .3f);
+        mb.Box(yWhite, L - .35f, 0f, -.1f, L, top, .3f);
+        mb.Box(yCream, .35f, 0f, 0f, L - .35f, .9f, .3f);
+        mb.Box(yCream, .35f, 2.9f, 0f, L - .35f, top, .3f);
+        GlassFront(mb, .35f, L - .35f, .9f, 2.9f, .15f, 1.4f, storeGlass);
+        mb.Box(yWhite, -.02f, top, -.25f, L, top + .15f, .35f);
+        Board(b, board, "果然有貓", ink, 1f, 3.05f, L - 1f, 3.95f, -.12f, pad: .08f);
+        // 升學路 side (the right end, x = L): an open shop front under a canopy, the name board above it
+        var e = Face(2, L, D);
+        mb.Push(e);
+        mb.Box(yWhite, 0f, 0f, -.1f, .35f, top, .3f);
+        mb.Box(yWhite, D - .35f, 0f, -.1f, D, top, .3f);
+        mb.Box(yCream, .35f, 3f, 0f, D - .35f, top, .3f);
+        mb.Box(concrete, .35f, 0f, 0f, D - .35f, Walk, 3.4f);
+        OpenFront(mb, .35f, D - .35f, Walk, 3f);
+        mb.Box(yWhite, 0f, 2.95f, -1f, D, 3.08f, 0f);               // canopy
+        mb.Box(yWhite, 0f, top, -.25f, D + .02f, top + .15f, .35f);
+        mb.Pop();
+        Board(b, board, "果然有貓", ink, 1.2f, 3.25f, D - 1.2f, h + .5f, -.15f, e, pad: .1f);
+        // planters on the roof
+        foreach (var (px, pz, s) in new[] { (1.7f, 2.4f, 1.3f), (4.4f, 4.6f, 1.6f), (2.2f, 8f, 1.5f), (4.9f, 10.8f, 1.2f) })
+        {
+            float cx = Mathf.Min(px, L - 1.2f);
+            mb.Box(concrete, cx - s * .6f, h, pz - s * .6f, cx + s * .6f, h + .45f, pz + s * .6f);
+            mb.Box(leaf, cx - s * .52f, h + .45f, pz - s * .52f, cx + s * .52f, h + .45f + s * .8f, pz + s * .52f);
+        }
+        Finish(b, Vector3.zero, new Vector3(L, top, D));
+    }
+
+    // The corner store (7-ELEVEN 中正大學門市 on the Google map) between the two rows: a five-sided plan with shop
+    // fronts on Yunong Rd and Daxue Rd and a hipped roof.
+    static void BuildCornerStore(Transform g)
+    {
+        var b = NewBldAt(g, "7-ELEVEN轉角店面", new Vector2(YYunongFront, YCornerZ), Vector2.right, 0f, YRowD);
         var mb = b.Mb;
         Vector2 Loc(Vector2 w) => new(w.y - YCornerZ, YYunongFront - w.x);
         float xe = YRowEastXp, eave = YEave;
@@ -360,10 +456,9 @@ public static partial class ShennongShopsBuilder
             new Vector2(0f, YRowD),
         };
         b.L = q[1].x;
-        var dhl = new YU(q[1].x, Front.Glass, "DHL", dhlYellow, C(0xD40511), storeGlass);
-        TownFacade(b, Matrix4x4.identity, 0f, q[1].x, dhl);
+        TownFacade(b, Matrix4x4.identity, 0f, q[1].x, new YU(q[1].x, Front.Glass, pane: storeGlass) { Fascia = SevenFascia });
         float wd = (q[2] - q[1]).magnitude;
-        TownFacade(b, FaceFrame(q[1], q[2]), 0f, wd, new YU(wd, Front.Glass, "DHL Express", dhlYellow, C(0xD40511), storeGlass));
+        TownFacade(b, FaceFrame(q[1], q[2]), 0f, wd, new YU(wd, Front.Glass, pane: storeGlass) { Fascia = SevenFascia });
         // the back (towards the yard)
         float wb = (q[4] - q[3]).magnitude;
         mb.Push(FaceFrame(q[3], q[4]));
@@ -550,6 +645,8 @@ public static partial class ShennongShopsBuilder
         wm.Box(hCream, 0f, 0f, 0f, w.L, wTop, w.D);
         HotelFace(wm, Matrix4x4.identity, 0f, w.L, wf, true, true);
         HotelFace(wm, Face(1, w.L, w.D), 0f, w.D, wf, true, true);
+        // The Golden Spoon 金湯匙 (Halal) in the shop on the 升學路 end (Google map)
+        Board(w, signGreen, "The Golden Spoon 金湯匙", C(0xE8C66A), 1.5f, HG - .9f, w.D - 1.5f, HG - .28f, -.15f, Face(1, w.L, w.D), pad: .06f);
         HotelFace(wm, Face(3, w.L, w.D), 0f, w.L, wf, false, false);
         HotelParapet(wm, 0f, w.L, 0f, w.D, wTop);
         SolarCanopy(wm, 1.2f, w.L - 1.5f, 1f, w.D - 1f, wTop + 3f);
