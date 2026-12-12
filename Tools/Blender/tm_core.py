@@ -465,7 +465,7 @@ def strip(bm, surf, pts, width, tag, offset=.002, depth=.006):
 
 # ═════════════════════════ finishing and export ═════════════════════════
 
-CONV = Matrix(((-1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # Unity frame → Blender
+CONV = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # Unity frame → Blender (FBX -Z forward, Y up: Unity gets it back as authored)
 STATS = {}
 
 def finish(name, bm, pivot=(0, 0, 0), sharp=40.0, flat=False):
@@ -476,6 +476,7 @@ def finish(name, bm, pivot=(0, 0, 0), sharp=40.0, flat=False):
     b.transform(CONV)
     bmesh.ops.reverse_faces(b, faces=b.faces)          # the frame change mirrors: turn the faces back out
     bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-5)
+    bmesh.ops.triangulate(b, faces=b.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')   # Unity drops n-gons it can't split
     b.faces.ensure_lookup_table()
     used = []
     for f in b.faces:
@@ -583,7 +584,7 @@ def preview(name, outdir, paint=(0.86, 0.86, 0.83, 1)):
              ('close', V(-.6, -1.0, .25), .42, .78), ('nose', V(-.3, -1.0, .2), .55, .35)]
     for o in far: o.hide_render = True
     for vname, d, k, aim in views:
-        d = d.normalized()
+        d = V((-d.x, -d.y, d.z)).normalized()   # the views are written for the model's front towards Blender's -y
         tgt = V(ctr.x, ctr.y, lo.z + (hi.z - lo.z) * aim)
         cam.location = tgt + d * size * 3.3 * k
         cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
@@ -593,7 +594,8 @@ def preview(name, outdir, paint=(0.86, 0.86, 0.83, 1)):
     if far:
         for o in objs: o.hide_render = True
         for o in far: o.hide_render = False
-        d = views[0][1].normalized()
+        d = views[0][1]
+        d = V((-d.x, -d.y, d.z)).normalized()
         cam.location = ctr + d * size * 3.3
         cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
         sc.render.filepath = os.path.join(outdir, f'{name}_far.png')
