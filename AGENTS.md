@@ -76,7 +76,7 @@
 | 校園大道標線、貼地、校園側人行道與圍牆 | [校園設施](docs/ai-reference/campus.md) | `CampusAvenueBuilder`、`CampusGroundingBuilder`、`CampusFrontageBuilder` |
 | 店家、招牌、店名字型 | [路邊店家](docs/ai-reference/shops.md) | `ShennongShopsBuilder` 與其分檔 |
 | 樹木、材質、光影與後處理 | [樹木與畫面](docs/ai-reference/visuals.md) | `TreeBuilder`、`LookBuilder` |
-| NPC 車流、行人、路網與生成比例 | [車流與行人](docs/ai-reference/traffic.md) | `TrafficBuilder`、`Assets/Scripts/Traffic/` |
+| NPC 車流、行人、路網與生成比例 | [車流與行人](docs/ai-reference/traffic.md) | `TrafficBuilder`、`Assets/Scripts/Traffic/`、模型 `Tools/Blender/` |
 | 場景、機車、音訊、首頁、暫停、小地圖、操作 | [系統與操作](docs/ai-reference/systems.md) | `Assets/Scripts/`、相關 Editor Builder |
 | 關卡、餐點、寶物效果與整合介面 | [關卡與寶物](docs/ai-reference/gameplay.md) | `TreasureBuilder`、`Assets/Scripts/Treasure/` |
 | 待辦、未完成系統與缺少的參考照片 | [待辦清單](docs/ai-reference/backlog.md) | 開始相關任務時核對現況 |
