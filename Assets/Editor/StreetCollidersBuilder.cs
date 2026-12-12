@@ -64,7 +64,18 @@ public static class StreetCollidersBuilder
         var all = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include).Where(r => r.gameObject.scene == scene && !r.CompareTag("EditorOnly") && !Skip(r.transform)).ToList();
         var shown = all.Where(r => r.enabled && r.gameObject.activeInHierarchy).ToList();
         // merged meshes standing in for hidden parts (a whole row of parked bicycles in one mesh): visible, not too big
-        var merged = shown.Where(r => { var s = r.bounds.size; return s.x < 40f && s.z < 40f && (s.x > MaxSize || s.z > MaxSize); }).Select(r => r.bounds).ToList();
+        var mergedR = shown.Where(r => { var s = r.bounds.size; return s.x < 40f && s.z < 40f && (s.x > MaxSize || s.z > MaxSize); }).ToList();
+        var merged = mergedR.Select(r => r.bounds).ToList();
+        // their points, to tell a hidden part the merged mesh shows (a parked bicycle) from one it doesn't (an older
+        // version of something, kept aside: boxing that would put up an invisible wall)
+        var mergedPts = new HashSet<Vector3Int>();
+        foreach (var r in mergedR)
+        {
+            var mf = r.GetComponent<MeshFilter>();
+            if (!mf || !mf.sharedMesh) continue;
+            var m = r.transform.localToWorldMatrix;
+            foreach (var v in mf.sharedMesh.vertices) mergedPts.Add(Cell(m.MultiplyPoint3x4(v)));
+        }
 
         var sources = new List<Source>();
         foreach (var r in shown)
@@ -94,6 +105,7 @@ public static class StreetCollidersBuilder
         }
         foreach (var s in groupsByParent.Values)
         {
+            if (Shown(s, mergedPts) < .6f) continue;
             if (Mathf.Max(s.world.size.x, s.world.size.z) <= MaxGroup) { sources.Add(s); continue; }
             // too big for one box (a parent holding a whole row): each part on its own
             foreach (var part in s.parts)
@@ -189,6 +201,28 @@ public static class StreetCollidersBuilder
         AssetDatabase.SaveAssetIfDirty(data);
         count = boxes.Count;
         return string.Join("\n", report.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value,4}  {kv.Key}"));
+    }
+
+    const float CellSize = .03f;
+    static Vector3Int Cell(Vector3 w) => new Vector3Int(Mathf.RoundToInt(w.x / CellSize), Mathf.RoundToInt(w.y / CellSize), Mathf.RoundToInt(w.z / CellSize));
+
+    // the share of a hidden thing's points that a visible merged mesh has too (within a cell or so)
+    static float Shown(Source s, HashSet<Vector3Int> pts)
+    {
+        int n = 0, hit = 0;
+        foreach (var (mesh, toWorld) in s.parts)
+            foreach (var v in mesh.vertices)
+            {
+                n++;
+                var c = Cell(toWorld.MultiplyPoint3x4(v));
+                bool near = false;
+                for (int dx = -1; dx <= 1 && !near; dx++)
+                    for (int dy = -1; dy <= 1 && !near; dy++)
+                        for (int dz = -1; dz <= 1 && !near; dz++)
+                            near = pts.Contains(new Vector3Int(c.x + dx, c.y + dy, c.z + dz));
+                if (near) hit++;
+            }
+        return n == 0 ? 0f : (float)hit / n;
     }
 
     static Bounds TransformBounds(Bounds b, Matrix4x4 m)
