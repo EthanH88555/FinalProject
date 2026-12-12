@@ -11,8 +11,9 @@ using UnityEngine;
 /// Only the low part of a thing counts (up to BandTop above its ground: a lamp's post, not what it holds up); things that
 /// start higher up (signs over the pavement, awnings) are ridden under, and wide tall things standing on posts (an
 /// awning, a gate, a shelter) are left out, as one box would wall off the way between the posts.
-/// Rows of parked bicycles merged into one mesh (the campus ones: their parts kept, hidden, under the merged mesh) get a
-/// box per bicycle, from the hidden parts.
+/// Rows of parked bicycles merged into one mesh (the campus ones, by the gate and the activity centre: the bicycles kept,
+/// switched off or with their renderers off, under the merged mesh) get a box per bicycle, from the hidden parts; hidden
+/// things not inside a visible merged mesh (templates kept aside) are left out.
 /// Writes only that asset: the scene isn't changed or saved.
 /// </summary>
 public static class StreetCollidersBuilder
@@ -60,8 +61,8 @@ public static class StreetCollidersBuilder
         var scene = EditorSceneManager.GetActiveScene();
         Physics.SyncTransforms();
 
-        var all = Object.FindObjectsByType<MeshRenderer>().Where(r => r.gameObject.scene == scene && !r.CompareTag("EditorOnly") && !Skip(r.transform)).ToList();
-        var shown = all.Where(r => r.enabled).ToList();
+        var all = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include).Where(r => r.gameObject.scene == scene && !r.CompareTag("EditorOnly") && !Skip(r.transform)).ToList();
+        var shown = all.Where(r => r.enabled && r.gameObject.activeInHierarchy).ToList();
         // merged meshes standing in for hidden parts (a whole row of parked bicycles in one mesh): visible, not too big
         var merged = shown.Where(r => { var s = r.bounds.size; return s.x < 40f && s.z < 40f && (s.x > MaxSize || s.z > MaxSize); }).Select(r => r.bounds).ToList();
 
@@ -80,7 +81,7 @@ public static class StreetCollidersBuilder
         var groupsByParent = new Dictionary<Transform, Source>();
         foreach (var r in all)
         {
-            if (r.enabled || !r.gameObject.activeInHierarchy) continue;
+            if (r.enabled && r.gameObject.activeInHierarchy) continue;   // hidden: its renderer off, or the object (a bicycle) switched off
             var b = r.bounds;
             if (!merged.Any(m => m.Contains(b.center))) continue;
             var mf = r.GetComponent<MeshFilter>();
