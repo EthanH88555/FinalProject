@@ -8,9 +8,11 @@ using UnityEngine;
 /// "Tools → 地圖 → 更新街道物件碰撞": finds the street furniture in the open scene the scooter would ride straight
 /// through (a mesh standing on the ground, sticking up into the scooter's height, with no collider where it stands) and
 /// stores a box for each in Assets/Resources/StreetColliders.asset; StreetColliders makes them as the scene loads.
-/// Only the low part of a thing counts (up to BandTop above its ground: a street light's pole, not its arm); things that
+/// Only the low part of a thing counts (up to BandTop above its ground: a lamp's post, not what it holds up); things that
 /// start higher up (signs over the pavement, awnings) are ridden under, and wide tall things standing on posts (an
 /// awning, a gate, a shelter) are left out, as one box would wall off the way between the posts.
+/// Rows of parked bicycles merged into one mesh (the campus ones: their parts kept, hidden, under the merged mesh) get a
+/// box per bicycle, from the hidden parts.
 /// Writes only that asset: the scene isn't changed or saved.
 /// </summary>
 public static class StreetCollidersBuilder
@@ -20,9 +22,20 @@ public static class StreetCollidersBuilder
     const float MinHeight = .35f;    // lower than this (tree-pit rims, grass, edging no higher than a kerb): left as it is
     const float MaxStartGap = .6f;   // starting higher than this above its ground (an overhead sign, an awning): ridden under
     const float MaxSize = 8f;        // bigger things (buildings, fields, lots, roads) have their own colliders
+    const float LongThin = 1f, MaxLong = 30f;   // ...but long thin ones (barriers, hedges, fences) up to this long
     const float WideTall = 2.5f;     // wider than this low down and taller than TallTop: it stands on legs or posts
     const float TallTop = 2.2f;
+    const float MaxGroup = 3f;       // hidden parts under one parent make one box if they fit in this (a bicycle)
     const float MinThick = .06f;
+
+    // a thing to box: one mesh, or the hidden parts of one merged-away object, in the frame of `frame`
+    class Source
+    {
+        public string name;
+        public Transform frame;
+        public Bounds world;
+        public readonly List<(Mesh mesh, Matrix4x4 toWorld)> parts = new List<(Mesh, Matrix4x4)>();
+    }
 
     [MenuItem("Tools/地圖/更新街道物件碰撞")]
     public static void Build()
@@ -36,77 +49,116 @@ public static class StreetCollidersBuilder
         Debug.Log($"街道物件碰撞：{count} 個碰撞方塊寫入 {AssetPath}\n{report}");
     }
 
+    static bool SizeOk(Bounds b)
+    {
+        float big = Mathf.Max(b.size.x, b.size.z), small = Mathf.Min(b.size.x, b.size.z);
+        return big <= MaxSize || (small <= LongThin && big <= MaxLong);
+    }
+
     public static string BuildData(out int count)
     {
         var scene = EditorSceneManager.GetActiveScene();
         Physics.SyncTransforms();
 
-        var list = new List<(MeshRenderer r, Bounds b)>();
-        foreach (var r in Object.FindObjectsByType<MeshRenderer>())
-        {
-            if (!r.enabled || r.gameObject.scene != scene || r.CompareTag("EditorOnly")) continue;
-            var b = r.bounds;
-            if (b.size.x > MaxSize || b.size.z > MaxSize || b.size.y < MinHeight * .5f) continue;
-            if (Skip(r.transform)) continue;
-            list.Add((r, b));
-        }
-        // the bigger parts first, so a parked bicycle's wheel covers its spokes
-        list.Sort((x, y) => (y.b.size.x * y.b.size.z).CompareTo(x.b.size.x * x.b.size.z));
+        var all = Object.FindObjectsByType<MeshRenderer>().Where(r => r.gameObject.scene == scene && !r.CompareTag("EditorOnly") && !Skip(r.transform)).ToList();
+        var shown = all.Where(r => r.enabled).ToList();
+        // merged meshes standing in for hidden parts (a whole row of parked bicycles in one mesh): visible, not too big
+        var merged = shown.Where(r => { var s = r.bounds.size; return s.x < 40f && s.z < 40f && (s.x > MaxSize || s.z > MaxSize); }).Select(r => r.bounds).ToList();
 
+        var sources = new List<Source>();
+        foreach (var r in shown)
+        {
+            var b = r.bounds;
+            if (!SizeOk(b) || b.size.y < MinHeight * .5f) continue;
+            var mf = r.GetComponent<MeshFilter>();
+            if (!mf || !mf.sharedMesh) continue;
+            var s = new Source { name = Path(r.transform), frame = r.transform, world = b };
+            s.parts.Add((mf.sharedMesh, r.transform.localToWorldMatrix));
+            sources.Add(s);
+        }
+        // hidden parts lying inside a merged mesh: grouped by their parent (one bicycle)
+        var groupsByParent = new Dictionary<Transform, Source>();
+        foreach (var r in all)
+        {
+            if (r.enabled || !r.gameObject.activeInHierarchy) continue;
+            var b = r.bounds;
+            if (!merged.Any(m => m.Contains(b.center))) continue;
+            var mf = r.GetComponent<MeshFilter>();
+            if (!mf || !mf.sharedMesh) continue;
+            var p = r.transform.parent ? r.transform.parent : r.transform;
+            if (!groupsByParent.TryGetValue(p, out var s))
+                groupsByParent[p] = s = new Source { name = Path(p), frame = p, world = b };
+            else s.world.Encapsulate(b);
+            s.parts.Add((mf.sharedMesh, r.transform.localToWorldMatrix));
+        }
+        foreach (var s in groupsByParent.Values)
+        {
+            if (Mathf.Max(s.world.size.x, s.world.size.z) <= MaxGroup) { sources.Add(s); continue; }
+            // too big for one box (a parent holding a whole row): each part on its own
+            foreach (var part in s.parts)
+            {
+                var one = new Source { name = s.name + "/" + part.mesh.name, frame = s.frame, world = TransformBounds(part.mesh.bounds, part.toWorld) };
+                one.parts.Add(part);
+                sources.Add(one);
+            }
+        }
+        // the bigger things first, so a bicycle's wheel covers its spokes
+        sources.Sort((x, y) => (y.world.size.x * y.world.size.z).CompareTo(x.world.size.x * x.world.size.z));
+
+        var cache = new Dictionary<Mesh, Vector3[]>();
         var boxes = new List<StreetColliders.Box>();
         var hits = new Collider[8];
-        var groups = new Dictionary<string, int>();
-        foreach (var (r, b) in list)
+        var report = new Dictionary<string, int>();
+        foreach (var s in sources)
         {
-            // its ground: whatever is under it (the road, the pavement, a planter it stands in)
-            float ground = b.min.y;
-            if (Physics.Raycast(new Vector3(b.center.x, b.min.y + .05f, b.center.z), Vector3.down, out var gh, 3f, ~0, QueryTriggerInteraction.Ignore))
-                ground = gh.point.y;
+            var b = s.world;
+            if (b.size.y < MinHeight * .5f) continue;
+            // its ground: whatever is under it (the road, the pavement, a planter it stands in); nothing: it's up in the air
+            if (!Physics.Raycast(new Vector3(b.center.x, b.min.y + .05f, b.center.z), Vector3.down, out var gh, 3f, ~0, QueryTriggerInteraction.Ignore))
+                continue;
+            float ground = gh.point.y;
             if (b.min.y - ground > MaxStartGap || b.max.y - ground < MinHeight) continue;
 
-            var mf = r.GetComponent<MeshFilter>();
-            var mesh = mf ? mf.sharedMesh : null;
-            if (!mesh) continue;
-            var tr = r.transform;
+            // its low part, in its frame
             float top = ground + BandTop;
-            var vs = mesh.vertices;
+            var toFrame = s.frame.worldToLocalMatrix;
+            bool any = false;
             Bounds local = default;
-            if (vs.Length > 0)
+            float meshTop = float.MinValue;
+            foreach (var (mesh, toWorld) in s.parts)
             {
-                var m = tr.localToWorldMatrix;
-                bool any = false;
+                if (!cache.TryGetValue(mesh, out var vs)) cache[mesh] = vs = mesh.vertices;
                 foreach (var v in vs)
                 {
-                    if (m.MultiplyPoint3x4(v).y > top) continue;
-                    if (!any) { local = new Bounds(v, Vector3.zero); any = true; }
-                    else local.Encapsulate(v);
-                }
-                if (!any) continue;
-                // a pole is only a ring of points at its foot and another at its top: stand the box up to BandTop
-                if (b.max.y > top && tr.up.y > .9f)
-                {
-                    float localTop = Mathf.Min(tr.InverseTransformPoint(new Vector3(tr.position.x, top, tr.position.z)).y, mesh.bounds.max.y);
-                    if (localTop > local.max.y) local.SetMinMax(local.min, new Vector3(local.max.x, localTop, local.max.z));
+                    var w = toWorld.MultiplyPoint3x4(v);
+                    var f = toFrame.MultiplyPoint3x4(w);
+                    meshTop = Mathf.Max(meshTop, f.y);
+                    if (w.y > top) continue;
+                    if (!any) { local = new Bounds(f, Vector3.zero); any = true; }
+                    else local.Encapsulate(f);
                 }
             }
-            else
+            if (!any) continue;
+            // a pole is only a ring of points at its foot and another at its top: stand the box up to BandTop
+            var tr = s.frame;
+            if (b.max.y > top && tr.up.y > .9f)
             {
-                if (b.max.y - ground > BandTop + .5f) continue;   // can't see its shape: only whole low things
-                local = mesh.bounds;
+                float localTop = Mathf.Min(tr.InverseTransformPoint(new Vector3(tr.position.x, top, tr.position.z)).y, meshTop);
+                if (localTop > local.max.y) local.SetMinMax(local.min, new Vector3(local.max.x, localTop, local.max.z));
             }
 
             var sc = tr.lossyScale;
             float sx = Mathf.Abs(sc.x), sy = Mathf.Abs(sc.y), sz = Mathf.Abs(sc.z);
             if (sx < 1e-4f || sy < 1e-4f || sz < 1e-4f) continue;
             var size = new Vector3(Mathf.Max(local.size.x * sx, MinThick), Mathf.Max(local.size.y * sy, MinThick), Mathf.Max(local.size.z * sz, MinThick));
-            if (Mathf.Max(size.x, size.z) > WideTall && b.max.y - ground > TallTop) continue;
+            float wide = Mathf.Max(size.x, size.z), narrow = Mathf.Min(size.x, size.z);
+            if (wide > WideTall && narrow > LongThin && b.max.y - ground > TallTop) continue;   // on posts (a long thin fence is fine)
             if (size.y < MinHeight * .5f) continue;
             var center = tr.TransformPoint(local.center);
             var rot = tr.rotation;
 
             // already has one there: a collider in the scene, or a box we've just made (a wheel's, for its spokes)
-            var half = size * .3f;
-            int n = Physics.OverlapBoxNonAlloc(center, Vector3.Max(half, Vector3.one * .02f), hits, rot, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.OverlapBoxNonAlloc(center, Vector3.Max(size * .3f, Vector3.one * .02f), hits, rot, ~0, QueryTriggerInteraction.Ignore);
             bool covered = false;
             for (int i = 0; i < n && !covered; i++) covered = hits[i].attachedRigidbody == null;
             if (!covered)
@@ -117,9 +169,9 @@ public static class StreetCollidersBuilder
                 }
             if (covered) continue;
 
-            boxes.Add(new StreetColliders.Box { name = Path(tr), center = center, rotation = rot, size = size });
-            string g = Top(tr) + " / " + System.Text.RegularExpressions.Regex.Replace(r.name, @"[\s_]*\d+$", "");
-            groups[g] = groups.TryGetValue(g, out int k) ? k + 1 : 1;
+            boxes.Add(new StreetColliders.Box { name = s.name, center = center, rotation = rot, size = size });
+            string g = Top(tr) + " / " + System.Text.RegularExpressions.Regex.Replace(tr.name, @"[\s_]*-?\d+$", "");
+            report[g] = report.TryGetValue(g, out int k) ? k + 1 : 1;
         }
 
         // in a steady order, so running it again over the same scene writes the same file
@@ -135,10 +187,18 @@ public static class StreetCollidersBuilder
         EditorUtility.SetDirty(data);
         AssetDatabase.SaveAssetIfDirty(data);
         count = boxes.Count;
-        return string.Join("\n", groups.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value,4}  {kv.Key}"));
+        return string.Join("\n", report.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value,4}  {kv.Key}"));
     }
 
-    // NPC vehicles and people, the scooter, pickups, UI, the boundary walls: not street furniture
+    static Bounds TransformBounds(Bounds b, Matrix4x4 m)
+    {
+        var r = new Bounds(m.MultiplyPoint3x4(b.center), Vector3.zero);
+        for (int i = 0; i < 8; i++)
+            r.Encapsulate(m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
+        return r;
+    }
+
+    // NPC vehicles and people, the scooter, pickups, UI: not street furniture
     static bool Skip(Transform t)
     {
         if (t.GetComponentInParent<Rigidbody>(true)) return true;
