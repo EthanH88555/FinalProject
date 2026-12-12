@@ -30,8 +30,8 @@ public class TrafficSystem : MonoBehaviour
     [SerializeField, Range(0, 600)] int campusBikeCount = 130;   // 小組 2026/12/11：大吃路上約 100 台（總數 130；250 台時大吃約 200 台，太多）
     [SerializeField, Range(0f, 1f)] float campusBikeOutShare = .65f;   // 往大吃吃飯的比例（其餘是吃完回校園的）
     [Tooltip("小組 2026/12/11：學生騎上人行道停在店門口買午餐，再騎回學校。最多這個比例的校園腳踏車同時停在大吃")]
-    [SerializeField, Range(0f, 1f)] float lunchParkedShare = .3f;
-    [SerializeField] Vector2 lunchSeconds = new Vector2(45f, 150f);   // 停在店門口多久（秒）
+    [SerializeField, Range(0f, 1f)] float lunchParkedShare = .7f;
+    [SerializeField] Vector2 lunchSeconds = new Vector2(90f, 240f);   // 停在店門口多久（秒）
 
     [Header("Pedestrians")]
     [SerializeField] Pedestrian pedestrianPrefab;
@@ -611,7 +611,7 @@ public class TrafficSystem : MonoBehaviour
         // some students turn up already parked at a shop (none at all at first otherwise, and none where the player
         // goes back to after the ones there have gone)
         if (c.campus && spotCar.Length > 0 && lunchCount < campusBikeCount * lunchParkedShare
-            && Rand() < (initial ? .5f : .3f) && SpawnParked(c, initial)) return true;
+            && Rand() < (initial ? .75f : .6f) && SpawnParked(c, initial)) return true;
         if (c.campus)
         {
             int around = 0, goingOut = 0;
