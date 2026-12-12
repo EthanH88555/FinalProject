@@ -9,10 +9,11 @@ using Turn = TrafficNetwork.Turn;
 
 /// <summary>
 /// Tools → 交通 → 建立車流與行人: NPC traffic and pedestrians.
-/// Makes the vehicle and pedestrian models (Assets/Prefabs/Traffic, meshes in Assets/Traffic/TrafficMeshes.asset,
-/// materials in Assets/Materials/Traffic), the lane and sidewalk graph (Assets/Traffic/TrafficNetwork.asset) and the
+/// Makes the vehicle and pedestrian prefabs (Assets/Prefabs/Traffic) from the Blender models in Assets/Models/Traffic
+/// (made by Tools/Blender/traffic_models.py; the pedestrians' skinned bodies go into Assets/Traffic/TrafficMeshes.asset),
+/// the materials (Assets/Materials/Traffic), the lane and sidewalk graph (Assets/Traffic/TrafficNetwork.asset) and the
 /// scene object "Traffic" (TrafficSystem). Running it again replaces all of these (hand edits to them are lost:
-/// change this script instead). The number of vehicles / people is on the Traffic object.
+/// change this script or the Blender script instead). The number of vehicles / people is on the Traffic object.
 ///
 /// The road table (Roads) follows ShennongRoadBuilder / DistrictRoadsBuilder: centre lines, lane offsets and the stop
 /// lines measured in the scene. Junctions are found where the centre lines meet. Roads that are added or moved there
@@ -60,7 +61,7 @@ public static partial class TrafficBuilder
         var prefabs = BuildVehicles();
         BuildPedestrian();
         AssetDatabase.SaveAssets();
-        int tris = meshes.Sum(m => { int t = 0; for (int i = 0; i < m.subMeshCount; i++) t += (int)m.GetIndexCount(i) / 3; return t; });
+        int tris = usedMeshes.Sum(m => { int t = 0; for (int i = 0; i < m.subMeshCount; i++) t += (int)m.GetIndexCount(i) / 3; return t; });
         return $"車輛與行人模型完成：{prefabs.Count} 種車輛、行人模型（網格合計 {tris:N0} 個三角形）；場景沒有修改。";
     }
 
@@ -1180,72 +1181,15 @@ public static partial class TrafficBuilder
         AssetDatabase.SaveAssets();
     }
 
-    static Vector2 Cell(int i) => new Vector2((i % 4 + .5f) / 4f, (i / 4 + .5f) / 4f);
-    static Vector2 OCell(int i) => new Vector2((i % 4 + .5f) / 4f, (i / 4 + .5f) / 2f);
-
     // ═════════════════════════ meshes ═════════════════════════
 
+    // meshes made here (the pedestrians' skinned bodies) go into the traffic mesh asset; the rest are in the FBX files
     static readonly List<Mesh> meshes = new List<Mesh>();
 
-    // the shared mesh builder (ProcMesh), saved into the traffic mesh asset
-    sealed class MK : ProcMesh
-    {
-        // a cylinder lying along x (a wheel)
-        public void Wheel(Material m, Vector2 uvc, Vector3 c, float radius, float width, int segs = 14)
-        {
-            var t = T(m);
-            float h = width / 2f;
-            for (int s = 0; s < 2; s++)
-            {
-                float x = s == 0 ? -h : h;
-                var ring = new Vector3[segs];
-                for (int i = 0; i < segs; i++)
-                {
-                    float a = i * Mathf.PI * 2f / segs;
-                    ring[i] = c + new Vector3(x, Mathf.Cos(a) * radius, Mathf.Sin(a) * radius);
-                }
-                Face(m, uvc, s == 0 ? Vector3.left : Vector3.right, ring);
-            }
-            for (int i = 0; i < segs; i++)
-            {
-                float a0 = i * Mathf.PI * 2f / segs, a1 = (i + 1) * Mathf.PI * 2f / segs;
-                Vector3 n0 = new Vector3(0f, Mathf.Cos(a0), Mathf.Sin(a0)), n1 = new Vector3(0f, Mathf.Cos(a1), Mathf.Sin(a1));
-                int b = v.Count;
-                v.Add(c + new Vector3(-h, 0, 0) + n0 * radius - Pivot); v.Add(c + new Vector3(h, 0, 0) + n0 * radius - Pivot);
-                v.Add(c + new Vector3(h, 0, 0) + n1 * radius - Pivot); v.Add(c + new Vector3(-h, 0, 0) + n1 * radius - Pivot);
-                n.Add(n0); n.Add(n0); n.Add(n1); n.Add(n1);
-                for (int k = 0; k < 4; k++) uv.Add(uvc);
-                // outward = n; check winding with the first triangle
-                Vector3 fn = Vector3.Cross(v[b + 1] - v[b], v[b + 2] - v[b]);
-                if (Vector3.Dot(fn, n0 + n1) > 0f) { t.Add(b); t.Add(b + 1); t.Add(b + 2); t.Add(b); t.Add(b + 2); t.Add(b + 3); }
-                else { t.Add(b); t.Add(b + 2); t.Add(b + 1); t.Add(b); t.Add(b + 3); t.Add(b + 2); }
-            }
-        }
-
-        public Mesh Build(string name)
-        {
-            var mesh = CreateMesh(name);
-            SaveMesh(mesh);
-            return mesh;
-        }
-    }
-
-    static GameObject MeshObj(string name, Transform parent, MK mk, Vector3 localPos, bool shadows = true)
-    {
-        var go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = localPos;
-        go.AddComponent<MeshFilter>().sharedMesh = mk.Build(name);
-        var mr = go.AddComponent<MeshRenderer>();
-        mr.sharedMaterials = mk.Materials;
-        mr.shadowCastingMode = shadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
-        return go;
-    }
-
-    // meshes go into the asset as they are made, so the prefabs saved right after can refer to them
     static void StartMeshes()
     {
         meshes.Clear();
+        usedMeshes.Clear();
         if (AssetDatabase.LoadAssetAtPath<Object>(MeshPath)) AssetDatabase.DeleteAsset(MeshPath);
     }
 
@@ -1254,95 +1198,6 @@ public static partial class TrafficBuilder
         if (meshes.Count == 0) AssetDatabase.CreateAsset(m, MeshPath);
         else AssetDatabase.AddObjectToAsset(m, MeshPath);
         meshes.Add(m);
-    }
-
-    // ═════════════════════════ vehicles ═════════════════════════
-
-    sealed class Car
-    {
-        public string Name;
-        public float L, W, H;
-        public Material Paint;          // null: a random car paint
-        public float Weight;
-        public Action<MK, Material> Body;
-        public (Vector3 c, float r, float w)[] Wheels;
-        public Vector3[] Brake, BlinkL;  // light boxes (centres; the right blinkers mirror the left)
-        public Vector3 BrakeSize = new Vector3(.34f, .1f, .04f), BlinkSize = new Vector3(.1f, .1f, .05f);
-        public bool Scooter;
-        public bool Bicycle;             // pedalled: spoked wheels, a crank and legs that follow it (see BikeRig)
-        public bool Electric;            // 電動自行車: a bicycle (rides like one) with small cast wheels; feet rest on the pedals
-        public float MaxSpeed;           // m/s, 0 = the road's speed
-    }
-
-    static List<(GameObject go, float weight)> BuildVehicles()
-    {
-        var list = new List<(GameObject, float)>();
-        foreach (var car in Cars())
-        {
-            var root = new GameObject(car.Name);
-            try
-            {
-                var tv = root.AddComponent<TrafficVehicle>();
-                tv.length = car.L; tv.width = car.W; tv.scooter = car.Scooter;
-                tv.bicycle = car.Bicycle; tv.electric = car.Electric; tv.maxSpeed = car.MaxSpeed;
-                bool twoWheel = car.Scooter || car.Bicycle;
-                var rb = root.AddComponent<Rigidbody>();
-                rb.isKinematic = true; rb.useGravity = false; rb.interpolation = RigidbodyInterpolation.None;
-                var col = root.AddComponent<BoxCollider>();
-                col.size = new Vector3(car.W, car.H, car.L); col.center = new Vector3(0f, car.H / 2f, 0f);
-
-                var paint = car.Paint ? car.Paint : twoWheel ? scooterPaints[0] : carPaints[0];
-                StartLods();
-                LodObj("Body", root.transform, mk => car.Body(mk, paint), Vector3.zero);
-                var slots = new List<TrafficColorSlot>();
-
-                // wheels (separate, so they turn)
-                var wheels = new List<Transform>();
-                GameObject firstWheel = null;
-                for (int i = 0; i < car.Wheels.Length; i++)
-                {
-                    var (c, rad, w) = car.Wheels[i];
-                    if (firstWheel && Mathf.Approximately(rad, car.Wheels[0].r) && Mathf.Approximately(w, car.Wheels[0].w))
-                    {
-                        wheels.Add(CopyLod("Wheel_" + i, root.transform, firstWheel, c).transform);
-                        continue;
-                    }
-                    var go = LodObj("Wheel_" + i, root.transform, wm => WheelMesh(wm, car, rad, w), c);
-                    if (!firstWheel) firstWheel = go;
-                    wheels.Add(go.transform);
-                }
-                tv.wheels = wheels.ToArray();
-                tv.wheelRadius = car.Wheels[0].r;
-                if (car.Bicycle) BikeRig(root.transform, tv, slots, car.Electric);
-                FinishLods(root);
-                slots.AddRange(Slots(root, car.Paint ? null : paint, twoWheel ? TrafficPalette.ScooterPaint : TrafficPalette.CarPaint));
-                tv.colorSlots = slots.ToArray();
-
-                // lights (a pedal bicycle has none: only a reflector in its body; an e-bike has a brake light)
-                if (car.Brake.Length > 0)
-                {
-                    var bm = new MK();
-                    foreach (var p in car.Brake) bm.Box(glowRed, Vector2.zero, p, car.BrakeSize);
-                    tv.brakeLights = MeshObj("BrakeLights", root.transform, bm, Vector3.zero, false);
-                    tv.brakeLights.SetActive(false);
-                }
-                if (car.BlinkL.Length > 0)
-                    foreach (int s in new[] { -1, 1 })
-                    {
-                        var km = new MK();
-                        foreach (var p in car.BlinkL) km.Box(glowAmber, Vector2.zero, new Vector3(-s * p.x, p.y, p.z), car.BlinkSize);
-                        var go = MeshObj(s < 0 ? "BlinkLeft" : "BlinkRight", root.transform, km, Vector3.zero, false);
-                        if (s < 0) tv.blinkLeft = go; else tv.blinkRight = go;
-                        go.SetActive(false);
-                    }
-
-                string path = $"{PrefabDir}/{car.Name}.prefab";
-                var saved = PrefabUtility.SaveAsPrefabAsset(root, path);
-                list.Add((saved, car.Weight));
-            }
-            finally { Object.DestroyImmediate(root); }
-        }
-        return list;
     }
 
     // ═════════════════════════ scene ═════════════════════════
