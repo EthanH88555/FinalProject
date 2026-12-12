@@ -23,7 +23,8 @@ using Object = UnityEngine.Object;
 /// in the scene; running it again rebuilds the prefab.
 ///
 /// The avenue's own frame: origin at the roundabout's centre (14.5, 189.9), `a` along the avenue (20° east of north),
-/// `b` across it (+ = east). Drivable ±7.5 m, bike lanes 7.5–11.5 m on both sides. The bridge over the lake is 1 m up:
+/// `b` across it (+ = east). Drivable ±7.5 m, bike lanes 7.5–11.5 m on both sides (painted after a night photo by the
+/// gate: see GateBikeLanes). The bridge over the lake is 1 m up:
 /// the road climbs from a = 70 to 104, runs level to 200 and comes down by 232; the paint follows it.
 /// </summary>
 public static partial class CampusAvenueBuilder
@@ -32,8 +33,10 @@ public static partial class CampusAvenueBuilder
     const string PrefabPath = "Assets/Prefabs/CampusAvenueMarkings.prefab";
     const string MeshPath = "Assets/Road/Meshes/CampusAvenueMarkings_Meshes.asset";
     const string InstanceName = "CampusAvenueMarkings";
-    const string FontFile = "Assets/Fonts/NotoSansTC-Bold-Road.otf";          // subset: 公車專用慢停
+    const string FontFile = "Assets/Fonts/NotoSansTC-Bold-Road.otf";          // subset: 公車專用慢停自行
     const string FontAssetPath = "Assets/Fonts/NotoSansTC-Bold-Road SDF.asset";
+    const string RoadTextChars = "公車專用自行";                               // what the road text writes
+    const string RedLinePath = "Assets/Materials/LineRed.mat";                 // made from LineWhite when missing
 
     static readonly Vector2 Origin = new Vector2(14.5f, 189.9f);
     static readonly float Sin = Mathf.Sin(20f * Mathf.Deg2Rad), Cos = Mathf.Cos(20f * Mathf.Deg2Rad);
@@ -52,6 +55,17 @@ public static partial class CampusAvenueBuilder
     const float PavingStart = XC + XHw + .05f, PavingCenter = .02f;       // match the existing avenue mesh's frame
     const float BrickBollardA = 360.6f;
 
+    // The bike lanes by the gate, from the roundabout to the stop line before the bridge crosswalk, painted after the
+    // night photo Reference/BD1CE0B1-FCBA-48B4-A267-1E48C59D87DE_1_105_c.jpeg (2026-12-12): short white dashes
+    // towards the traffic lanes (1 m paint, 0.5 m gap, as in the photo), a red line along the kerb, bicycle symbols
+    // with an arrow, and 自行車專用 in the way in. North of it the solid line of the Street View photos stays.
+    const float GateBikeA0 = 15f, GateBikeA1 = BridgeCw0 - 2.4f, GateRedA0 = 13f;
+    const float GateBikeDash = 1f, GateBikeGap = .5f;
+    const float BikeLaneC = (HalfRoad + BikeOuter) / 2f;
+    static readonly float[] GateBikeSymbolsNorth = { 15f, 44f };            // where each arrow starts (a)
+    static readonly float[] GateBikeSymbolsSouth = { 68.6f, 32f, 21f };
+    const float GateBikeTextNear = 21f, GateBikeTextStep = 3.3f;           // 用 begins at a 21, 自 farthest
+
     // the old painted lines on the avenue (switched off, not deleted)
     static readonly HashSet<string> OldMarkings = new HashSet<string>
     {
@@ -62,7 +76,7 @@ public static partial class CampusAvenueBuilder
         "Two_Way_Centre_Line", "Road_Direction_Arrow",
     };
 
-    static Material white, yellow;
+    static Material white, yellow, red;
     static TMP_FontAsset font;
 
     [MenuItem("Tools/校園/重畫校園大道標線")]
@@ -106,9 +120,23 @@ public static partial class CampusAvenueBuilder
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
         white = LoadMaterial("Assets/Materials/LineWhite.mat");
         yellow = LoadMaterial("Assets/Materials/LineYellow.mat");
+        red = AssetDatabase.LoadAssetAtPath<Material>(RedLinePath);
+        if (!red)
+        {
+            red = new Material(white) { name = "LineRed", color = new Color(.78f, .14f, .12f) };
+            AssetDatabase.CreateAsset(red, RedLinePath);
+        }
         font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontAssetPath);
-        bool prepareFont = !font || !"公車專用".All(character => font.HasCharacter(character));
-        if (prepareFont) LoadFont();
+        bool prepareFont = !font || !RoadTextChars.All(character => font.HasCharacter(character));
+        if (prepareFont)
+        {
+            // refill the atlas with what it had plus the road text's characters (the subset must have them)
+            var keep = font ? font.characterTable.Select(c => c.unicode).ToList() : new List<uint>();
+            LoadFont();
+            font.TryAddCharacters(keep.Concat(RoadTextChars.Select(c => (uint)c)).Distinct().ToArray(), out uint[] missing);
+            if (missing != null && missing.Length > 0)
+                Debug.LogWarning("路面字型子集缺字：" + string.Concat(missing.Select(u => char.ConvertFromUtf32((int)u))) + "（重新擷取 " + FontFile + "）");
+        }
 
         bool existing = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
         var root = existing ? PrefabUtility.LoadPrefabContents(PrefabPath) : new GameObject(InstanceName);
@@ -120,6 +148,7 @@ public static partial class CampusAvenueBuilder
             SideRoad(markings);
             SetMesh(root.transform, "標線", InstanceName, markings);
             BusLaneText(root.transform);
+            GateBikeText(root.transform);
             BusIsland(root.transform);
             BrickEntrance(root.transform);
             BikeDirectionArrows(root.transform);
@@ -148,10 +177,11 @@ public static partial class CampusAvenueBuilder
         // double yellow centre line
         foreach (int s in new[] { -1, 1 })
             foreach (var (lo, hi) in Subtract(Start, paintEnd, cutCentre)) Strip(mb, yellow, lo, hi, s * .08f, s * .23f);
-        // solid white line along each bike lane
-        foreach (var (lo, hi) in Subtract(Start, paintEnd, cutAll)) Strip(mb, white, lo, hi, HalfRoad - .15f, HalfRoad);
-        foreach (var (lo, hi) in Subtract(Start, paintEnd, cutWest.Append((BusTaperStart, BusTaperEnd + 5f))))
+        // solid white line along each bike lane north of the bridge crosswalk; by the gate see GateBikeLanes
+        foreach (var (lo, hi) in Subtract(GateBikeA1, paintEnd, cutAll)) Strip(mb, white, lo, hi, HalfRoad - .15f, HalfRoad);
+        foreach (var (lo, hi) in Subtract(GateBikeA1, paintEnd, cutWest.Append((BusTaperStart, BusTaperEnd + 5f))))
             Strip(mb, white, lo, hi, -HalfRoad, -HalfRoad + .15f);
+        GateBikeLanes(mb);
 
         // The bridge and the north approach have a single traffic lane in each direction.
         foreach (int s in new[] { -1, 1 })
@@ -267,6 +297,98 @@ public static partial class CampusAvenueBuilder
         foreach (float b in new[] { b0, b1 })
             for (float a = a0 + .25f; a + .5f <= a1 - .25f + .01f; a += 1f)
                 Rect(mb, white, a, a + .5f, b - .25f, b + .25f);
+    }
+
+    // ───────────────────────── the bike lanes by the gate ─────────────────────────
+
+    // short white dashes between the traffic lanes and each bike lane, a red line along the kerb on the far side (gaps
+    // at the side road's mouth, where the bike crossing is), and the bicycle symbols
+    static void GateBikeLanes(MB mb)
+    {
+        foreach (int s in new[] { -1, 1 })
+        {
+            var gaps = s < 0 ? new[] { (SideC - SideHw, SideC + SideHw) } : new (float, float)[0];
+            foreach (var (lo, hi) in Subtract(GateBikeA0, GateBikeA1, gaps))
+                for (float a = lo; a + GateBikeDash <= hi + .01f; a += GateBikeDash + GateBikeGap)
+                    Strip(mb, white, a, a + GateBikeDash, s * (HalfRoad - .15f), s * HalfRoad);
+            foreach (var (lo, hi) in Subtract(GateRedA0, GateBikeA1, gaps))
+                Strip(mb, red, lo, hi, s * (BikeOuter - .12f), s * BikeOuter);
+        }
+        foreach (float a in GateBikeSymbolsNorth) BikeSymbol(mb, a, 1);
+        foreach (float a in GateBikeSymbolsSouth) BikeSymbol(mb, a, -1);
+    }
+
+    // An arrow and, 0.9 m after it, a bicycle drawn from the side and laid in the lane with its front wheel ahead and
+    // its top to the rider's left (as painted at the gate). a0 = the arrow's start; dir +1 northbound in the east lane,
+    // -1 southbound in the west lane. 4.6 m long in all.
+    static void BikeSymbol(MB mb, float a0, int dir)
+    {
+        var forward = new Vector2(dir, 0f);
+        var left = new Vector2(0f, -dir);
+        Vector2 At(float along, float side) => new Vector2(a0 + dir * along, dir * BikeLaneC) + left * side;
+        void Line(Vector2 p, Vector2 q, float width)
+        {
+            var d = q - p;
+            mb.Flat(white, OBox((p + q) / 2f, d.normalized, d.magnitude / 2f + width / 2f, width / 2f));
+        }
+
+        // arrow: 1.2 m stem, 0.75 m head (the same as the bridge's arrows)
+        mb.Flat(white, OBox(At(.6f, 0f), forward, .6f, .0625f));
+        mb.Flat(white, new List<Vector2> { At(1.05f, .43f), At(1.8f, 0f), At(1.05f, -.43f) });
+
+        // bicycle in side view: x forward from its middle, y up from the ground; 1.9 m long, 1.1 m high
+        Vector2 Q(float x, float y) => At(3.65f + x, y - .55f);
+        foreach (float cx in new[] { -.58f, .58f })
+        {
+            const int n = 20;
+            for (int i = 0; i < n; i++)
+            {
+                float t0 = i * Mathf.PI * 2f / n, t1 = (i + 1) * Mathf.PI * 2f / n;
+                mb.Flat(white, new List<Vector2>
+                {
+                    Q(cx + .36f * Mathf.Cos(t0), .36f + .36f * Mathf.Sin(t0)), Q(cx + .36f * Mathf.Cos(t1), .36f + .36f * Mathf.Sin(t1)),
+                    Q(cx + .27f * Mathf.Cos(t1), .36f + .27f * Mathf.Sin(t1)), Q(cx + .27f * Mathf.Cos(t0), .36f + .27f * Mathf.Sin(t0)),
+                });
+            }
+        }
+        Vector2 rear = Q(-.58f, .36f), front = Q(.58f, .36f), crank = Q(-.02f, .34f), seat = Q(-.24f, .92f), head = Q(.4f, .92f);
+        Line(rear, crank, .08f);                     // chain stay
+        Line(rear, seat, .08f);                      // seat stay
+        Line(crank, seat, .08f);                     // seat tube
+        Line(seat, head, .08f);                      // top tube
+        Line(crank, head, .08f);                     // down tube
+        Line(head, front, .08f);                     // fork
+        Line(Q(-.4f, .99f), Q(-.1f, .99f), .08f);    // saddle
+        Line(head, Q(.32f, 1.08f), .08f);            // stem
+        Line(Q(.24f, 1.08f), Q(.46f, 1.08f), .08f);  // handlebar
+    }
+
+    // 自行車專用 in the east (way in) bike lane past the gate barrier, upright for riders going north and read from the
+    // far end (自 farthest ahead, 用 nearest), like 公車專用. Each character 1.55 m wide, stretched to 2.6 m.
+    static void GateBikeText(Transform root)
+    {
+        const string text = "自行車專用";
+        var group = Child(root, "自行車專用_東側入口");
+        for (int i = 0; i < text.Length; i++)
+        {
+            float a = GateBikeTextNear + 1.3f + (text.Length - 1 - i) * GateBikeTextStep;
+            string character = text[i].ToString();
+            var go = Child(group, character).gameObject;
+            if (!go.TryGetComponent<TextMeshPro>(out var t)) t = go.AddComponent<TextMeshPro>();
+            go.transform.SetPositionAndRotation(Point(a, BikeLaneC, .016f), Quaternion.Euler(90f, 20f, 0f));
+            go.transform.localScale = new Vector3(1f, 1.67f, 1f);
+            t.font = font;
+            t.text = character;
+            t.color = new Color(.95f, .95f, .93f);
+            t.alignment = TextAlignmentOptions.Center;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.rectTransform.sizeDelta = new Vector2(2.2f, 1.55f);
+            t.enableAutoSizing = true;
+            t.fontSizeMin = 1f;
+            t.fontSizeMax = 60f;
+            t.ForceMeshUpdate();
+            go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+        }
     }
 
     static void BikeDirectionArrows(Transform root)
