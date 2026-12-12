@@ -29,6 +29,7 @@
   - `FirstPersonController.cs`：走路用的玩家控制（Player 物件目前停用，之後做「下車送餐」）
 - `PlayerMotorcycle.prefab` 裡由工具產生的部分（重新執行只會換掉這些物件，Prefab 其他地方不受影響）：
   - Tools → 機車 → 建立騎士手臂（`Assets/Editor/RiderArmsBuilder.cs`）：`Lean/RiderArms`、`Lean/Steering/HandL`、`HandR`；外套是橘色（配合保冰箱，虛構，不用真實外送平台的配色），材質在 `Assets/Materials/Rider*.mat`。袖子與手套是平滑網格（2026/12/10 寫實化：袖子往手肘收窄、上臂有反光帶與深色滾邊、前臂有袖口；手套有手背、指節，四指包住握把、拇指在握把下方），網格存在 `Assets/Prefabs/RiderArmsMeshes.asset`（重新執行會整個重做）；骨頭仍是樞紐在關節、沿 +Y 延伸，`RiderArms` 的 IK 不用改
+  - Tools → 地圖 → 更新街道物件碰撞（`Assets/Editor/StreetCollidersBuilder.cs`，2026/12/12 小組回報「騎機車會直接穿過物件」）：找出場景裡站在地上、高度會撞到機車、卻沒有碰撞體的物件（停放的腳踏車、路障、立牌、燈柱、旗桿、候車亭座椅支架…），每個算一個碰撞方塊寫進 `Assets/Resources/StreetColliders.asset`；遊戲載入場景時由 `StreetColliders.cs` 在根物件「街道物件碰撞（自動）」底下建立，**不修改主場景或任何 Prefab**。只算離地 1.8 m 以下的部分（路燈只擋桿子、不擋燈臂），離地超過 0.6 m 才開始的東西（懸掛招牌、雨棚）可以從底下騎過，又寬又高、靠柱子撐著的東西（雨棚、門、候車亭）不做（一整塊會把柱子之間擋住），比 8 m 大的東西（建築、空地）不做（長條細的路障、圍籬到 30 m），已經有碰撞體的不重複做，屋頂上的不做。組員把整排腳踏車合併成一個網格、原本的腳踏車停用或關掉 renderer 的（校門口右側停車區、活動中心旁），依被隱藏的腳踏車每台做一個方塊，但只做合併網格上真的看得到的（頂點重合六成以上），舊版本被隱藏的東西不做。**街上新增或移動會擋路的小物件後要重新執行**（不必進 Play 模式；只寫入那個資料檔，場景不會變 dirty；同一個場景重跑結果相同）。要在 Editor 裡做，因為進 Play 模式後靜態物件會被合併（static batching），讀不到原本的形狀。2026/12/12 共 98 個方塊
   - Tools → 小地圖 → 重新產生小地圖（`Assets/Editor/MinimapBuilder.cs`）：重新畫地圖圖片 `Assets/UI/Minimap/MinimapMap.png`，並換掉 `MinimapHUD`。**地圖（道路、建築）有改動後要重新執行**，否則小地圖還是舊的
     - 畫法是導航地圖風格（扁平色塊）：依**材質名稱**分類（Asphalt／Line → 道路、Sidewalk／Curb／Slab → 人行道、Grass／Lawn／Hedge → 綠地、Water → 水），其他材質中高於 2.5 m 的算建築（會加外框），矮而寬的算鋪面，細小的（路燈、招牌、機車）和樹冠不畫。新做的東西若顏色分錯，改腳本最上面的 `MaterialKinds`
     - 名稱是 `Ground` 或 `Ground_…` 的大地面墊在最底層；範圍是 x -335～290、z -290～710，新區域超出範圍要改 `WorldRect`
@@ -36,6 +37,8 @@
 - `Assets/Audio/`：音效（Unity 不能直接匯入 .m4a，要先轉成 .wav，例如 `afconvert -f WAVE -d LEI16 in.m4a out.wav`）
 - `Assets/Materials/`：所有材質（店家的在 `Shops/`）；`Assets/Fonts/`：招牌字型與選單字型；`Assets/UI/MainMenu/`：首頁背景與漸層；`Assets/Road/Textures/`：人行道地磚貼圖；`Assets/UI/HUD/`：HUD 圖示
 - `Assets/CCU_Gate_Additions/`：中正大學校門的材質、網格、貼圖與產生用的編輯器腳本
+
+- **撞擊效果**（`MotorcycleController`，2026/12/12）：一次撞擊損失 6 km/h 以上算撞到：播放撞擊聲（`Assets/Resources/MotorcycleCrash.wav`，事先產生的音檔，音量與音高依撞擊強度）、畫面往前頓一下並晃動約半秒、撞擊超過 15 km/h 會被彈回一點；並發出靜態事件 `MotorcycleController.Crashed(損失的 km/h)`，給之後的玩法接（碰撞扣餐份數尚未定案，目前沒有任何扣分）。門檻在 Inspector 的 Crash 區（`crashSpeedLossKmh`、`knockBackKmh`）
 
 ## 操作方式
 

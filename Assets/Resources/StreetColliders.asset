@@ -1,0 +1,408 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a94f162c64914ad78cd920f4d487a726, type: 3}
+  m_Name: StreetColliders
+  m_EditorClassIdentifier: Assembly-CSharp::StreetColliders
+  scenePath: Assets/Scenes/FirstPerson_CCU_Gate.unity
+  boxes:
+  - name: CCU_CampusBridge_Additions/Central_Entrance_Guard_Booth/Flag_Pole
+    center: {x: 21.827122, y: 0.9849999, z: 216.54805}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.0649959, y: 1.6699997, z: 0.06498678}
+  - name: CCU_CampusBridge_Additions/Central_Entrance_Guard_Booth/Flag_Pole
+    center: {x: 26.055733, y: 0.9849999, z: 215.00896}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.0649959, y: 1.6699997, z: 0.06498678}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_45Degree_Update/Activity_Center_45_Degree_Complex/Rear_Campus_Building_From_Aerial_Reference/Cube
+    center: {x: -7.189476, y: 0.975, z: 491.7865}
+    rotation: {x: -0, y: 0.017452449, z: -0, w: 0.99984777}
+    size: {x: 3.6000023, y: 1.6499999, z: 0.079975136}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Existing_Entrance_Position_And_Direction_Locked/Door_Trim
+    center: {x: 41.13467, y: 1.06, z: 468.0273}
+    rotation: {x: -0, y: 0.8433914, z: -0, w: -0.5372997}
+    size: {x: 0.06500028, y: 1.8200003, z: 0.09000144}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Existing_Entrance_Position_And_Direction_Locked/Door_Trim
+    center: {x: 42.23348, y: 1.06, z: 465.67093}
+    rotation: {x: -0, y: 0.8433914, z: -0, w: -0.5372997}
+    size: {x: 0.06500028, y: 1.8200003, z: 0.09000144}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Existing_Entrance_Position_And_Direction_Locked/Door_Trim
+    center: {x: 42.275753, y: 1.06, z: 465.58026}
+    rotation: {x: -0, y: 0.8433914, z: -0, w: -0.5372997}
+    size: {x: 0.06500028, y: 1.8200003, z: 0.09000144}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Existing_Entrance_Position_And_Direction_Locked/Door_Trim
+    center: {x: 43.374557, y: 1.06, z: 463.22385}
+    rotation: {x: -0, y: 0.8433914, z: -0, w: -0.5372997}
+    size: {x: 0.06500028, y: 1.8200003, z: 0.09000144}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Existing_Entrance_Position_And_Direction_Locked/Door_Trim
+    center: {x: 43.416832, y: 1.06, z: 463.13318}
+    rotation: {x: -0, y: 0.8433914, z: -0, w: -0.5372997}
+    size: {x: 0.065000296, y: 1.8200003, z: 0.09000144}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Existing_Entrance_Position_And_Direction_Locked/Door_Trim
+    center: {x: 44.51564, y: 1.06, z: 460.7768}
+    rotation: {x: -0, y: 0.8433914, z: -0, w: -0.5372997}
+    size: {x: 0.065000296, y: 1.8200003, z: 0.09000144}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Existing_Entrance_Position_And_Direction_Locked/Door_Trim
+    center: {x: 44.55788, y: 1.06, z: 460.6862}
+    rotation: {x: -0, y: 0.8433914, z: -0, w: -0.5372997}
+    size: {x: 0.06500028, y: 1.8200003, z: 0.09000144}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Existing_Entrance_Position_And_Direction_Locked/Door_Trim
+    center: {x: 45.656693, y: 1.06, z: 458.3298}
+    rotation: {x: -0, y: 0.8433914, z: -0, w: -0.5372997}
+    size: {x: 0.06500028, y: 1.8200003, z: 0.09000144}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 52.956932, y: 0.76588625, z: 437.6244}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894566}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.011024, y: 0.76588625, z: 439.17346}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.06512, y: 0.7658862, z: 440.7225}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.119213, y: 0.7658862, z: 442.27158}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012274, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.17331, y: 0.7658862, z: 443.82062}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012274, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.2274, y: 0.76588625, z: 445.3697}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894567}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.281494, y: 0.76588625, z: 446.91873}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.33559, y: 0.7658862, z: 448.4678}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012274, z: 1.8894565}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.389683, y: 0.76588625, z: 450.01685}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.44378, y: 0.7658862, z: 451.56592}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012274, z: 1.8894565}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.497875, y: 0.76588625, z: 453.11496}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 53.551968, y: 0.7658862, z: 454.664}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894565}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 57.953888, y: 0.76588625, z: 437.44992}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012275, z: 1.8894565}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.00798, y: 0.7658862, z: 438.99896}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.062077, y: 0.76588625, z: 440.548}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894567}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.11617, y: 0.7658862, z: 442.09708}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012274, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.170265, y: 0.76588625, z: 443.64612}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.224358, y: 0.7658862, z: 445.1952}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012274, z: 1.8894565}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.27845, y: 0.7658862, z: 446.74423}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.332546, y: 0.76588625, z: 448.2933}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894566}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.38664, y: 0.7658862, z: 449.84235}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012274, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.440735, y: 0.7658862, z: 451.39142}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012275, z: 1.8894567}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.494827, y: 0.7658862, z: 452.94046}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012274, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 58.548927, y: 0.7658862, z: 454.48953}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012274, z: 1.8894565}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 62.950836, y: 0.7658862, z: 437.27542}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894565}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.004932, y: 0.76588625, z: 438.82446}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.05903, y: 0.7658862, z: 440.3735}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012274, z: 1.8894603}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.11312, y: 0.76588625, z: 441.92258}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894618}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.167213, y: 0.7658862, z: 443.47162}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012274, z: 1.8894565}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.22131, y: 0.7658862, z: 445.0207}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012274, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.2754, y: 0.76588625, z: 446.56973}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012275, z: 1.8894577}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.3295, y: 0.76588625, z: 448.1188}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012275, z: 1.8894606}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.38359, y: 0.76588625, z: 449.66785}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.5600256, y: 1.1012275, z: 1.8894615}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.437687, y: 0.76588625, z: 451.21692}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894567}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.49178, y: 0.7658862, z: 452.76596}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012274, z: 1.8894575}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Geometry_Rebuild/Flat_Lake_Facade_Building_Frame/Long_Side_Stair_And_Bicycle_Parking/Side_Parked_Bicycle
+    center: {x: 63.54588, y: 0.76588625, z: 454.31503}
+    rotation: {x: -0, y: 0.71933985, z: -0, w: 0.6946584}
+    size: {x: 0.56002563, y: 1.1012275, z: 1.8894606}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Rear_Link_And_Lakeside_Stop/Integrated_Stepped_Rear_Connecting_Wing/Cube
+    center: {x: -21.583286, y: 0.55, z: 482.47314}
+    rotation: {x: -0, y: 0.017452404, z: -0, w: 0.9998477}
+    size: {x: 0.1800003, y: 0.30000007, z: 20.199997}
+  - name: CCU_Gate_Additions/CCU_ActivityCenter_Rear_Link_And_Lakeside_Stop/Main_Block_Chamfer_Transition_Infill/Finished_Chamfer_Baked_1
+    center: {x: -22.025112, y: 1.0999999, z: 469.82086}
+    rotation: {x: -0, y: 0.017452404, z: -0, w: 0.9998477}
+    size: {x: 0.18000793, y: 1.4, z: 5.5500145}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Left_Stone_Gatehouse_Tower_And_Colonnade/Globe_Lamp_Plinth
+    center: {x: -10.14834, y: 0.30999997, z: 212.75557}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.40000108, y: 0.3, z: 0.4000076}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Left_Stone_Gatehouse_Tower_And_Colonnade/Globe_Lamp_Post
+    center: {x: -0.75141907, y: 1.0849999, z: 209.33536}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.085003994, y: 1.75, z: 0.08499119}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Left_Stone_Gatehouse_Tower_And_Colonnade/Globe_Lamp_Post
+    center: {x: -10.148338, y: 1.005, z: 212.75558}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.085004106, y: 1.59, z: 0.084991224}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Left_Pedestrian_Entrance/Globe_Lamp_Post
+    center: {x: 10.745995, y: 1.0549998, z: 230.69092}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.085004106, y: 1.8100002, z: 0.08499123}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 51.054657, y: 0.59588623, z: 230.91827}
+    rotation: {x: -0, y: 0.22495106, z: -0, w: 0.97437006}
+    size: {x: 0.56000173, y: 1.1012275, z: 1.8894768}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 52.41723, y: 0.5958863, z: 230.42236}
+    rotation: {x: -0, y: 0.12186935, z: -0, w: 0.99254614}
+    size: {x: 0.5600065, y: 1.1012275, z: 1.8894522}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 52.764748, y: 0.5958862, z: 235.6167}
+    rotation: {x: -0, y: 0.22495106, z: -0, w: 0.97437006}
+    size: {x: 0.56000173, y: 1.1012273, z: 1.8894527}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 53.779778, y: 0.5958863, z: 229.92639}
+    rotation: {x: -0, y: 0.22495106, z: -0, w: 0.97437006}
+    size: {x: 0.56000173, y: 1.1012275, z: 1.8894527}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 54.12731, y: 0.5958862, z: 235.12079}
+    rotation: {x: -0, y: 0.12186935, z: -0, w: 0.99254614}
+    size: {x: 0.5600065, y: 1.1012273, z: 1.889456}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 55.14232, y: 0.59588623, z: 229.43048}
+    rotation: {x: -0, y: 0.12186935, z: -0, w: 0.99254614}
+    size: {x: 0.5600065, y: 1.1012275, z: 1.8894526}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 55.48986, y: 0.59588623, z: 234.62485}
+    rotation: {x: -0, y: 0.22495106, z: -0, w: 0.97437006}
+    size: {x: 0.56000173, y: 1.1012275, z: 1.8894801}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 56.504883, y: 0.5958863, z: 228.93451}
+    rotation: {x: -0, y: 0.22495106, z: -0, w: 0.97437006}
+    size: {x: 0.56000173, y: 1.1012275, z: 1.889477}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 56.852425, y: 0.59588623, z: 234.12894}
+    rotation: {x: -0, y: 0.12186935, z: -0, w: 0.99254614}
+    size: {x: 0.5600065, y: 1.1012275, z: 1.8894541}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 57.86744, y: 0.59588623, z: 228.43863}
+    rotation: {x: -0, y: 0.12186935, z: -0, w: 0.99254614}
+    size: {x: 0.5600065, y: 1.1012275, z: 1.8894818}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 58.214973, y: 0.59588623, z: 233.633}
+    rotation: {x: -0, y: 0.22495106, z: -0, w: 0.97437006}
+    size: {x: 0.56000173, y: 1.1012275, z: 1.8894526}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 59.22999, y: 0.5958863, z: 227.94269}
+    rotation: {x: -0, y: 0.22495106, z: -0, w: 0.97437006}
+    size: {x: 0.56000173, y: 1.1012275, z: 1.8894768}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 59.577522, y: 0.59588623, z: 233.13708}
+    rotation: {x: -0, y: 0.12186935, z: -0, w: 0.99254614}
+    size: {x: 0.5600065, y: 1.1012275, z: 1.8894541}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 60.592545, y: 0.59588623, z: 227.44678}
+    rotation: {x: -0, y: 0.12186935, z: -0, w: 0.99254614}
+    size: {x: 0.5600065, y: 1.1012275, z: 1.8894541}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 60.94008, y: 0.5958862, z: 232.64114}
+    rotation: {x: -0, y: 0.22495106, z: -0, w: 0.97437006}
+    size: {x: 0.56000173, y: 1.1012273, z: 1.889456}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Compact_Parked_Bicycle
+    center: {x: 62.302635, y: 0.59588623, z: 232.1452}
+    rotation: {x: -0, y: 0.12186935, z: -0, w: 0.99254614}
+    size: {x: 0.5600065, y: 1.1012275, z: 1.8894559}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Globe_Lamp_Post
+    center: {x: 51.4934, y: 0.9879998, z: 241.1875}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.08500231, y: 1.6760001, z: 0.08498992}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Parked_Patrol_Car/Rear_Glass
+    center: {x: 47.783005, y: 1.18, z: 218.27472}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 1.400008, y: 0.4300001, z: 0.06}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Parked_Patrol_Car/Side_Windows
+    center: {x: 46.68322, y: 1.2, z: 217.50441}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.06, y: 0.42, z: 1.8600116}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Parked_Patrol_Car/Side_Windows
+    center: {x: 48.13035, y: 1.2, z: 216.97769}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.06, y: 0.42, z: 1.8600116}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Parked_Patrol_Car/Windshield
+    center: {x: 47.030563, y: 1.2, z: 216.2074}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 1.4000082, y: 0.49, z: 0.06}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Parked_Silver_Car/Rear_Glass
+    center: {x: 53.6091, y: 1.18, z: 216.15419}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 1.400008, y: 0.4300001, z: 0.06}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Parked_Silver_Car/Side_Windows
+    center: {x: 52.509315, y: 1.2, z: 215.38388}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.06, y: 0.42, z: 1.8600113}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Parked_Silver_Car/Side_Windows
+    center: {x: 53.956444, y: 1.2, z: 214.8572}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.06, y: 0.42, z: 1.8600113}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Compact_Right_Parking/Parked_Silver_Car/Windshield
+    center: {x: 52.85666, y: 1.2, z: 214.08687}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 1.400008, y: 0.49, z: 0.06}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Matching_Raised_Right_Gatehouse/Globe_Lamp_Plinth
+    center: {x: 48.112602, y: 0.30999997, z: 191.55031}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.40000108, y: 0.3, z: 0.4000083}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Matching_Raised_Right_Gatehouse/Globe_Lamp_Post
+    center: {x: 38.715675, y: 1.0849999, z: 194.97054}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.08500231, y: 1.75, z: 0.08498993}
+  - name: CCU_Gate_Additions/CCU_EntranceRefit_Additions/Photo_Based_Entrance_Corrections/Matching_Raised_Right_Gatehouse/Globe_Lamp_Post
+    center: {x: 48.112602, y: 1.005, z: 191.55031}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.08500232, y: 1.59, z: 0.08498993}
+  - name: "CampusAvenueMarkings/\u6821\u5712\u516C\u8ECA\u5019\u8ECA\u4EAD/\u5EA7\u6905\u652F\u67B6_0_-1"
+    center: {x: 81.50772, y: 0.76343715, z: 400.02405}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.31001058, y: 0.44000006, z: 0.14002451}
+  - name: "CampusAvenueMarkings/\u6821\u5712\u516C\u8ECA\u5019\u8ECA\u4EAD/\u5EA7\u6905\u652F\u67B6_0_1"
+    center: {x: 82.143875, y: 0.7053126, z: 401.77188}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.31001058, y: 0.44, z: 0.14002451}
+  - name: "CampusAvenueMarkings/\u6821\u5712\u516C\u8ECA\u5019\u8ECA\u4EAD/\u5EA7\u6905\u652F\u67B6_1_-1"
+    center: {x: 82.67058, y: 0.65718734, z: 403.219}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.31001058, y: 0.44, z: 0.14002451}
+  - name: "CampusAvenueMarkings/\u6821\u5712\u516C\u8ECA\u5019\u8ECA\u4EAD/\u5EA7\u6905\u652F\u67B6_1_1"
+    center: {x: 83.306725, y: 0.5990628, z: 404.9668}
+    rotation: {x: -0, y: 0.1736482, z: -0, w: 0.9848078}
+    size: {x: 0.31001058, y: 0.44, z: 0.14002451}
+  - name: "DistrictRoads/Roads/\u4E09\u8208\u8DEF_\u6771\u6BB5/\u8DEF\u969C"
+    center: {x: 199.41748, y: 0.575, z: -240.5}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 0.13500977, y: 1.15, z: 16.600006}
+  - name: "DistrictRoads/Roads/\u4E09\u8208\u8DEF_\u897F\u6BB5/\u8DEF\u969C"
+    center: {x: -199.3825, y: 0.575, z: -240.5}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 0.13500977, y: 1.15, z: 16.600006}
+  - name: "DistrictRoads/Roads/\u5BCC\u8FB2\u4E00\u8857_\u8DEF\u53E3\u6BB5/\u8DEF\u969C"
+    center: {x: 199.41748, y: 0.575, z: -9.4}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 0.13500977, y: 1.15, z: 14.599998}
+  - name: "DistrictRoads/Roads/\u5BCC\u8FB2\u8DEF/\u8DEF\u969C"
+    center: {x: 172.6, y: 0.575, z: -268.41748}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 22.600037, y: 1.15, z: 0.13500977}
+  - name: "DistrictRoads/Roads/\u6587\u5B78\u8DEF_\u8DEF\u53E3\u6BB5/\u8DEF\u969C"
+    center: {x: -315.3825, y: 0.575, z: 77}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 0.13500977, y: 1.15, z: 14.600006}
+  - name: "DistrictRoads/Roads/\u6B63\u7FA9\u8DEF/\u8DEF\u969C"
+    center: {x: 199.41748, y: 0.575, z: -160.1}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 0.13500977, y: 1.15, z: 18.599976}
+  - name: "DistrictRoads/Roads/\u745E\u8C50\u8DEF/\u8DEF\u969C"
+    center: {x: -199.3825, y: 0.575, z: -129.1}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 0.13500977, y: 1.15, z: 18.599976}
+  - name: "DistrictRoads/Roads/\u88D5\u8FB2\u8DEF/\u8DEF\u969C"
+    center: {x: -173, y: 0.575, z: -268.41748}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 21.599976, y: 1.15, z: 0.13500977}
+  - name: "ShennongShops/E2_\u539F\u9EDE\u5230\u6821\u9580\u8DEF\u53E3_\u6771\u5074/\u8FB2\u9592\u6642\u523B/\u62DB\u724C_\u934B\u5E8F"
+    center: {x: 18.838001, y: 1.1886992, z: 54.7575}
+    rotation: {x: -0, y: 0.7071068, z: -0, w: 0.7071068}
+    size: {x: 0.6452678, y: 1.4233297, z: 0.06}
+  - name: "ShennongShops/N1_\u795E\u8FB2\u4E00\u8857\u6771\u6BB5_\u5317\u5074/\u505C\u8ECA\u5834\u5165\u53E3_\u8DEF\u969C"
+    center: {x: 66, y: 0.63, z: 7.75}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 4.699997, y: 0.96000004, z: 0.6000004}
+  - name: "ShennongShops/N1_\u795E\u8FB2\u4E00\u8857\u6771\u6BB5_\u5317\u5074/\u8C50\u6B63\u98DF\u5802/\u62DB\u724C_\u8C50\u6B63\u98DF\u5802"
+    center: {x: 60.752953, y: 1.1850892, z: 6.288}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 0.38027573, y: 1.2698214, z: 0.06}
+  - name: "ShennongShops/N1_\u795E\u8FB2\u4E00\u8857\u6771\u6BB5_\u5317\u5074/\u9E7F\u521DBrunch\u5927\u6A13/\u62DB\u724C_\u6995\u6A39\u4E0B"
+    center: {x: 89.250046, y: 1.0829508, z: 6.138}
+    rotation: {x: -0, y: -0, z: -0, w: 1}
+    size: {x: 0.35659027, y: 1.1802188, z: 0.06}
+  - name: "ShennongShops/N2_\u795E\u8FB2\u4E00\u8857\u6771\u6BB5_\u5357\u5074/\u597D\u5473\u8ED2\u5EDA\u623F_\u7ACB\u724C"
+    center: {x: 71, y: 1.06, z: -6.31}
+    rotation: {x: -0, y: 1, z: -0, w: -0.00000004371139}
+    size: {x: 0.9600067, y: 1.52, z: 0.13999996}
