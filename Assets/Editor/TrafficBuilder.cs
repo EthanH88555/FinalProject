@@ -446,7 +446,7 @@ public static partial class TrafficBuilder
             lines.Add(new PedLine { A = DW(s * 21f, 58f), B = DW(s * 21f, 92f), HalfWidth = .9f });
         }
 
-        // west of 裕農路: the L of shops, 大學路 from x' -281 (全家, next to 123活力早餐屋; 果然有貓 is on to 升學路) east to
+        // west of 裕農路: the L of shops, 大學路 from x' -281 (全家, next to 123活力早餐屋; west of it an empty lot to 升學路) east to
         // the corner (the 7-ELEVEN), then down 裕農路 to 麥味登 on the 文學路 corner (z 84.25 … 91). 大學路's sidewalk
         // here is 4 m too (line 1 m off the shop fronts at z' -4.25); 裕農路 has no sidewalks (2026/12/8): people walk on
         // the asphalt apron in front of the shops (x -183.75 … -180.5), 1 m off the fronts. Dead ends both: out of sight,

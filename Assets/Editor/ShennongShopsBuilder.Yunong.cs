@@ -370,8 +370,8 @@ public static partial class ShennongShopsBuilder
 
     // 大學路 south side, from the corner store west to Shengxue Rd (local x runs east → west), one unit per red roof
     // on the aerial (about 9.4 m each): 麥香堡, 中正偉文, 百田中西式早午餐, 麻舍24h自助桌遊, 誠石火鍋, 中正蔬果攤,
-    // YAMAHA 中正車坊, 123活力早餐屋, 全家 民雄旺萊店; west of 全家 a one-storey 果然有貓 where the aerial shows trees
-    // next to 升學路. (The Golden Spoon is on the hotel wing's 升學路 end.)
+    // YAMAHA 中正車坊, 123活力早餐屋, 全家 民雄旺萊店, whose west end is a plain wall; the 7.2 m left before the
+    // 升學路 sidewalk stays empty (team decision 2026-12-12). (The Golden Spoon is on the hotel wing's 升學路 end.)
     const float YDaxueUnit = 9.4f;
 
     static void BuildDaxueRow(Transform g)
@@ -391,52 +391,9 @@ public static partial class ShennongShopsBuilder
             new YU(YDaxueUnit, Front.Glass, pane: storeGlass) { Fascia = FamilyFascia },
         };
         float rowL = units.Sum(u => u.W), lot = xe - YShengxueEdge - rowL;
-        if (lot < 4f) throw new Exception($"大學路側店面：升學路那頭只剩 {lot:0.00} m");
+        if (lot < 0f) throw new Exception($"大學路側店面：比到升學路的空間長 {-lot:0.00} m");
         var b = NewBldAt(g, "大學路側店面", YDW(xe, YDaxueFront), new Vector2(YS, YC), rowL, YRowD);
         TownRow(b, units, null, null, true);
-        BuildCatShop(g, xe - rowL, lot);
-    }
-
-    // 果然有貓 (小菜) at the 升學路 end of the 大學路 row: one storey with planters on its roof (the aerial shows trees
-    // there), the shop front on 升學路, a window to 大學路. Local x runs east → west like the row; xp0 = x' of its east
-    // side (全家's end wall, so it has no wall of its own there).
-    static void BuildCatShop(Transform g, float xp0, float w)
-    {
-        var b = NewBldAt(g, "果然有貓", YDW(xp0, YDaxueFront), new Vector2(YS, YC), w, YRowD);
-        var mb = b.Mb;
-        float L = b.L, D = b.D, h = YG, top = h + .8f;
-        var ink = C(0x5A3A22);
-        var board = C2(0xF2E3C6);
-        mb.Box(yCream, 0f, 0f, D - .3f, L, top, D);                 // back wall and parapet
-        mb.Box(concrete, 0f, h - .2f, .3f, L - .3f, h, D - .3f);    // roof
-        // 大學路 side: a window under a name band
-        mb.Box(yWhite, 0f, 0f, -.1f, .35f, top, .3f);
-        mb.Box(yWhite, L - .35f, 0f, -.1f, L, top, .3f);
-        mb.Box(yCream, .35f, 0f, 0f, L - .35f, .9f, .3f);
-        mb.Box(yCream, .35f, 2.9f, 0f, L - .35f, top, .3f);
-        GlassFront(mb, .35f, L - .35f, .9f, 2.9f, .15f, 1.4f, storeGlass);
-        mb.Box(yWhite, -.02f, top, -.25f, L, top + .15f, .35f);
-        Board(b, board, "果然有貓", ink, 1f, 3.05f, L - 1f, 3.95f, -.12f, pad: .08f);
-        // 升學路 side (the right end, x = L): an open shop front under a canopy, the name board above it
-        var e = Face(2, L, D);
-        mb.Push(e);
-        mb.Box(yWhite, 0f, 0f, -.1f, .35f, top, .3f);
-        mb.Box(yWhite, D - .35f, 0f, -.1f, D, top, .3f);
-        mb.Box(yCream, .35f, 3f, 0f, D - .35f, top, .3f);
-        mb.Box(concrete, .35f, 0f, 0f, D - .35f, Walk, 3.4f);
-        OpenFront(mb, .35f, D - .35f, Walk, 3f);
-        mb.Box(yWhite, 0f, 2.95f, -1f, D, 3.08f, 0f);               // canopy
-        mb.Box(yWhite, 0f, top, -.25f, D + .02f, top + .15f, .35f);
-        mb.Pop();
-        Board(b, board, "果然有貓", ink, 1.2f, 3.25f, D - 1.2f, h + .5f, -.15f, e, pad: .1f);
-        // planters on the roof
-        foreach (var (px, pz, s) in new[] { (1.7f, 2.4f, 1.3f), (4.4f, 4.6f, 1.6f), (2.2f, 8f, 1.5f), (4.9f, 10.8f, 1.2f) })
-        {
-            float cx = Mathf.Min(px, L - 1.2f);
-            mb.Box(concrete, cx - s * .6f, h, pz - s * .6f, cx + s * .6f, h + .45f, pz + s * .6f);
-            mb.Box(leaf, cx - s * .52f, h + .45f, pz - s * .52f, cx + s * .52f, h + .45f + s * .8f, pz + s * .52f);
-        }
-        Finish(b, Vector3.zero, new Vector3(L, top, D));
     }
 
     // The corner store (7-ELEVEN 中正大學門市 on the Google map) between the two rows: a five-sided plan with shop
