@@ -645,8 +645,9 @@ public static partial class ShennongShopsBuilder
         wm.Box(hCream, 0f, 0f, 0f, w.L, wTop, w.D);
         HotelFace(wm, Matrix4x4.identity, 0f, w.L, wf, true, true);
         HotelFace(wm, Face(1, w.L, w.D), 0f, w.D, wf, true, true);
-        // The Golden Spoon 金湯匙 (Halal) in the shop on the 升學路 end (Google map)
-        Board(w, signGreen, "The Golden Spoon 金湯匙", C(0xE8C66A), 1.5f, HG - .9f, w.D - 1.5f, HG - .28f, -.15f, Face(1, w.L, w.D), pad: .06f);
+        // The Golden Spoon 金湯匙 (Halal) in the shop on the 升學路 end (Google map): in front of the pilasters and
+        // high enough over the 1.6 m canopy to be read from the street
+        Board(w, signGreen, "The Golden Spoon 金湯匙", C(0xE8C66A), 1.5f, HG - .75f, w.D - 1.5f, HG - .05f, -.6f, Face(1, w.L, w.D), pad: .08f);
         HotelFace(wm, Face(3, w.L, w.D), 0f, w.L, wf, false, false);
         HotelParapet(wm, 0f, w.L, 0f, w.D, wTop);
         SolarCanopy(wm, 1.2f, w.L - 1.5f, 1f, w.D - 1f, wTop + 3f);
