@@ -1618,6 +1618,11 @@ public class TrafficSystem : MonoBehaviour
         var conn = network.segments[c.next];
         float waited = c.waitSince >= 0f ? Time.time - c.waitSince : 0f;
         if (Blocked(c, conn, remain, waited)) { c.why = blockName; c.whySeg = blockSeg; return false; }
+        // 右轉讓直行: a car turning right lets the bicycles and scooters by that go on beside it at the lane's right edge
+        // (or coming up on that side), and a two-wheeler going on doesn't ride into a car already turning across it.
+        // (Same lane, so the junction's conflicts didn't cover it: cars turned right straight through the students.)
+        if (YieldsTurningRight(c, lane, conn, waited)) { c.why = "right-yield"; c.whySeg = c.next; return false; }
+        if (TurnerInTheWay(c, lane, conn)) { c.why = "turning"; c.whySeg = c.next; return false; }
 
         // don't drive into the junction if there's no room on the far side
         int to = conn.next != null && conn.next.Length > 0 ? conn.next[0] : -1;
@@ -1632,6 +1637,46 @@ public class TrafficSystem : MonoBehaviour
     }
 
     string blockName; int blockSeg;   // debugging: why the last Blocked() said yes
+
+    // a car about to turn right off this lane, with a two-wheeler going on (not right) beside it on its right, ahead of
+    // it on that side, or about to come up level with it, or one just riding into the junction from this lane
+    bool YieldsTurningRight(Car c, TrafficNetwork.Segment lane, TrafficNetwork.Segment conn, float waited)
+    {
+        if (conn.turn != TrafficNetwork.Turn.Right || c.view.scooter || c.view.bicycle) return false;
+        var segs = network.segments;
+        foreach (var o in cars)
+        {
+            if (!o.active || o == c || !(o.view.scooter || o.view.bicycle)) continue;
+            if (o.seg == c.seg)
+            {
+                if (o.next < 0 || segs[o.next].turn == TrafficNetwork.Turn.Right) continue;   // turning right too
+                if (o.lateral - c.lateral < c.halfW * .5f) continue;   // in our line, not on our right: no one passes anyone
+                float behind = c.s - c.halfLen - o.s;   // its nose behind our tail (- = level with us, or ahead)
+                if (behind > Mathf.Max(3f, o.speed * 2.5f)) continue;   // still well back
+                // a long stream of them on our right: after a long wait, the one behind waits for us to go round
+                if (waited > 15f && behind > 0f) continue;
+                return true;
+            }
+            if (System.Array.IndexOf(lane.next, o.seg) >= 0 && segs[o.seg].turn != TrafficNetwork.Turn.Right && o.s < o.halfLen + 6f)
+                return true;   // just gone into the junction from our lane, across where we'd turn
+        }
+        return false;
+    }
+
+    // a two-wheeler going on (not right) off this lane, with a car from it already turning right just in front of it
+    bool TurnerInTheWay(Car c, TrafficNetwork.Segment lane, TrafficNetwork.Segment conn)
+    {
+        if (!(c.view.scooter || c.view.bicycle) || conn.turn == TrafficNetwork.Turn.Right) return false;
+        var segs = network.segments;
+        foreach (var o in cars)
+        {
+            if (!o.active || o.view.scooter || o.view.bicycle || o.seg < 0) continue;
+            var os = segs[o.seg];
+            if (os.connection && os.turn == TrafficNetwork.Turn.Right && o.s < o.halfLen * 2f + 4f && System.Array.IndexOf(lane.next, o.seg) >= 0)
+                return true;
+        }
+        return false;
+    }
 
     bool Blocked(Car c, TrafficNetwork.Segment conn, float remain, float waited)
     {

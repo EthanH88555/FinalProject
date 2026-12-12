@@ -46,8 +46,21 @@ public class MotorcycleController : MonoBehaviour
     [Tooltip("Edges lower than this above the bottom of the bike (road mesh rims, thin asphalt boxes, seams) are driven over instead of stopping the bike. Kerbs (0.15 m) still block.")]
     [SerializeField] float stepHeight = 0.05f;
 
+    [Header("Crash")]
+    [Tooltip("Speed lost in one hit (km/h) that counts as a crash: a bang, the view jolts, and Crashed is raised")]
+    [SerializeField] float crashSpeedLossKmh = 6f;
+    [Tooltip("Hit harder than this (km/h lost), the scooter is knocked back a little")]
+    [SerializeField] float knockBackKmh = 15f;
+
+    /// <summary>Raised on a crash, with the speed lost (km/h). What a crash costs (meal portions…) is not decided yet:
+    /// gameplay can listen here.</summary>
+    public static event System.Action<float> Crashed;
+
     Rigidbody rb;
     CapsuleCollider hitbox;
+    AudioSource crashSource;
+    AudioClip crashClip;
+    float jolt, lastCrash = -10f;
     bool hardHit;   // touched a wall, kerb, car or person during the last physics step
 
     // read by the contact callback, which may run off the main thread: plain values only
@@ -93,6 +106,17 @@ public class MotorcycleController : MonoBehaviour
 
         if (cameraPivot != null) eyeOffset = cameraPivot.localPosition;
         lookPitch = defaultPitch;
+
+        // the crash bang: a clip made beforehand (WebGL), on its own source so the engine sounds keep theirs
+        crashClip = Resources.Load<AudioClip>("MotorcycleCrash");
+        if (crashClip != null)
+        {
+            var go = new GameObject("CrashSound");
+            go.transform.SetParent(transform, false);
+            crashSource = go.AddComponent<AudioSource>();
+            crashSource.playOnAwake = false;
+            crashSource.spatialBlend = 0f;
+        }
     }
 
     void OnEnable()
@@ -197,7 +221,19 @@ public class MotorcycleController : MonoBehaviour
         // if we hit something, take on the speed the body actually has
         // (not for bumps and road seams: those used to stop the bike out of nowhere)
         float actual = Vector3.Dot(rb.linearVelocity, transform.forward);
-        if (hardHit && Mathf.Abs(actual) + 0.5f < Mathf.Abs(speed)) speed = actual;
+        if (hardHit && Mathf.Abs(actual) + 0.5f < Mathf.Abs(speed))
+        {
+            float lostKmh = (Mathf.Abs(speed) - Mathf.Abs(actual)) * 3.6f;
+            float was = speed;
+            speed = actual;
+            if (lostKmh >= crashSpeedLossKmh && Time.time - lastCrash > .4f)
+            {
+                lastCrash = Time.time;
+                Crash(lostKmh);
+                // a hard one throws it back off what it hit
+                if (lostKmh > knockBackKmh) speed = -Mathf.Sign(was) * Mathf.Min(lostKmh / 3.6f * .2f, 2.5f);
+            }
+        }
         hardHit = false;
 
         if (throttleInput > 0.01f)
@@ -231,6 +267,18 @@ public class MotorcycleController : MonoBehaviour
         float targetLean = Mathf.Clamp(-Mathf.Atan2(lateral, 9.81f) * Mathf.Rad2Deg, -maxLeanAngle, maxLeanAngle);
         lean = Mathf.Lerp(lean, targetLean, 1f - Mathf.Exp(-6f * dt));
         wheelSpin = Mathf.Repeat(wheelSpin + speed / wheelRadius * Mathf.Rad2Deg * dt, 360f);
+    }
+
+    void Crash(float lostKmh)
+    {
+        float k = Mathf.Clamp01(lostKmh / 40f);
+        jolt = Mathf.Max(jolt, .35f + .65f * k);
+        if (crashSource != null)
+        {
+            crashSource.pitch = Random.Range(.9f, 1.1f) * (1.1f - .2f * k);
+            crashSource.PlayOneShot(crashClip, .35f + .65f * k);
+        }
+        Crashed?.Invoke(lostKmh);
     }
 
     void ReadDriveInput()
@@ -281,8 +329,12 @@ public class MotorcycleController : MonoBehaviour
         if (cameraPivot != null)
         {
             var roll = Quaternion.Euler(0f, 0f, lean * cameraLeanFollow);
-            cameraPivot.localPosition = roll * eyeOffset;
-            cameraPivot.localRotation = roll * Quaternion.Euler(lookPitch, lookYaw, 0f);
+            // a crash jolts the view: the head nods forward and shakes, dying away in about half a second
+            jolt = Mathf.MoveTowards(jolt, 0f, Time.deltaTime * 2.2f);
+            float j = jolt * jolt, t = Time.time;
+            var shake = Quaternion.Euler(j * (6f + 3f * Mathf.Sin(t * 53f)), j * 2.5f * Mathf.Sin(t * 41f + 1f), j * 4f * Mathf.Sin(t * 37f + 2f));
+            cameraPivot.localPosition = roll * (eyeOffset + new Vector3(0f, -.04f, .05f) * j);
+            cameraPivot.localRotation = roll * shake * Quaternion.Euler(lookPitch, lookYaw, 0f);
         }
     }
 
