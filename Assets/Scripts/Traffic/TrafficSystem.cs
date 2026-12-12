@@ -31,7 +31,7 @@ public class TrafficSystem : MonoBehaviour
     [SerializeField, Range(0f, 1f)] float campusBikeOutShare = .65f;   // 往大吃吃飯的比例（其餘是吃完回校園的）
     [Tooltip("小組 2026/12/11：學生騎上人行道停在店門口買午餐，再騎回學校。最多這個比例的校園腳踏車同時停在大吃")]
     [SerializeField, Range(0f, 1f)] float lunchParkedShare = .7f;
-    [SerializeField] Vector2 lunchSeconds = new Vector2(90f, 240f);   // 停在店門口多久（秒）
+    [SerializeField] Vector2 lunchSeconds = new Vector2(120f, 300f);   // 停在店門口多久（秒）
 
     [Header("Pedestrians")]
     [SerializeField] Pedestrian pedestrianPrefab;
@@ -783,6 +783,10 @@ public class TrafficSystem : MonoBehaviour
             if (c.outbound && ParkNow(c)) return;
             Despawn(c); SpawnCar(c, false); return;
         }
+        // a student riding back along 大吃, out of sight and off a way from the player: started again elsewhere (mostly
+        // parked at a shop: 小組 2026/12/12, most of the students on 大吃 are parked at the shops, few riding — the long
+        // ride back otherwise kept about as many on the road as at the shops)
+        if (c.campus && !c.outbound && inDachi[c.seg] && distPlayer > 60f && !seen) { Despawn(c); SpawnCar(c, false); return; }
         // a student back on the campus, 60 m in: gone to class, once out of sight
         if (c.campus && !c.outbound && c.seg == campusInSeg && c.s > 60f && !seen) { Despawn(c); SpawnCar(c, false); return; }
 
