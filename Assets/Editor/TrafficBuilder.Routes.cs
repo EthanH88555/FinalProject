@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using Turn = TrafficNetwork.Turn;
+
+// TrafficBuilder, part: campus roundabout and avenue paths, bicycle lanes, busy weights, pedestrian plan. Moved unchanged from TrafficBuilder.cs.
+public static partial class TrafficBuilder
+{
+    // ── the roundabout in front of the campus gate (north of 大學路 at 神農路) ──
+    // One-way round the island (anticlockwise): in on the east half of the approach, round the east side, up the
+    // campus avenue's east outer lane, over the 寧靜湖 bridge to the campus crossroad, right onto its east arm and
+    // along it to the arm's far end, where vehicles leave the map. They only vanish out of sight (or with the player
+    // 60 m away), so the lane has to end far from where the player stands: it used to end at the crossroad's stop line,
+    // and with the player at the crossroad the first one waited there for good and the queue backed up the avenue.
+    // Out of the campus the same way round: from the far end of the west arm, right onto the avenue at the crossroad,
+    // down it on the west inner lane (the outer one is the bus lane at a 218–248), moving out to the outer lane
+    // (b -5.6) after the bridge, since the island, guard booth and bollards by the gate (a 20–31) are at |b| < 2.4;
+    // round the west side, out on the west half. Both turns at the crossroad are right turns: they don't cross.
+    // Daxue frame: the roundabout centre is x' 0, z' 42.5; the avenue runs up z' (avenue a = z' - 42.5, b = x').
+    // Avenue heights: up 1 m from a 70 to 104, the bridge, down from a 200 to 232 (see CampusAvenueBuilder).
+    const float RingZ = 42.5f, RingR = 14f, AvenueB = 5.6f, AvenueInnerB = 1.9f, AvenueEnd = 70f;
+    const float AvenueFar = 322f;   // the busy stretch ends here, by the crossroad's northbound stop line (a 324.6)
+    // the crossroad (CampusAvenueBuilder: centre a 341, arms 9 m half-wide out to |b| 120): each arm has a 4 m car lane
+    // each way in the middle, planted dividers from |b| 23.5 (|c| 4–5.5, c = a − 341) and slow lanes outside them
+    // (CampusAvenueBuilder.CampusArms). Traffic driving away from the avenue keeps to the south half: the car lane's
+    // middle is a 339; turns from / to the avenue at a 325.5 and |b| 15 (clear of the sharp kerb corners at a 332,
+    // |b| 11.75); the arms end at |b| 120
+    const float ArmLaneA = 339f, TurnA = 325.5f, TurnB = 15f, ArmEndB = 116f;
+
+    static float AvenueY(float a) => .02f + (a < 104f ? Mathf.InverseLerp(70f, 104f, a) : 1f - Mathf.InverseLerp(200f, 232f, a));
+
+    // a straight run along the avenue from (b0, a0) to (b1, a1), at the avenue's height (Ground() snaps it to the deck)
+    static List<Vector3> AvenueLine(float b0, float a0, float b1, float a1)
+    {
+        var pts = Line(DW(b0, RingZ + a0), DW(b1, RingZ + a1), 4f);
+        for (int i = 0; i < pts.Count; i++) pts[i] = new Vector3(pts[i].x, AvenueY(Mathf.Lerp(a0, a1, i / (float)(pts.Count - 1))), pts[i].z);
+        return pts;
+    }
+
+    static Vector2 RingPoint(float deg) => DW(RingR * Mathf.Cos(deg * Mathf.Deg2Rad), RingZ + RingR * Mathf.Sin(deg * Mathf.Deg2Rad));
+    static Vector2 RingTangent(float deg) { var a = RingPoint(deg); var b = RingPoint(deg + 1f); return (b - a).normalized; }
+    static Vector2 DaxueNorth => (DW(0f, 1f) - DW(0f, 0f)).normalized;
+    static Vector2 DaxueEast => (DW(1f, 0f) - DW(0f, 0f)).normalized;
+
+    static List<Vector3> RingArc(float from, float to)
+    {
+        var pts = new List<Vector3>();
+        int n = Mathf.CeilToInt(Mathf.Abs(to - from) / 4f);
+        for (int i = 0; i <= n; i++) { var q = RingPoint(Mathf.Lerp(from, to, i / (float)n)); pts.Add(new Vector3(q.x, .02f, q.y)); }
+        return pts;
+    }
+
+    static List<Vector3> Join(params List<Vector3>[] parts)
+    {
+        var all = new List<Vector3>();
+        foreach (var part in parts)
+            foreach (var q in part)
+                if (all.Count == 0 || Vector3.Distance(all[all.Count - 1], q) > .2f) all.Add(q);
+        return all;
+    }
+
+    static Vector3 V3(Vector2 v) => new Vector3(v.x, 0f, v.y);
+
+    // 進出校園的腳踏車只騎自行車道 (小組決定 2026/12/10): along the avenue (the bridge too) bicycles and e-bikes ride in its
+    // cycle lanes, b 7.5–11.5 each side, not in the car lanes. They share the cars' campus lanes (so they still queue with
+    // them at the 大學路 junction and the crossroad), moved over by bikeShift: from the gate (a 24–34, past the gatehouses
+    // at a 19–23) to just short of the crossroad (a 318–308), at b ±BikeLaneB; past the bus stop on the west side
+    // (shelter and island out to b -9.75, a 218–227) a metre further out.
+    const float BikeLaneB = 9.6f, BikeBusStopB = 10.6f, BikeLat = 1.1f;   // BikeLat: where a bicycle rides in its lane (.95–1.3)
+    // On the crossroad's arms bicycles ride in the slow lanes (|c| 5.5–9, outside the planted dividers that start at
+    // |b| 23.5): moved out by 4.9 m from the car lane (c ±2) between |b| 16 and 22, so the students' -0.6–1.3 m keeps them
+    // at |c| 6.3–8.2.
+    const float ArmBikeShift = 4.9f, ArmBikeB0 = 16f, ArmBikeB1 = 22f;
+    // and keep out of the dividers when passing each other or going round something (bikeLeft): no further left than the
+    // divider's outer kerb, |c| 5.5, 3.5 m out from the car lane's middle (|c| 2) — moving in step with bikeShift, so
+    // from |b| 22 on, and the whole arm (the gap at the mid-block crosswalk too)
+    const float ArmDividerLat = 3.5f;
+
+    static float[] CampusBikeLeft(TrafficNetwork.Segment sg, float[] shift)
+    {
+        var left = new float[sg.p.Length];
+        bool any = false;
+        for (int i = 0; i < left.Length; i++)
+        {
+            var q = sg.p[i];
+            float b = q.x * Cos - (q.z - 150f) * Sin, a = q.x * Sin + (q.z - 150f) * Cos - RingZ;
+            bool arm = a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f;
+            left[i] = arm ? shift[i] - (ArmBikeShift - ArmDividerLat) : TrafficNetwork.NoBikeLeft;
+            any |= arm;
+        }
+        return any ? left : null;
+    }
+
+    static float[] CampusBikeShift(TrafficNetwork.Segment sg)
+    {
+        var sh = new float[sg.p.Length];
+        for (int i = 0; i < sh.Length; i++)
+        {
+            var q = sg.p[i];
+            float b = q.x * Cos - (q.z - 150f) * Sin, a = q.x * Sin + (q.z - 150f) * Cos - RingZ;
+            if (a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f)
+            {
+                sh[i] = ArmBikeShift * Mathf.InverseLerp(ArmBikeB0, ArmBikeB1, Mathf.Abs(b));
+                continue;
+            }
+            float w = Mathf.Min(Mathf.InverseLerp(24f, 34f, a), Mathf.InverseLerp(318f, 308f, a));
+            if (w <= 0f) continue;
+            float target = b > 0f ? BikeLaneB   // the bus stop is on the west side only
+                : Mathf.Lerp(BikeLaneB, BikeBusStopB, Mathf.Min(Mathf.InverseLerp(206f, 213f, a), Mathf.InverseLerp(239f, 232f, a)));
+            sh[i] = w * Mathf.Max(0f, target - Mathf.Abs(b) - BikeLat);
+        }
+        return sh;
+    }
+
+    // into the campus: from the junction (Daxue frame x' 3, z' 23) round the east side, up the avenue, right at the
+    // crossroad and out along its east arm
+    static List<Vector3> CampusInPath() => Join(
+        Curve(V3(DW(3f, 23f)), V3(DaxueNorth), V3(RingPoint(-55f)), V3(RingTangent(-55f)), Turn.Right),
+        RingArc(-55f, 40f),
+        Curve(V3(RingPoint(40f)), V3(RingTangent(40f)), V3(DW(AvenueB, RingZ + 20f)), V3(DaxueNorth), Turn.Right),
+        AvenueLine(AvenueB, 20f, AvenueB, TurnA),
+        Curve(V3(DW(AvenueB, RingZ + TurnA)), V3(DaxueNorth), V3(DW(TurnB, RingZ + ArmLaneA)), V3(DaxueEast), Turn.Right),
+        Line(DW(TurnB, RingZ + ArmLaneA), DW(ArmEndB, RingZ + ArmLaneA), 4f));
+
+    // out of the campus: in along the crossroad's west arm, right onto the avenue, over to its inner lane, down it,
+    // round the west side, out to the junction (x' -3, z' 23)
+    static List<Vector3> CampusOutPath() => Join(
+        Line(DW(-ArmEndB, RingZ + ArmLaneA), DW(-TurnB, RingZ + ArmLaneA), 4f),
+        Curve(V3(DW(-TurnB, RingZ + ArmLaneA)), V3(DaxueEast), V3(DW(-AvenueB, RingZ + TurnA)), V3(-DaxueNorth), Turn.Right),
+        AvenueLine(-AvenueB, TurnA, -AvenueInnerB, TurnA - 20f),
+        AvenueLine(-AvenueInnerB, TurnA - 20f, -AvenueInnerB, AvenueEnd),
+        AvenueLine(-AvenueInnerB, AvenueEnd, -AvenueB, 40f),
+        AvenueLine(-AvenueB, 40f, -AvenueB, 20f),
+        Curve(V3(DW(-AvenueB, RingZ + 20f)), V3(-DaxueNorth), V3(RingPoint(140f)), V3(RingTangent(140f)), Turn.Right),
+        RingArc(140f, 235f),
+        Curve(V3(RingPoint(235f)), V3(RingTangent(235f)), V3(DW(-3f, 23f)), V3(-DaxueNorth), Turn.Right));
+
+    // where the NPCs should be thickest: the shop street coming out of the roundabout (神農路 from 大學路 down to the
+    // origin) and the roundabout / campus gate itself. Spawning, route choice and pedestrians' way choice use it.
+    static float Busy(Vector3 p)
+    {
+        if (p.x > -22f && p.x < 22f && p.z > -12f && p.z < 165f) return 4f;           // 神農路 shop street
+        var q = new Vector2(p.x, p.z);
+        float xp = q.x * Cos - (q.y - 150f) * Sin, zp = q.x * Sin + (q.y - 150f) * Cos; // Daxue frame
+        if (Mathf.Abs(xp) < 24f && zp > -6f && zp < RingZ + AvenueFar + 5f) return 4f; // 大學路口, roundabout, gate, campus avenue
+        if (Mathf.Abs(xp) < 70f && zp > -6f && zp < 28f) return 2f;                    // 大學路 near the junction
+        return 1f;
+    }
+
+    // where the people walk most (小組決定 2026/12/8): 神農路 from 楊家豆漿 (the north end of the shops south of the gate
+    // junction) down to the Hi-Life (萊爾富) at 三興路, and the L of shops west of 裕農路 (大學路's 123活力早餐屋 / 全家 →
+    // the corner (7-ELEVEN) → 麥味登 on the 文學路 corner). Pedestrians spawn by length × this, and pick their way by it.
+    // Vehicles go by Busy (the shop street out of the roundabout).
+    static float PedBusy(Vector3 p)
+    {
+        if (Mathf.Abs(p.x) < 22f && p.z > -250f && p.z < 74f) return 5f;                   // 神農路 楊家豆漿 → 萊爾富
+        if (p.x < -176f && p.x > -300f && p.z > 80f && p.z < 262f) return 5f;              // 123活力早餐屋 / 全家 → 麥味登
+        var q = new Vector2(p.x, p.z);
+        float xp = q.x * Cos - (q.y - 150f) * Sin, zp = q.x * Sin + (q.y - 150f) * Cos;   // Daxue frame
+        if (Mathf.Abs(p.x) < 22f && p.z >= 74f && p.z < 150f) return 2f;                 // 神農路 on to 大學路
+        if (Mathf.Abs(xp) < 24f && zp > -6f && zp < RingZ + AvenueFar + 5f) return 2f;   // 大學路口, the roundabout, the gate
+        return 1f;
+    }
+
+    // ── sidewalks and crosswalks for pedestrians (神農路 and the side streets near it) ──
+
+    const float WalkX = 13.6f;   // walking line on 神農路's sidewalks (10.5–16.5: clear of the trees at 11.6 and the shop fronts)
+
+    sealed class PedLine
+    {
+        public Vector2 A, B;
+        public float HalfWidth = .9f;
+        public int Crosswalk = -1;
+        public Vector2 Shops;
+    }
+
+    sealed class CwDef
+    {
+        public string Name;
+        public Vector2 A, B;
+        public string Signal;     // junction key, or null
+        public int Group;         // 0 = crosses the main road (神農路; at Daxue 大學路): goes on its red, 1 = crosses the side street
+    }
+
+    static void PedPlan(List<PedLine> lines, List<CwDef> cws)
+    {
+        // the two long lines along 神農路, broken where something joins them
+        float[] stops =
+        {
+            139.5f,                     // crosswalk across 神農路 at Daxue Rd
+            91.1f, 90.35f, 72.65f, 71.9f, // gate junction: crosswalk across 神農路 / side-street sidewalk, crosswalk across the side street (rounded corners since 2026/12/10: wait 1.25 m in, like C)
+            8.6f, -8.6f,                // origin: crosswalk across 神農一街／二街 (rounded corners since 2026/12/10: wait 1.25 m in, like C)
+            -58.25f, -59.5f, -82.5f, -83.75f,   // B (rounded corners since 2026/12/10, like C)
+            // (T, the mid-block crosswalk at z -120 in front of 艾絲: nobody crosses there, 2026/12/9)
+            -176.75f, -178f, -201f, -202.25f, // C (rounded corners: people wait 1.25 m in from the side street's edge, clear of the arc)
+            -229.75f, -231f, -250f, -251.25f, // S (like C since 2026/12/9: rounded corners, no sidewalks on 三興路)
+            -262f,
+        };
+        var sideCrossings = new (float z0, float z1, string sig, string name)[]
+        {
+            (90.35f, 72.65f, null, "校門路口橫向道路"), (8.6f, -8.6f, null, "原點側街"), (-59.5f, -82.5f, "B", "公園路北"),
+            (-178f, -201f, "C", "公園路南"), (-231f, -250f, "S", "三興路"),
+        };
+        foreach (int s in new[] { -1, 1 })
+        {
+            for (int i = 0; i + 1 < stops.Length; i++)
+            {
+                float z0 = stops[i], z1 = stops[i + 1];
+                var side = sideCrossings.FirstOrDefault(c => Mathf.Approximately(c.z0, z0) && Mathf.Approximately(c.z1, z1));
+                var line = new PedLine { A = new Vector2(s * WalkX, z0), B = new Vector2(s * WalkX, z1) };
+                if (side.name != null)
+                {
+                    cws.Add(new CwDef { Name = side.name + (s < 0 ? "_西" : "_東"), A = line.A, B = line.B, Signal = side.sig, Group = 1 });
+                    line.Crosswalk = cws.Count - 1; line.HalfWidth = 1.4f;
+                }
+                else if (z0 - z1 > 3f) line.Shops = new Vector2(s, 0f);
+                lines.Add(line);
+            }
+        }
+        // crosswalks across 神農路
+        var across = new (float z, string sig, string name)[]
+        {
+            (139.5f, "Daxue", "大學路口"), (91.1f, null, "校門路口_北"), (71.9f, null, "校門路口_南"), (-58.25f, "B", "B_北"), (-83.75f, "B", "B_南"),
+            (-176.75f, "C", "C_北"), (-202.25f, "C", "C_南"), (-229.75f, "S", "S_北"), (-251.25f, "S", "S_南"),
+        };
+        foreach (var (z, sig, name) in across)
+        {
+            // at Daxue 神農路 is the side street: its crosswalk goes while 大學路 has green
+            cws.Add(new CwDef { Name = name, A = new Vector2(-WalkX, z), B = new Vector2(WalkX, z), Signal = sig, Group = sig == "Daxue" ? 1 : 0 });
+            lines.Add(new PedLine { A = new Vector2(-WalkX, z), B = new Vector2(WalkX, z), Crosswalk = cws.Count - 1, HalfWidth = 1.4f });
+        }
+        // side-street sidewalks (dead ends: people turn round)
+        foreach (int s in new[] { -1, 1 })
+        {
+            lines.Add(new PedLine { A = new Vector2(s * WalkX, 91.1f), B = new Vector2(s * 60f, 91.1f), HalfWidth = .8f });
+            lines.Add(new PedLine { A = new Vector2(s * WalkX, 71.9f), B = new Vector2(s * 60f, 71.9f), HalfWidth = .8f });
+            // 三興路 has had no sidewalks since 2026/12/9: nobody walks along it
+        }
+
+        // 大學路 and the campus gate (Daxue frame): students walk out of the gate, past the roundabout, across 大學路 and
+        // down the shop street. Sidewalks of 大學路 4 m wide: walking lines clear of the trees (z' -1.6 / 23.6).
+        const float SouthWalk = -3.3f, NorthWalk = 24.8f, CrossX = 15.5f;   // crosswalks across 大學路 at x' ±15.5
+        lines.Add(new PedLine { A = new Vector2(-WalkX, 139.5f), B = new Vector2(-WalkX, 150.5f) });
+        lines.Add(new PedLine { A = new Vector2(-WalkX, 150.5f), B = DW(-CrossX, SouthWalk) });
+        lines.Add(new PedLine { A = new Vector2(WalkX, 139.5f), B = DW(CrossX, SouthWalk) });
+        foreach (int s in new[] { -1, 1 })
+        {
+            cws.Add(new CwDef { Name = s < 0 ? "大學路_西" : "大學路_東", A = DW(s * CrossX, SouthWalk), B = DW(s * CrossX, NorthWalk), Signal = "Daxue", Group = 0 });
+            lines.Add(new PedLine { A = DW(s * CrossX, SouthWalk), B = DW(s * CrossX, NorthWalk), Crosswalk = cws.Count - 1, HalfWidth = 1.4f });
+            lines.Add(new PedLine { A = DW(s * CrossX, SouthWalk), B = DW(s * 70f, SouthWalk), HalfWidth = .45f });
+            lines.Add(new PedLine { A = DW(s * CrossX, NorthWalk), B = DW(s * 70f, NorthWalk), HalfWidth = .45f });
+            // round the roundabout's plaza and through the covered walkway beside the gatehouse (columns at x' 19.5 / 24)
+            lines.Add(new PedLine { A = DW(s * CrossX, NorthWalk), B = DW(s * 19f, 30f), HalfWidth = 1f });
+            lines.Add(new PedLine { A = DW(s * 19f, 30f), B = DW(s * 19f, 55f), HalfWidth = 1.2f });
+            lines.Add(new PedLine { A = DW(s * 19f, 55f), B = DW(s * 21f, 58f), HalfWidth = .9f });
+            lines.Add(new PedLine { A = DW(s * 21f, 58f), B = DW(s * 21f, 92f), HalfWidth = .9f });
+        }
+
+        // west of 裕農路: the L of shops, 大學路 from x' -281 (全家, next to 123活力早餐屋; west of it an empty lot to 升學路) east to
+        // the corner (the 7-ELEVEN), then down 裕農路 to 麥味登 on the 文學路 corner (z 84.25 … 91). 大學路's sidewalk
+        // here is 4 m too (line 1 m off the shop fronts at z' -4.25); 裕農路 has no sidewalks (2026/12/8): people walk on
+        // the asphalt apron in front of the shops (x -183.75 … -180.5), 1 m off the fronts. Dead ends both: out of sight,
+        // they've gone into a shop.
+        const float YunongWalkX = -182.75f;
+        var lCorner = DW((YunongWalkX - SouthWalk * Sin) / Cos, SouthWalk);
+        lines.Add(new PedLine { A = DW(-281f, SouthWalk), B = lCorner, HalfWidth = .55f, Shops = new Vector2(-Sin, -Cos) });
+        lines.Add(new PedLine { A = lCorner, B = new Vector2(YunongWalkX, 86.5f), HalfWidth = .55f, Shops = new Vector2(-1f, 0f) });
+    }
+}
