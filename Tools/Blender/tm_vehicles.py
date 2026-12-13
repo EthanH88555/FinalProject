@@ -42,7 +42,7 @@ def tyre(bm, r, w, rim_r, seg, tag=None, simple=False):
 def alloy_wheel(r, w, side, fine, spokes=5, rim_frac=.66, cell=ALLOY, twin=True):
     """tyre and a spoked alloy rim; side: which way the outer face looks (+1 = +x)"""
     bm = bmesh.new()
-    seg = 24 if fine else 12
+    seg = 32 if fine else 12
     rim_r = r * rim_frac; h = w / 2; s = side
     tyre(bm, r, w, rim_r, seg, simple=not fine)
     # barrel (seen between the spokes) and the lip
@@ -220,6 +220,12 @@ def car_details(bm, surf, d, fine, lights):
         # mirrors
         mb = surf.cast(V(s * 1.3, d['belt'] + .04, d['mirror_z']), V(-s, 0, 0))[0]
         if mb is not None: mirror_unit(bm, mb, s, P, fine)
+        # Recessed fog lights and lower bumper cooling ducts.
+        duct = V(s*(d['W']*.353),d['intake_y']+.015,zf)
+        decal(bm,surf,duct,(.108,.059),A(TRIM),.009,.016,.33,5,3,project=V(-s*.26,0,-1))
+        if fine:
+            decal(bm,surf,duct,(.05,.017),A(LENS),.015,.015,.56,5,2,project=V(-s*.26,0,-1))
+            strip(bm,surf,[(s*x,y,z) for x,y,z in [(.503,d['head_y']+.102,zf-.21),(.528,d['head_y']+.176,1.76),(.59,d['cowl_y'],d['cowl_z'])]],.008,A(TRIM))
         # door handles and the door gaps
         if fine:
             for z in d['handles']:
@@ -340,6 +346,17 @@ def build_car(kind):
         if fine and kind != 'taxi':
             z = -1.0 if kind != 'suv' else -1.75
             ellipsoid(body, (0, roof_at(z) + .02, z), (.03, .04, .085), P, None, 8, 6)
+        # Model-specific rocker trims, grille blades, side window surround and taxi belt.
+        if fine:
+            for side in S:
+                for y, width, mat in [(d['sill']+.058,.046,A(TRIM)),(d['belt']+.01,.016,A(CHROME))]:
+                    strip(body,surf,[(side*1.13,y,z) for z in (-1.05,-.69,-.3,.15,.59,.92)],width,mat,.006)
+                if kind == 'taxi':
+                    for i in range(13):
+                        z = -.96 + .15*i
+                        decal(body,surf,V(side*1.25,d['belt']-.205+.045*(i%2),z),(.069,.022),A(DARK),.006,.008,.2,2,2,project=V(-side,0,0))
+            for i in (-1,0,1):
+                strip(body,surf,[(d['grille_a']*j/5,d['grille_y']+i*d['grille_b']*.48,2.7) for j in range(-4,5)],.014,A(ALLOY),.014)
         finish('Body' + sfx, body, sharp=45)
         if fine:
             for n, bm in lights.items(): finish(n, bm, sharp=60)
@@ -348,7 +365,7 @@ def build_car(kind):
     w = d['wheels']
     names = [('Wheel_0', V(-w['x'], w['y'], w['z'][0]), -1), ('Wheel_1', V(w['x'], w['y'], w['z'][0]), 1),
              ('Wheel_2', V(-w['x'], w['y'], w['z'][1]), -1), ('Wheel_3', V(w['x'], w['y'], w['z'][1]), 1)]
-    put_wheels(names, lambda side, fine: alloy_wheel(w['r'], w['w'], side, fine))
+    put_wheels(names, lambda side, fine: alloy_wheel(w['r'], w['w'], side, fine, 6 if kind=='suv' else 5, .69 if kind=='sedan' else .61, twin=kind!='taxi'))
 
 # ═════════════════════════ small truck (發財車) ═════════════════════════
 
@@ -399,7 +416,11 @@ def build_truck():
             decal(body, surf, V(s * .56, .86, 3), (.03, .03), A(LENS), .011, .02, 1.0, 4, 4, project=V(0, 0, -1), ring=(.006, A(CHROME)) if fine else None)
             decal(body, surf, V(s * .79, .86, 3), (.04, .05), A(AMBER), .007, .02, .4, 3, 2, project=V(0, 0, -1))
             decal(lights['BlinkLeft' if s < 0 else 'BlinkRight'], surf, V(s * .79, .86, 3), (.04, .05), GA, .01, .004, .4, 3, 2, project=V(0, 0, -1))
-            mirror_arm = [V(s * .84, 1.45, 2.3), V(s * 1.0, 1.55, 2.33), V(s * 1.0, 1.72, 2.33)]
+            if fine:
+                strip(body,surf,[(s*x,y,2.58) for x,y in [(.064,1.302),(.38,1.29),(.65,1.29)]],.021,A(DARK),.015)
+                strip(body,surf,[(s*.8,1.21,z) for z in (1.01,1.4,1.95,2.18)],.025,A(TRIM),.014)
+                rbox(body,(s*.826,.429,1.098),(.069,.028,.18),.017,A(FRAME))
+            mirror_arm = [V(s * .74, 1.45, 2.135), V(s * 1.0, 1.55, 2.33), V(s * 1.0, 1.72, 2.33)]
             tube(body, mirror_arm, .012, A(DARK), 5)
             rbox(body, (s * 1.01, 1.66, 2.31), (.025, .11, .06), .02, A(DARK), None, 1 if fine else 0)
             if fine:
@@ -410,6 +431,7 @@ def build_truck():
         decal(body, surf, V(0, .72, 3), (.42, .07), A(DARK), .005, .02, .5, nu, 2, project=V(0, 0, -1), ring=(.01, A(TRIM)))
         rbox(body, (0, .47, 2.43), (.86, .07, .06), .03, A(TRIM), None, 2 if fine else 1)
         decal(body, surf, V(0, .60, 3), (.25, .065), A(PLATE), .007, .02, .15, 6, 2, project=V(0, 0, -1), ring=(.012, A(DARK)))
+        decal(body,surf,V(0,1.077,3),(.51,.042),A(TRIM),.01,.016,.35,8,2,project=V(0,0,-1))
         # chassis, bed, drop sides with ribs, the guard behind the cab, mudguards, rear bar
         for s in S: rbox(body, (s * .38, .58, -.55), (.05, .08, 1.75), .01, A(FRAME), None, 1)
         rbox(body, (0, .865, -.72), (.86, .035, 1.61), .01, A(BED), None, 1)
@@ -427,6 +449,14 @@ def build_truck():
         rbox(body, (0, 1.07, -2.315), (.86, .19, .018), .008, A(BED), None, 1)
         for x in (-.6, -.2, .2, .6):
             rbox(body, (x, 1.07, -2.336), (.02, .19, .008), .004, A(TRIM), None, 1)
+        # Strapped cargo below the cab roof; ratchet straps anchor at the bed sides.
+        for j,z in enumerate((.23,-.66,-1.55)):
+            height=(.34,.42,.29)[j]
+            rbox(body,(0,.89+height,z),(.723,height,.422),.076,A(TRIM),seg=2 if fine else 1)
+            for x in (-.53,0,.53):
+                rbox(body,(x,.896+2*height,z),(.017,.008,.37),.004,A(BED),seg=1)
+            for side in S:
+                tube(body,[(side*.845,.79,z),(side*.72,.89+2*height,z),(0,.907+2*height,z)],.018,A(AMBER),5)
         # guard frame behind the cab
         for s in S:
             tube(body, [V(s * .82, .9, .86), V(s * .82, 1.78, .86)], .025, A(TRIM), 6)
@@ -526,6 +556,11 @@ def scooter_body(fine):
         tube(body, [V(s * .19, 1.08, .46), V(s * .24, 1.3, .43)], .007, A(CHROME), 5 if fine else 3)
         ellipsoid(body, (s * .255, 1.32, .43), (.055, .038, .014), A(DARK), rot_y(s * -10), 10 if fine else 6, 6 if fine else 3)
     if fine:
+        # Sculpted nose insert and side trim on the leg shield.
+        decal(body,surf,V(0,.743,1.2),(.09,.138),A(TRIM),.006,.014,.62,8,6,project=V(0,0,-1),ring=(.009,A(ALLOY)))
+        for side in S:
+            strip(body,surf,[(side*.29,.53,-.28),(side*.29,.6,-.53),(side*.29,.685,-.75)],.022,A(CHROME),.006)
+            tube(body,[(side*.21,1.06,.485),(side*.174,1.02,.54),(side*.092,.93,.53)],.005,A(TIRE),5,sub=2)
         # kick stand folded, a hook, side reflectors
         tube(body, [V(-.08, .18, -.1), V(-.1, .12, -.32)], .012, A(FRAME), 5)
     return body, surf, lights
@@ -565,7 +600,8 @@ def crank_part(fine):
     for s in S:   # the left arm points down at rest (leg 0), the right arm up
         y = -CRANK_R if s < 0 else CRANK_R
         tube(bm, [V(s * .075, 0, 0), V(s * .085, y, 0)], .012, A(ALLOY), 6, ry=.007, twist_ref=V(0, 0, 1))
-        rbox(bm, (s * .13, y, 0), (.045, .011, .035), .008, A(DARK), None, 1)
+        # Pedal platforms pivot independently so they stay under the shoes.
+        tube(bm,[(s*.085,y,0),(s*.154,y,0)],.006,A(ALLOY),6)
     # chain ring on the right
     faces, _ = revolve_x(bm, [(.08, .06), (.1, .063), (.1, .069), (.08, .072)], A(ALLOY), 24 if fine else 8, closed_loop=True)
     orient_faces(faces, lambda c: c - (V(.066, 0, 0) + V(0, c.y, c.z).normalized() * .09))
@@ -578,7 +614,16 @@ def bike_legs(fine):
     sfx = '' if fine else '_Far'
     for s, n in ((-1, 'L'), (1, 'R')):
         hip = V(s * BIKE_HIP[0], BIKE_HIP[1], BIKE_HIP[2])
-        knee = hip + V(0, -.46, 0)
+        knee = hip + V(0, -.43, 0)
+        ankle = knee + V(0,-.415,0)
+        foot = bmesh.new()
+        shoe(foot,ankle,V(0,0,1),lv)
+        finish('Shoe'+n+sfx,foot,ankle); foot.free()
+        pivot=BIKE_CRANK+V(s*.126,s*CRANK_R,0)
+        pedal=bmesh.new()
+        rbox(pedal,pivot,(.043,.01,.036),.005,A(DARK),seg=1 if fine else 0)
+        if fine: rbox(pedal,pivot+V(0,0,-.036),(.033,.005,.002),0,A(AMBER))
+        finish('Platform'+n+sfx,pedal,pivot); pedal.free()
         t = thigh.copy(); t.transform(Matrix.Translation(hip)); finish('Thigh' + n + sfx, t, hip); t.free()
         k = shin.copy(); k.transform(Matrix.Translation(knee)); finish('Shin' + n + sfx, k, knee); k.free()
     thigh.free(); shin.free()
@@ -613,7 +658,7 @@ def bicycle_frame(fine, ebike=False):
             tube(bm, [seat + V(s * .025, -.04, -.01), V(s * .06, axle_y, rz)], .01, P, 6)
             tube(bm, [h0 + V(s * .03, 0, 0), V(s * .05, .47, .5), V(s * .055, axle_y, fz)], [.014, .013, .011], P, 6, sub=sub)
         # chain guard (right), saddle on its post, bars, rack, fenders, lamp, reflector, kick stand
-        rbox(bm, (.085, bb.y + .02, -.26), (.012, .07, .3), .012, P, rot_x(-4), 1)
+        tube(bm,[(.077,.33,-.52),(.077,.314,-.31),(.077,.29,-.04)],[.051,.061,.088],A(ALLOY),10,ry=.014,twist_ref=V(0,1,0))
         tube(bm, [seat, V(0, .95, -.24)], .013, A(ALLOY), 8)
     else:
         axle_y, rz, fz, wr = .25, -.55, .55, .25
@@ -630,6 +675,14 @@ def bicycle_frame(fine, ebike=False):
             tube(bm, [h0 + V(s * .04, 0, 0), V(s * .06, axle_y, fz)], .017, A(ALLOY), 6)
         rbox(bm, (.085, bb.y + .02, -.28), (.012, .065, .26), .012, P, None, 1)
         tube(bm, [seat, V(0, .95, -.24)], .015, A(ALLOY), 8)
+    if fine:
+        for side in S:
+            tube(bm,[(side*.156,1,.33),(side*.096,.953,.474),(side*.063,.788,.473),(side*.021,.675,.436)],.004,A(TIRE),5,sub=3)
+            tube(bm,[(side*.09,.81,rz-.17),(side*.095,.81,rz+.14),(side*.07,axle_y,rz)],.009,A(ALLOY),6)
+        if not ebike:
+            tube(bm,[seat+V(0,-.061,.017),V(0,.65,.07),h0],.016,P,8,sub=3)
+        else:
+            rbox(bm,(0,.831,rz),(.117,.028,.167),.022,A(SEAT))
     # fenders
     for z, a0, a1 in ((fz, -25, 95), (rz, 20, -120)):
         arc = [V(0, axle_y + math.cos(math.radians(a)) * (wr + .035), z + math.sin(math.radians(a)) * (wr + .035)) for a in range(a0, a1 + (1 if a1 > a0 else -1), 15 if a1 > a0 else -15)]

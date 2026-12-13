@@ -2,8 +2,9 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Which of the three levels the run is on, and whether a level is being played. Each clear has a 50% reward chance
-///   while equipment slots remain. Clearing level 3 finishes the run.
+/// Which of the three levels the run is on, and whether a level is being played. DeliveryRun owns phase changes:
+/// - when a level is cleared, call CompleteLevel(): levels 1–2 draw one treasure from that level's pool as the reward
+///   (clearing level 3 draws nothing, the game is over) and move on to the next level;
 /// - when the next level actually starts (after its intro / loading screen), call StartLevel(). Treasure timers
 ///   stand still in between, so a reward and the time left over start counting there.
 /// 開始遊戲 on the title screen calls NewGame().
@@ -12,6 +13,7 @@ public static class GameProgress
 {
     public const int LevelCount = 3;
 
+    static TreasureData pendingReward;
     public static int Level { get; private set; } = 1;
     public static bool Finished { get; private set; }
     /// <summary>A level is being played (treasure timers run, treasures drop).</summary>
@@ -19,28 +21,32 @@ public static class GameProgress
 
     /// <summary>The level number changed (new game, level cleared).</summary>
     public static event Action LevelChanged;
-    /// <summary>A level started being played (new game, StartLevel).</summary>
+    /// <summary>A level started being played after the countdown.</summary>
     public static event Action LevelStarted;
 
     public static void NewGame()
     {
+        pendingReward = null;
         Level = 1;
         Finished = false;
-        InLevel = true;
+        InLevel = false;
         TreasureInventory.Clear();
         PlayerStats.ResetDeliveries();
         LevelChanged?.Invoke();
-        LevelStarted?.Invoke();
     }
 
-    /// <summary>Clears the current level: returns the treasure drawn as the reward (null if no reward was added).</summary>
+    /// <summary>Clears the current level: returns the treasure drawn as the reward (null after level 3 or if none is left).</summary>
     public static TreasureData CompleteLevel()
     {
         if (Finished) return null;
-        var db = TreasureDatabase.Load();
-        var reward = db && UnityEngine.Random.value < .5f && TreasureInventory.Owned.Count < TreasureInventory.EquipmentLimit ? db.Draw(Level) : null;
-        if (reward && !TreasureInventory.Add(reward, TreasureSource.LevelReward)) reward = null;
-        if (Level < LevelCount) Level++;
+        TreasureData reward = null;
+        if (Level < LevelCount)
+        {
+            var db = TreasureDatabase.Load();
+            reward = db ? db.Draw(Level) : null;
+            pendingReward = reward;
+            Level++;
+        }
         else Finished = true;
         InLevel = false;
         LevelChanged?.Invoke();
@@ -51,13 +57,19 @@ public static class GameProgress
     public static void StartLevel()
     {
         if (Finished || InLevel) return;
+        if (pendingReward) TreasureInventory.Add(pendingReward, TreasureSource.LevelReward);
+        pendingReward = null;
         InLevel = true;
         LevelStarted?.Invoke();
     }
 
+    /// <summary>Stops treasure timers and drops when a delivery run fails.</summary>
+    public static void StopLevel() => InLevel = false;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
+        pendingReward = null;
         Level = 1;
         Finished = false;
         InLevel = true;

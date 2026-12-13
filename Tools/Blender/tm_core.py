@@ -468,7 +468,7 @@ def strip(bm, surf, pts, width, tag, offset=.002, depth=.006):
 CONV = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # Unity frame → Blender (FBX -Z forward, Y up: Unity gets it back as authored)
 STATS = {}
 
-def finish(name, bm, pivot=(0, 0, 0), sharp=40.0, flat=False):
+def finish(name, bm, pivot=(0, 0, 0), sharp=40.0, flat=False, materials=None):
     """turn a built part (Unity frame, pivot in the vehicle's frame) into an exported object"""
     b = bm.copy()
     pv = V(pivot)
@@ -478,16 +478,23 @@ def finish(name, bm, pivot=(0, 0, 0), sharp=40.0, flat=False):
     bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-5)
     bmesh.ops.triangulate(b, faces=b.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')   # Unity drops n-gons it can't split
     b.faces.ensure_lookup_table()
+    def material(tag):
+        return materials.get(tag, final_of(tag)) if materials else final_of(tag)
     used = []
     for f in b.faces:
-        fn = final_of(f.material_index)
+        fn = material(f.material_index)
         if fn not in used: used.append(fn)
-    used.sort(key=FINAL_ORDER.index)
+    if materials:
+        for matname in used:
+            if matname not in FINALS: FINALS[matname] = bpy.data.materials.new(matname)
+        used.sort()
+    else:
+        used.sort(key=FINAL_ORDER.index)
     uv = b.loops.layers.uv.new('UVMap')
     col = b.loops.layers.float_color.new('Col')
     for f in b.faces:
         tag = f.material_index
-        f.material_index = used.index(final_of(tag))
+        f.material_index = used.index(material(tag))
         u = uv_of(tag)
         t = TAGS[tag]
         c = (hexcol(ATLAS_HEX[int(t[1:])]) if t[0] == 'A' else hexcol(OUTFIT_HEX[int(t[1:])]) if t[0] == 'O'

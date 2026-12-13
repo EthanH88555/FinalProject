@@ -20,13 +20,9 @@ public class TreasureDrops : MonoBehaviour
     [SerializeField] Sprite markerSprite;           // round dot for the minimap
 
     [Header("掉落")]
-    [SerializeField] bool dropsEnabled = false;     // temporarily hide road treasures (the level-start drop still happens)
     [SerializeField] int maxOnMap = 3;
-    [SerializeField] float firstDropDelay = 8f;
-    [SerializeField] Vector2 dropInterval = new(20f, 40f);   // seconds between drops
-    [SerializeField] float minDistance = 60f, maxDistance = 170f;   // from the player
-    [SerializeField] float removeDistance = 280f;    // left this far behind: taken away (another drops later)
-    [SerializeField] float minSpacing = 50f;         // between treasures on the map
+    const float firstDropDelay = 5f, minDistance = 50f, maxDistance = 100f;
+    const float removeDistance = 150f, minSpacing = 15f;
     [SerializeField] float pickupRadius = 2.2f;
 
     public static TreasureDrops Instance { get; private set; }
@@ -39,7 +35,7 @@ public class TreasureDrops : MonoBehaviour
     readonly List<float> nearEnd = new();   // running total of their lengths, for picking a spot evenly
     TreasurePickup[] pickups = new TreasurePickup[0];
     RectTransform[] markers = new RectTransform[0];
-    Image[] markerDots = new Image[0];
+
     Minimap minimap;
     float timer;
     readonly List<TreasureData> onMap = new();
@@ -64,14 +60,24 @@ public class TreasureDrops : MonoBehaviour
 
     static void SpawnIfNeeded()
     {
-        if (FindAnyObjectByType<MotorcycleController>() == null || FindAnyObjectByType<TreasureDrops>() != null) return;
+        // no treasures (and no delivery HUD, which this object carries) in 自由模式
+        if (GameMode.IsFree || FindAnyObjectByType<MotorcycleController>() == null || FindAnyObjectByType<TreasureDrops>() != null) return;
         var prefab = Resources.Load<TreasureDrops>("TreasureSystem");
         if (prefab != null) Instantiate(prefab).name = "TreasureSystem";
     }
 
     // ───────── setup ─────────
 
-    void Awake() => Instance = this;
+    void Awake()
+    {
+        Instance = this;
+        // Keep the generated prefab compatible with TreasureBuilder, but draw only the delivery HUD.
+        if (TryGetComponent<TreasureHUD>(out var legacy)) legacy.enabled = false;
+        var oldCanvas = transform.Find("TreasureHUD");
+        if (oldCanvas) oldCanvas.gameObject.SetActive(false);
+        gameObject.AddComponent<DeliveryHUD>();
+        gameObject.AddComponent<DeliveryHorn>();
+    }
 
     void OnDestroy()
     {
@@ -103,7 +109,7 @@ public class TreasureDrops : MonoBehaviour
         CollectLanes();
         pickups = new TreasurePickup[Mathf.Max(0, maxOnMap)];
         markers = new RectTransform[pickups.Length];
-        markerDots = new Image[pickups.Length];
+
         for (int i = 0; i < pickups.Length; i++)
         {
             if (pickupPrefab)
@@ -128,7 +134,8 @@ public class TreasureDrops : MonoBehaviour
         for (int i = 0; i < network.segments.Length; i++)
         {
             var s = network.segments[i];
-            if (s.connection || s.sink || s.length < 20f || s.p == null || s.p.Length < 2) continue;
+            // Traffic despawns at the end of this lane, but it covers both campus stages.
+            if (s.connection || (s.sink && s.name != "圓環_進校園") || s.length < 20f || s.p == null || s.p.Length < 2) continue;
             list.Add(i);
         }
         lanes = list.ToArray();
@@ -146,17 +153,9 @@ public class TreasureDrops : MonoBehaviour
         rt.sizeDelta = new Vector2(30f, 30f);
         var outline = rt.gameObject.AddComponent<Image>();
         outline.sprite = markerSprite;
-        outline.color = Color.white;
         outline.raycastTarget = false;
-        var dot = new GameObject("Dot", typeof(RectTransform)).GetComponent<RectTransform>();
-        dot.gameObject.layer = 5;
-        dot.SetParent(rt, false);
-        dot.anchorMin = dot.anchorMax = new Vector2(.5f, .5f);
-        dot.sizeDelta = new Vector2(22f, 22f);
-        var img = dot.gameObject.AddComponent<Image>();
-        img.sprite = markerSprite;
-        img.raycastTarget = false;
-        markerDots[i] = img;
+        outline.color = new Color32(0x1E, 0x3B, 0x2A, 255);   // the menus' deep green, like the HUD
+        DeliveryHUD.Gift(rt);
         rt.gameObject.SetActive(false);
         return rt;
     }
@@ -165,6 +164,7 @@ public class TreasureDrops : MonoBehaviour
 
     void Update()
     {
+        if (PauseMenu.IsPaused || !GameProgress.InLevel || Time.deltaTime <= 0f) return;
         TreasureInventory.Tick(Time.deltaTime);
         if (!player) return;
         Vector3 pp = playerRb ? playerRb.position : player.position;
@@ -188,7 +188,7 @@ public class TreasureDrops : MonoBehaviour
             }
         }
 
-        if (!GameProgress.InLevel || lanes.Length == 0) return;
+        if (lanes.Length == 0) return;
 
         if (pendingDrop)
         {
@@ -200,11 +200,10 @@ public class TreasureDrops : MonoBehaviour
             }
         }
 
-        if (!dropsEnabled) return;
+        if (GameProgress.Level == 3) return;
         timer -= Time.deltaTime;
         if (timer > 0f) return;
-        timer = Random.Range(dropInterval.x, dropInterval.y);
-        TryDrop(pp, minDistance, maxDistance);
+        timer = TryDrop(pp, minDistance, maxDistance) ? Random.Range(15f, GameProgress.Level == 1 ? 25f : 20f) : 1f;
     }
 
     void LateUpdate()
@@ -217,11 +216,7 @@ public class TreasureDrops : MonoBehaviour
             if (!m) continue;
             var pk = pickups[i];
             bool on = pk && pk.gameObject.activeSelf;
-            if (m.gameObject.activeSelf != on)
-            {
-                m.gameObject.SetActive(on);
-                if (on && markerDots[i]) markerDots[i].color = pk.Treasure.TierColor;
-            }
+            if (m.gameObject.activeSelf != on) m.gameObject.SetActive(on);
             if (!on) continue;
             Vector2 ui = minimap.WorldToWindow(pk.transform.position);
             if (ui.sqrMagnitude > r * r) ui = ui.normalized * r;
@@ -233,11 +228,11 @@ public class TreasureDrops : MonoBehaviour
 
     /// <summary>
     /// Puts a treasure on a lane between near and far metres away: the given one, or one drawn from the current
-    /// level's pool. Does nothing while drops are switched off, unless forced.
+    /// level's pool. Does nothing outside a level, unless forced.
     /// </summary>
     public bool TryDrop(Vector3 around, float near, float far, TreasureData item = null, bool force = false)
     {
-        if (!dropsEnabled && !force) return false;
+        if (!GameProgress.InLevel && !force) return false;
 
         int slot = -1;
         for (int i = 0; i < pickups.Length; i++) if (pickups[i] && !pickups[i].gameObject.activeSelf) { slot = i; break; }
@@ -269,7 +264,11 @@ public class TreasureDrops : MonoBehaviour
         }
         if (nearLanes.Count == 0) return false;
 
-        for (int attempt = 0; attempt < 40; attempt++)
+        float start = DeliveryRoute.Project(around, out float deviation);
+        float goal = DeliveryRoute.Project(DeliveryRoute.Goal, out _);
+        Vector3 choice = default;
+        float best = float.PositiveInfinity;
+        for (int attempt = 0; attempt < 160; attempt++)
         {
             float r = Random.value * total;
             int k = nearEnd.BinarySearch(r);
@@ -284,11 +283,18 @@ public class TreasureDrops : MonoBehaviour
             float dist = d.magnitude;
             if (dist < near || dist > far || TooClose(pos)) continue;
 
-            pickups[slot].Show(t, pos + Vector3.up * .02f);
-            if (!onMap.Contains(t)) onMap.Add(t);
-            return true;
+            if (far >= minDistance && player && Vector3.Dot(player.forward, d) <= 0) continue;
+            // The campus through-lane includes the crossroad bend in a single polyline.
+            if (seg.name == "圓環_進校園" && (pos - new Vector3(133,0,500)).sqrMagnitude < 144f) continue;
+            float along = DeliveryRoute.Project(pos, out float lateral);
+            if (far >= minDistance && deviation < 20 && (along <= start || along >= goal - 3 || lateral > 13)) continue;
+            float score = lateral + Random.Range(0f, 6f);
+            if (score < best) { choice = pos; best = score; }
         }
-        return false;
+        if (float.IsInfinity(best)) return false;
+        pickups[slot].Show(t, choice + Vector3.up * .02f);
+        if (!onMap.Contains(t)) onMap.Add(t);
+        return true;
     }
 
     // some part of the polyline lies between near and far from c (flat distance)
@@ -354,7 +360,7 @@ public class TreasureDrops : MonoBehaviour
         {
             if (Random.value * 100f >= t.levelStartDropChance || !TreasureInventory.CanReceive(t)) continue;
             pendingDrop = t;
-            pendingTimer = firstDropDelay;
+            pendingTimer = 0;
             break;
         }
     }

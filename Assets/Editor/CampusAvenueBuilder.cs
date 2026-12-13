@@ -35,7 +35,7 @@ public static partial class CampusAvenueBuilder
     const string InstanceName = "CampusAvenueMarkings";
     const string FontFile = "Assets/Fonts/NotoSansTC-Bold-Road.otf";          // subset: 公車專用慢停自行
     const string FontAssetPath = "Assets/Fonts/NotoSansTC-Bold-Road SDF.asset";
-    const string RoadTextChars = "公車專用自行";                               // what the road text writes
+    const string RoadTextChars = "公車專用自行慢";                             // what the road text writes
     const string RedLinePath = "Assets/Materials/LineRed.mat";                 // made from LineWhite when missing
 
     static readonly Vector2 Origin = new Vector2(14.5f, 189.9f);
@@ -96,7 +96,7 @@ public static partial class CampusAvenueBuilder
         Undo.IncrementCurrentGroup();
         Undo.SetCurrentGroupName("重畫校園大道標線");
         int group = Undo.GetCurrentGroup();
-        int off = SwitchOffOld(scene) + SwitchOffLegacyShelterAndBikeSymbols(scene);
+        int off = SwitchOffOld(scene) + SwitchOffLegacyShelterAndBikeSymbols(scene) + SwitchOffEngineeringStrips(scene);
         var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == InstanceName);
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
         bool needsInstance = !old || PrefabUtility.GetCorrespondingObjectFromSource(old) != prefab;
@@ -112,7 +112,7 @@ public static partial class CampusAvenueBuilder
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
         }
-        return $"校園大道配置完成（{PrefabPath}）；舊標線停用 {off} 個物件。之後請重新產生小地圖。";
+        return $"校園大道配置完成（{PrefabPath}）；舊標線與工學院原本的分隔島停用 {off} 個物件。之後請重新產生小地圖。";
     }
 
     static void UpdatePrefab()
@@ -150,6 +150,10 @@ public static partial class CampusAvenueBuilder
             BusLaneText(root.transform);
             GateBikeText(root.transform);
             BusIsland(root.transform);
+            ArmIslands(root.transform);
+            ArmHumps(root.transform);
+            ArmSlowText(root.transform);
+            EngineeringIslands(root.transform);
             BrickEntrance(root.transform);
             BikeDirectionArrows(root.transform);
             BusShelter(root.transform);
@@ -235,32 +239,51 @@ public static partial class CampusAvenueBuilder
     }
 
     // The crossroad's two arms (west b < 0, east b > 0; the arm's own centre line is at a = XC): crosswalks across the
-    // avenue and the arms, double yellow, lane and edge lines,
-    // stop lines and arrows on the arms.
+    // avenue and the arms; on the arms (laid out after the 2010 Street View photos, see CampusAvenueBuilder.CampusArms)
+    // a yellow centre line between the two car lanes, a yellow no-parking line along each kerb, a crosswalk half way,
+    // stop lines, arrows and bicycles in the slow lanes. The dividers, humps and 慢 are built in ArmIslands / ArmHumps /
+    // ArmSlowText.
     static void Crossroad(MB mb)
     {
         Zebra(mb, XCwS0, XCwS1, -BikeOuter + .3f, BikeOuter - .3f);
+        int bars = Mathf.FloorToInt((2f * XHw - 1.2f) / .85f) + 1;
+        float first = XC - (bars - 1) * .85f / 2f;
         foreach (int s in new[] { -1, 1 })
         {
-            // crosswalk across the arm: bars along b
-            int bars = Mathf.FloorToInt((2f * XHw - 1.2f) / .85f) + 1;
-            float first = XC - (bars - 1) * .85f / 2f;
-            for (int i = 0; i < bars; i++)
-                Rect(mb, white, first + i * .85f - .225f, first + i * .85f + .225f, s * XArmCw0, s * XArmCw1);
+            // crosswalks across the arm, by the crossroad and half way: bars along b
+            foreach (var (u0, u1) in new[] { (XArmCw0, XArmCw1), (MidCw - MidCwHalf, MidCw + MidCwHalf) })
+                for (int i = 0; i < bars; i++)
+                    Rect(mb, white, first + i * .85f - .225f, first + i * .85f + .225f, s * u0, s * u1);
+
             float near = XArmCw1 + 1.2f, far = XArmEnd - 1f;
-            foreach (int h in new[] { -1, 1 }) Rect(mb, yellow, XC + h * .08f, XC + h * .23f, s * near, s * far);
-            foreach (int h in new[] { -1, 1 }) Rect(mb, white, XC + h * (XHw - .375f), XC + h * (XHw - .225f), s * near, s * far);
-            foreach (int h in new[] { -1, 1 })
-                for (float d = near + 6f; d + DashLen <= far; d += DashStep)
-                    Rect(mb, white, XC + h * XHw / 2f - .075f, XC + h * XHw / 2f + .075f, s * d, s * (d + DashLen));
+            float paint0 = ArmHumps0 + HumpDepth + .4f;                          // after the hump by the crossroad
+            var humpZone = new[] { (MidCw - MidHumpOut - .4f, MidCw + MidHumpOut + .4f) };
+            // centre line: double yellow by the crossroad and the crossing, a dashed yellow line between
+            var solid = new[] { (paint0, ArmSolidNear), (MidCw - ArmSolidMid, MidCw + ArmSolidMid) };
+            foreach (var (lo, hi) in solid)
+                foreach (var (p0, p1) in Subtract(lo, hi, humpZone))
+                    foreach (int h in new[] { -1, 1 }) Rect(mb, yellow, XC + h * .08f, XC + h * .23f, s * p0, s * p1);
+            foreach (var (lo, hi) in Subtract(paint0, far, solid))
+                for (float d = lo + 1f; d + DashLen <= hi - 1f; d += DashStep)
+                    Rect(mb, yellow, XC - .075f, XC + .075f, s * d, s * (d + DashLen));
+            // yellow no-parking line along both kerbs (the slow lanes' outer edges)
+            foreach (var (lo, hi) in Subtract(paint0, far, humpZone))
+                foreach (int h in new[] { -1, 1 }) Rect(mb, yellow, XC + h * (XHw - .4f), XC + h * (XHw - .25f), s * lo, s * hi);
+
             // traffic coming in on the west arm drives east (+b) and keeps right: the south half (a < XC); the east arm
-            // the north half
+            // the north half. Stop line across the car lane and the slow lane (the dividers start after it).
             int half = s;
             Rect(mb, white, XC + half * .3f, XC + half * (XHw - .3f), s * (near - .4f), s * near);
             var dir = new Vector2(0f, -s);   // (a, b) of the direction of travel
             float u = near + 2f + 4.1f;
-            ArrowShape(mb, new Vector2(XC + half * XHw / 4f, s * u), dir, true, true, false);
-            ArrowShape(mb, new Vector2(XC + half * XHw * .75f, s * u), dir, true, false, true);
+            // north of the crossroad is the brick pedestrian avenue: cars go straight or towards the gate (right from
+            // the west arm, left from the east arm); bicycles also into the brick avenue from the east arm (right)
+            ArrowShape(mb, new Vector2(XC + half * ArmCarLaneC, s * u), dir, true, s > 0, s < 0);
+            ArrowShape(mb, new Vector2(XC + half * ArmSlowLaneC, s * u), dir, true, false, true);
+
+            // a bicycle with its arrow in each slow lane after every divider start (outbound: away from the crossroad)
+            foreach (float u0 in ArmBikeOut) ArmBikeSymbol(mb, s, u0, s);
+            foreach (float u0 in ArmBikeIn) ArmBikeSymbol(mb, s, u0, -s);
         }
     }
 
@@ -321,11 +344,13 @@ public static partial class CampusAvenueBuilder
     // An arrow and, 0.9 m after it, a bicycle drawn from the side and laid in the lane with its front wheel ahead and
     // its top to the rider's left (as painted at the gate). a0 = the arrow's start; dir +1 northbound in the east lane,
     // -1 southbound in the west lane. 4.6 m long in all.
-    static void BikeSymbol(MB mb, float a0, int dir)
+    static void BikeSymbol(MB mb, float a0, int dir) => BikeSymbol(mb, new Vector2(a0, dir * BikeLaneC), new Vector2(dir, 0f));
+
+    // the same from `start` (a, b: the arrow's start, in the middle of the lane) in the direction `forward` (a, b)
+    static void BikeSymbol(MB mb, Vector2 start, Vector2 forward)
     {
-        var forward = new Vector2(dir, 0f);
-        var left = new Vector2(0f, -dir);
-        Vector2 At(float along, float side) => new Vector2(a0 + dir * along, dir * BikeLaneC) + left * side;
+        var left = new Vector2(forward.y, -forward.x);
+        Vector2 At(float along, float side) => start + forward * along + left * side;
         void Line(Vector2 p, Vector2 q, float width)
         {
             var d = q - p;
@@ -742,7 +767,7 @@ public static partial class CampusAvenueBuilder
             return triangles;
         }
 
-        static float SignedArea(List<Vector2> poly)
+        public static float SignedArea(List<Vector2> poly)
         {
             float area = 0f;
             for (int i = 0; i < poly.Count; i++)
@@ -772,6 +797,30 @@ public static partial class CampusAvenueBuilder
             bool front = SignedArea(poly) > 0f;
             for (int i = 1; i + 1 < poly.Count; i++)
                 triangles.AddRange(front ? new[] { first, first + i, first + i + 1 } : new[] { first, first + i + 1, first + i });
+        }
+
+        // a convex polygon whose points each have their own height above the road (a speed hump's slopes)
+        public void Flat(Material material, List<Vector2> poly, Func<Vector2, float> height)
+        {
+            if (poly.Count < 3) return;
+            int first = v.Count;
+            foreach (var p in poly) Vertex(p, height(p));
+            var triangles = Triangles(material);
+            bool front = SignedArea(poly) > 0f;
+            for (int i = 1; i + 1 < poly.Count; i++)
+                triangles.AddRange(front ? new[] { first, first + i, first + i + 1 } : new[] { first, first + i + 1, first + i });
+        }
+
+        // one side of a wall from start to end, low to high; front as for an outline whose SignedArea is > 0
+        public void WallPiece(Material material, Vector2 start, Vector2 end, float low, float high, bool front)
+        {
+            if (!front) (start, end) = (end, start);
+            int first = v.Count;
+            Vertex(start, low);
+            Vertex(end, low);
+            Vertex(end, high);
+            Vertex(start, high);
+            Triangles(material).AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
         }
 
         public void Wall(Material material, List<Vector2> outline, float height)
@@ -808,6 +857,14 @@ public static partial class CampusAvenueBuilder
 
     static void SetMesh(Transform root, string objectName, string meshName, MB builder, bool collider = false)
     {
+        var generated = builder.ToMesh(meshName, out var materials);
+        var go = SetMesh(root, objectName, meshName, generated, materials, collider);
+        if (!collider) go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+    }
+
+    // puts a generated mesh on root/objectName, kept in MeshPath under meshName (updated in place when it is there)
+    static GameObject SetMesh(Transform root, string objectName, string meshName, Mesh generated, Material[] materials, bool collider)
+    {
         var go = Child(root, objectName).gameObject;
         if (!go.TryGetComponent<MeshFilter>(out var filter)) filter = go.AddComponent<MeshFilter>();
         if (!go.TryGetComponent<MeshRenderer>(out var renderer)) renderer = go.AddComponent<MeshRenderer>();
@@ -815,14 +872,26 @@ public static partial class CampusAvenueBuilder
         if (collider && !collision) collision = go.AddComponent<MeshCollider>();
         if (collision) collision.sharedMesh = null;
 
-        var generated = builder.ToMesh(meshName, out var materials);
+        var mesh = StoreMesh(meshName, generated, filter.sharedMesh);
+        filter.sharedMesh = mesh;
+        renderer.sharedMaterials = materials;
+        renderer.shadowCastingMode = ShadowCastingMode.On;
+        if (collision) collision.sharedMesh = mesh;
+        go.isStatic = true;
+        return go;
+    }
+
+    // the mesh asset named meshName in MeshPath (or `current`, when it is already one of them) made equal to `generated`
+    static Mesh StoreMesh(string meshName, Mesh generated, Mesh current = null)
+    {
         var container = AssetDatabase.LoadMainAssetAtPath(MeshPath);
-        var mesh = filter.sharedMesh;
+        var mesh = current;
         if (!mesh && container)
             mesh = AssetDatabase.LoadAllAssetsAtPath(MeshPath).OfType<Mesh>().FirstOrDefault(asset => asset.name == meshName);
         if (!mesh)
         {
             mesh = generated;
+            mesh.name = meshName;
             if (container) AssetDatabase.AddObjectToAsset(mesh, container);
             else AssetDatabase.CreateAsset(mesh, MeshPath);
         }
@@ -837,14 +906,11 @@ public static partial class CampusAvenueBuilder
             mesh.normals = generated.normals;
             mesh.subMeshCount = generated.subMeshCount;
             for (int i = 0; i < generated.subMeshCount; i++) mesh.SetTriangles(generated.GetTriangles(i), i);
+            mesh.RecalculateBounds();
             mesh.UploadMeshData(false);
             Object.DestroyImmediate(generated);
         }
         EditorUtility.SetDirty(mesh);
-        filter.sharedMesh = mesh;
-        renderer.sharedMaterials = materials;
-        if (collision) collision.sharedMesh = mesh;
-        else renderer.shadowCastingMode = ShadowCastingMode.Off;
-        go.isStatic = true;
+        return mesh;
     }
 }

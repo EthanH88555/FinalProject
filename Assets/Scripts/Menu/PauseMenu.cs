@@ -72,7 +72,6 @@ public class PauseMenu : MonoBehaviour
 
     void Update()
     {
-        if (DeliveryLevel.IsResult || DeliveryInventoryUI.BlocksInput || PickupInteraction.BlocksInput) return;
         if (IsPaused)
         {
             if (Time.frameCount == pausedFrame) return; // the key that opened the menu must not close it
@@ -99,8 +98,7 @@ public class PauseMenu : MonoBehaviour
 
     public void Pause()
     {
-        if (DeliveryLevel.IsResult || DeliveryInventoryUI.BlocksInput || PickupInteraction.BlocksInput) return;
-        if (IsPaused) return;
+        if (IsPaused || (DeliveryRun.Instance && !DeliveryRun.Instance.Running)) return;
         pausedFrame = Time.frameCount;
         SetPaused(true);
         CursorLock.Set(false); // also puts the cursor back where it was before riding
@@ -142,7 +140,7 @@ public class PauseMenu : MonoBehaviour
     static void SetPaused(bool paused)
     {
         IsPaused = paused;
-        Time.timeScale = paused ? 0f : 1f;
         AudioListener.pause = paused;
+        DeliveryRun.RefreshGameplayTimeScale();
     }
 }

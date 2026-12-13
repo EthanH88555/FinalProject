@@ -1,0 +1,657 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+/// <summary>One overlay per TreasureSystem. Menus use unscaled UI events while simulation is stopped.
+/// Same look as the title screen and the pause menu (MainMenuBuilder): white rounded cards, deep green text, the red of
+/// the CCU letters for accents, a red main button that turns green on hover (MenuButtonFx).</summary>
+public sealed class DeliveryHUD : MonoBehaviour
+{
+    // the menus' palette (MainMenuBuilder)
+    static readonly Color Red = new Color32(0xC4,0x52,0x3F,255), Green = new Color32(0x1E,0x3B,0x2A,255),
+        Ink = new Color32(0x26,0x33,0x2B,255), Card = new Color(1,1,1,.94f), Dim = new Color32(0x0B,0x14,0x0F,153),
+        FiredDim = new Color32(0x2B,0x0D,0x09,180),
+        Gold = new Color32(255,199,73,255), Food = new Color32(255,113,66,255), White = Color.white,
+        Grey = new Color32(0x5E,0x6B,0x63,255), Track = new Color32(0xDD,0xE8,0xE0,255);
+    const float GaugeKmh = 80f;   // the speedometer's arc: 0–80 km/h (60 is the bike's top speed without treasures)
+    const string Accent = "#C4523F";
+    static readonly Vector2 Mid = new(.5f,.5f), TL = new(0,1), Top = new(.5f,1);
+    static readonly string[] Stops = { "萊爾富", "圓環", "活動中心", "資工館" };
+    TMP_FontAsset font;
+    TMP_SpriteAsset emoji;   // 🛐⚡ (DeliveryEmojiBuilder), for the characters the font doesn't have
+    Sprite round;
+    Texture2D corners, gradient, discTexture, thinTexture, thickTexture;
+    Sprite disc, thinRing, thickRing;
+    RectTransform overlay, ride, meals, modal, toast;
+    TMP_Text destination, clock, countdown, title, body, caption, action, notice, damage, empty;
+    Button button, firedButton, selected;
+    RectTransform card, fired;
+    GameObject timeUp, mealsShort;
+    Image dim;
+    RawImage edges;
+    DeliveryRun run;
+    readonly List<RectTransform> boxes = new();
+    readonly List<EffectRow> effects = new();
+    MotorcycleController bike;
+    Image speedFill;
+    TMP_Text speedText;
+    float shownKmh;
+    int speedValue = -1;
+
+    // one row per treasure in effect, bottom left: gift, what it does, then a countdown ring with the seconds left
+    // (timed effects) or what is waiting to be used (shield, bounce...)
+    sealed class EffectRow
+    {
+        public GameObject root, timer;
+        public TMP_Text effect, status, seconds;
+        public Image left;
+        public int shown = -1;
+        public bool boosting;
+    }
+    readonly Queue<TreasureData> arrivals = new();
+    string phase;
+    int lastMeals = -1, second = -1, lastFrame = -1;
+    float toastLeft, hitLeft;
+    bool refresh = true;
+
+    static RectTransform Rect(Transform parent, string name, Vector2 anchor, float x, float y, float w, float h)
+    {
+        var r = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        r.gameObject.layer = 5;
+        r.SetParent(parent, false);
+        r.anchorMax = r.anchorMin = anchor;
+        r.sizeDelta = new Vector2(w,h);
+        r.anchoredPosition = new Vector2(x,y);
+        return r;
+    }
+
+    static RectTransform Full(Transform parent, string name)
+    {
+        var r = Rect(parent,name,Mid,0,0,0,0);
+        r.anchorMin = Vector2.zero;
+        r.anchorMax = Vector2.one;
+        return r;
+    }
+
+    static Image Paint(RectTransform r, Color color)
+    {
+        var image = r.gameObject.AddComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+        return image;
+    }
+
+    RectTransform Tile(Transform parent, string name, Vector2 anchor, float x, float y, float w, float h, Color color)
+    {
+        var rect = Rect(parent,name,anchor,x,y,w,h);
+        var image = Paint(rect,color);
+        image.sprite = round;
+        image.type = Image.Type.Sliced;
+        return rect;
+    }
+
+    TMP_Text Label(Transform parent, string name, Vector2 anchor, float x, float y, float width, float height,
+        float size, Color color, string text = "", TextAlignmentOptions alignment = TextAlignmentOptions.Center)
+    {
+        var t = Rect(parent,name,anchor,x,y,width,height).gameObject.AddComponent<TextMeshProUGUI>();
+        t.font = font;
+        t.spriteAsset = emoji;
+        t.fontSize = size;
+        t.alignment = alignment;
+        t.color = color;
+        t.raycastTarget = false;
+        t.text = text;
+        return t;
+    }
+
+    // anti-aliased white disc (thickness 0) or ring, in texture pixels
+    static Sprite Circle(int size, float thickness, out Texture2D texture)
+    {
+        texture = new Texture2D(size,size,TextureFormat.RGBA32,false) { wrapMode = TextureWrapMode.Clamp };
+        float c = (size-1)*.5f, outer = size*.5f-1, inner = thickness>0 ? outer-thickness : -1;
+        var pixels = new Color32[size*size];
+        for (int y=0;y<size;y++) for (int x=0;x<size;x++)
+        {
+            float d = Mathf.Sqrt((x-c)*(x-c)+(y-c)*(y-c));
+            float a = Mathf.Clamp01(outer-d+.5f)*(inner<0 ? 1 : Mathf.Clamp01(d-inner+.5f));
+            pixels[y*size+x] = new Color32(255,255,255,(byte)(a*255));
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false,true);
+        return Sprite.Create(texture,new Rect(0,0,size,size),Mid,100);
+    }
+
+    // a ring filled part of the way round: origin 0 = from the bottom, 2 = from the top; clockwise
+    static Image Ring(Transform parent, string name, float size, Sprite sprite, Color color, float amount, float angle, int origin)
+    {
+        var r = Rect(parent,name,Mid,0,0,size,size);
+        r.localRotation = Quaternion.Euler(0,0,angle);
+        var image = Paint(r,color);
+        image.sprite = sprite;
+        image.type = Image.Type.Filled;
+        image.fillMethod = Image.FillMethod.Radial360;
+        image.fillOrigin = origin;
+        image.fillClockwise = true;
+        image.fillAmount = amount;
+        return image;
+    }
+
+    void Awake()
+    {
+        font = TMP_FontAsset.CreateFontAsset(Resources.Load<Font>("DeliveryTC"), 54, 6,
+            UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 2048, 2048);
+        emoji = Resources.Load<TMP_SpriteAsset>("DeliveryEmoji");
+        // A single nine-slice for panels and the lunchbox silhouettes.
+        corners = new Texture2D(32,32,TextureFormat.RGBA32,false) { wrapMode = TextureWrapMode.Clamp };
+        for (int y=0;y<32;y++) for (int x=0;x<32;x++)
+        {
+            float dx = Mathf.Max(0, Mathf.Abs(x-15.5f)-2);
+            float dy = Mathf.Max(0, Mathf.Abs(y-15.5f)-2);
+            corners.SetPixel(x,y,new Color(1,1,1,Mathf.Clamp01(14-Mathf.Sqrt(dx*dx+dy*dy))));
+        }
+        corners.Apply(false,true);
+        round = Sprite.Create(corners,new Rect(0,0,32,32),Mid,100,0,SpriteMeshType.FullRect,Vector4.one*15);
+        disc = Circle(256,0,out discTexture);
+        thinRing = Circle(256,18,out thinTexture);
+        thickRing = Circle(128,15,out thickTexture);
+        overlay = Full(transform,"Delivery");
+        var canvas = overlay.gameObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 30;
+        var scaler = overlay.gameObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1600,900);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+        overlay.gameObject.AddComponent<GraphicRaycaster>();
+        ride = Full(overlay,"Ride");
+        BuildRide();
+        BuildMenu();
+        MenuInput.EnsureEventSystem();
+        TreasureInventory.Added += Added;
+        TreasureInventory.Changed += Refresh;
+    }
+
+    void Start()
+    {
+        var old = FindAnyObjectByType<MotorcycleHUD>();
+        if (old && old.transform.Find("Speedometer") is Transform dial) dial.gameObject.SetActive(false);
+    }
+
+    void OnDestroy()
+    {
+        TreasureInventory.Added -= Added;
+        TreasureInventory.Changed -= Refresh;
+        if (run) run.Damaged -= OnDamage;
+        Destroy(round);
+        Destroy(corners);
+        Destroy(gradient);
+        foreach (var sprite in new[] { disc, thinRing, thickRing }) Destroy(sprite);
+        Destroy(discTexture);
+        Destroy(thinTexture);
+        Destroy(thickTexture);
+        if (font) { Destroy(font.material); Destroy(font.atlasTexture); Destroy(font); }
+    }
+
+    void Refresh() => refresh = true;
+    void Added(TreasureData item, TreasureSource from)
+    {
+        if (from == TreasureSource.Pickup) arrivals.Enqueue(item);
+    }
+
+    void BuildRide()
+    {
+        gradient = new Texture2D(128,128,TextureFormat.RGBA32,false) { wrapMode = TextureWrapMode.Clamp };
+        for (int y=0;y<128;y++) for (int x=0;x<128;x++)
+        {
+            float d = Mathf.Max(Mathf.Abs(x-63.5f), Mathf.Abs(y-63.5f));
+            gradient.SetPixel(x,y,new Color(Red.r,Red.g,Red.b,Mathf.Pow(Mathf.InverseLerp(49,64,d),2)));
+        }
+        gradient.Apply(false,true);
+        edges = Full(ride,"Urgency").gameObject.AddComponent<RawImage>();
+        edges.texture = gradient;
+        edges.raycastTarget = false;
+        var target = Tile(ride,"Stop",TL,147,-53,242,58,Card);
+        Label(target,"Label",Mid,-70,0,88,46,20,Red,"目的地");
+        destination = Label(target,"Destination",Mid,38,0,146,46,27,Green);
+        meals = Rect(ride,"Lunchboxes",TL,49,-145,0,0);
+        empty = Label(meals,"Empty",Mid,97,15,240,44,23,Red,"餐點已耗盡");
+        var time = Tile(ride,"Timer",Top,0,-62,186,78,Card);
+        clock = Label(time,"Time",Mid,0,2,184,76,48,Green);
+        toast = Tile(ride,"Pickup",Top,0,-175,620,114,Card);
+        notice = Label(toast,"Description",Mid,0,0,586,104,21,Ink);
+        notice.enableAutoSizing = true;
+        notice.fontSizeMin = 16;
+        notice.fontSizeMax = 21;
+        damage = Label(ride,"Damage",Mid,0,110,430,85,42,Red);
+        damage.outlineWidth = .22f;
+        damage.outlineColor = White;
+        countdown = Label(overlay,"Countdown",Mid,0,0,700,260,150,Red);
+        countdown.outlineWidth = .18f;
+        countdown.outlineColor = White;
+
+        // speedometer, bottom right: a white dial like the minimap's, the speed on a 270° arc from 7:30 round to
+        // 4:30 (0–80 km/h, ticks every 20), red, gold while a treasure takes the bike past its normal 60 km/h
+        var gauge = Rect(ride,"Speedometer",new Vector2(1,0),-124,124,200,200);
+        Paint(Rect(gauge,"Face",Mid,0,0,200,200),Card).sprite = disc;
+        Ring(gauge,"Track",172,thinRing,Track,.75f,-45,0);
+        speedFill = Ring(gauge,"Speed",172,thinRing,Red,0,-45,0);
+        for (int i=0;i<=4;i++)
+        {
+            float angle = 225-67.5f*i, rad = angle*Mathf.Deg2Rad;
+            var tick = Rect(gauge,"Tick",Mid,Mathf.Cos(rad)*64,Mathf.Sin(rad)*64,10,3);
+            tick.localRotation = Quaternion.Euler(0,0,angle);
+            Paint(tick,Grey);
+        }
+        speedText = Label(gauge,"Kmh",Mid,0,10,150,64,56,Green,"0");
+        Label(gauge,"Unit",Mid,0,-36,120,26,18,Grey,"km/h");
+    }
+
+    // Laid out like the pause menu's card: eyebrow, title, red rule, text, then the main button across the card.
+    // Laid out like the pause menu's card: eyebrow, title, red rule, text, then the main button across the card.
+    void BuildMenu()
+    {
+        modal = Full(overlay,"Intermission");
+        dim = Paint(modal,Dim);
+        dim.raycastTarget = true;
+        card = MakeCard(modal,"Card",760,TextAnchor.UpperLeft);
+        caption = Label(card,"Eyebrow",Mid,0,0,0,0,22,Red,"",TextAlignmentOptions.Left);
+        caption.characterSpacing = 6;
+        Fill(caption.rectTransform);
+        title = Label(card,"Title",Mid,0,0,0,0,56,Green,"",TextAlignmentOptions.Left);
+        title.characterSpacing = 2;
+        Fill(title.rectTransform);
+        Rule(card);
+        body = Label(card,"Body",Mid,0,0,0,0,25,Ink,"",TextAlignmentOptions.Left);
+        body.lineSpacing = 12;
+        Fill(body.rectTransform);
+        Fixed(Rect(card,"Space",Mid,0,0,0,0),-1,6);
+        button = MainButton(card,out action);
+        selected = button;
+        BuildFired();
+    }
+
+    // The fired card (2026/12/13: no extra text): no route or explanation, only a sign of what went wrong (a clock =
+    // out of time, a crossed-out lunchbox = fewer than 6 meals), the title and the way back to the title screen.
+    void BuildFired()
+    {
+        fired = MakeCard(modal,"Fired",560,TextAnchor.UpperCenter);
+        var layout = fired.GetComponent<VerticalLayoutGroup>();
+        layout.padding = new RectOffset(48,48,52,44);
+        layout.spacing = 20;
+        var sign = Rect(fired,"Sign",Mid,0,0,132,132);
+        Fixed(sign,132,132);
+        Paint(Rect(sign,"Disc",Mid,0,0,132,132),new Color(Red.r,Red.g,Red.b,.12f)).sprite = disc;
+
+        var clock = Rect(sign,"TimeUp",Mid,0,0,0,0);
+        timeUp = clock.gameObject;
+        Ring(clock,"Face",80,thickRing,Red,1,0,2);
+        Hand(clock,28,0);      // 12 o'clock
+        Hand(clock,20,-90);    // 3 o'clock
+        Paint(Rect(clock,"Pin",Mid,0,0,12,12),Red).sprite = disc;
+
+        var meals = Rect(sign,"MealsShort",Mid,0,0,0,0);
+        mealsShort = meals.gameObject;
+        Lunchbox(meals,0,0,Food).localScale = Vector3.one*1.5f;
+        Ring(meals,"No",96,thickRing,Red,1,0,2);
+        var slash = Rect(meals,"Slash",Mid,0,0,9,90);
+        slash.localRotation = Quaternion.Euler(0,0,45);
+        Paint(slash,Red);
+
+        var fire = Label(fired,"Title",Mid,0,0,0,0,66,Red,"You are fired!",TextAlignmentOptions.Center);
+        fire.characterSpacing = 2;
+        Fill(fire.rectTransform);
+        Rule(fired);
+        Fixed(Rect(fired,"Space",Mid,0,0,0,0),-1,8);
+        firedButton = MainButton(fired,out var label);
+        label.text = "回到首頁";
+        label.alignment = TextAlignmentOptions.Center;
+        fired.gameObject.SetActive(false);
+    }
+
+    RectTransform MakeCard(RectTransform parent, string name, float width, TextAnchor alignment)
+    {
+        var c = Tile(parent,name,Mid,0,0,width,0,new Color(1,1,1,.97f));
+        c.GetComponent<Image>().pixelsPerUnitMultiplier = .6f;
+        var layout = c.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.padding = new RectOffset(48,48,44,44);
+        layout.spacing = 16;
+        layout.childAlignment = alignment;
+        layout.childControlWidth = layout.childControlHeight = true;
+        layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+        c.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        return c;
+    }
+
+    static void Rule(RectTransform card)
+    {
+        var rule = Rect(card,"Rule",Mid,0,0,96,7);
+        Paint(rule,Red);
+        Fixed(rule,96,7);
+    }
+
+    static void Hand(Transform clock, float length, float angle)
+    {
+        var hand = Rect(clock,"Hand",Mid,0,0,8,length);
+        hand.pivot = new Vector2(.5f,.12f);
+        hand.anchoredPosition = Vector2.zero;
+        hand.localRotation = Quaternion.Euler(0,0,angle);
+        Paint(hand,Red);
+    }
+
+    // the main button across the card: red, deep green with the red bar on hover / select (as in the menus)
+    Button MainButton(RectTransform parent, out TMP_Text label)
+    {
+        var cta = Tile(parent,"Continue",Mid,0,0,0,0,Red);
+        Fill(cta);
+        Fixed(cta,-1,74);
+        var image = cta.GetComponent<Image>();
+        image.raycastTarget = true;
+        var b = cta.gameObject.AddComponent<Button>();
+        b.transition = Selectable.Transition.None;
+        b.targetGraphic = image;
+        b.onClick.AddListener(Advance);
+        var accent = Rect(cta,"Accent",Vector2.zero,0,0,8,-16);
+        accent.anchorMax = new Vector2(0,1);
+        accent.pivot = new Vector2(0,.5f);
+        Paint(accent,Red);
+        var content = Full(cta,"Content");
+        content.offsetMin = new Vector2(30,0);
+        content.offsetMax = new Vector2(-20,0);
+        label = Label(content,"Action",Mid,0,0,0,0,30,White,"",TextAlignmentOptions.Left);
+        label.characterSpacing = 2;
+        var a = label.rectTransform;
+        a.anchorMin = Vector2.zero;
+        a.anchorMax = Vector2.one;
+        a.sizeDelta = Vector2.zero;
+        cta.gameObject.AddComponent<MenuButtonFx>().Configure(image,new[] {label},accent,content,Red,White);
+        return b;
+    }
+
+    // widen to the card's inner width
+    static void Fill(RectTransform r) => Element(r).flexibleWidth = 1;
+
+    static LayoutElement Element(RectTransform r) =>
+        r.TryGetComponent<LayoutElement>(out var e) ? e : r.gameObject.AddComponent<LayoutElement>();
+
+    // fixed size in the card's layout (< 0 = left to the layout)
+    static void Fixed(RectTransform r, float width, float height)
+    {
+        var e = Element(r);
+        if (width >= 0) e.minWidth = e.preferredWidth = width;
+        if (height >= 0) e.minHeight = e.preferredHeight = height;
+    }
+
+    void Advance()
+    {
+        if (!run || PauseMenu.IsPaused || lastFrame == Time.frameCount || !modal.gameObject.activeSelf) return;
+        lastFrame = Time.frameCount;
+        if (phase == "Failed") BackToTitle();
+        else if (phase == "Won") run.Restart();
+        else run.Advance();
+    }
+
+    // 回到首頁 on the fired card: the same way out as the pause menu's 退出
+    static void BackToTitle()
+    {
+        var pause = FindAnyObjectByType<PauseMenu>();
+        if (pause) pause.BackToTitle();
+        else SceneManager.LoadScene("MainMenu");
+    }
+
+    void Transition()
+    {
+        phase = run.Phase;
+        int stage = run.Stage;
+        bool playing = phase == "Playing", starting = phase == "Countdown";
+        ride.gameObject.SetActive(playing);
+        countdown.gameObject.SetActive(starting);
+        modal.gameObject.SetActive(!playing && !starting);
+        hitLeft = toastLeft = 0;
+        arrivals.Clear();
+        second = -1;
+        refresh = true;
+        destination.text = Stops[stage];
+        if (playing || starting) return;
+        bool fail = phase == "Failed";
+        card.gameObject.SetActive(!fail);
+        fired.gameObject.SetActive(fail);
+        dim.color = fail ? FiredDim : Dim;
+        selected = fail ? firedButton : button;
+        timeUp.SetActive(fail && run.Remaining <= 0);
+        mealsShort.SetActive(fail && run.Remaining > 0);
+        caption.text = "中正外送   /   " + Stops[stage-1] + "   >   " + Stops[stage];
+        title.color = Green;
+        switch (phase)
+        {
+            case "Order":
+                caption.text = "中正外送   /   新訂單";
+                title.text = "萊爾富  >  資工館";
+                body.text = "帶上 10 份餐點，沿紅線前往圓環。\n再經活動中心，送到資工館。\n<color=" + Accent + ">後兩站抵達時都要保有至少 6 份。</color>";
+                action.text = "接受訂單";
+                break;
+            case "Tutorial":
+                title.text = "準備上路";
+                body.text = "W / S   加速與煞車      A / D   轉向\n滑鼠轉頭      C 回正      H 喇叭      Esc 暫停\n閃避人車，撿起禮物盒，騎進光圈即可抵達。";
+                action.text = "出發";
+                break;
+            case "Cleared":
+                title.text = "抵達" + Stops[stage];
+                var reward = run.Reward;
+                body.text = $"用時 {run.Duration-run.Remaining:0.0} 秒     剩餘 {PlayerStats.Deliveries} 份" +
+                    (reward ? $"\n<color={Accent}>過關獎勵   {reward.displayName}</color>\n{reward.description}" : "");
+                action.text = "前往" + Stops[stage+1];
+                break;
+            case "Won":
+                title.text = "外送完成！";
+                body.text = $"已將 <color={Accent}>{PlayerStats.Deliveries} 份</color> 餐點送達資工館。\n辛苦了，準時送達！";
+                action.text = "再送一趟";
+                break;
+        }
+        MenuInput.SelectFirst(selected);
+    }
+
+    public static void Gift(RectTransform parent)
+    {
+        Paint(Rect(parent,"Parcel",Mid,0,-2,16,12),Gold);
+        Paint(Rect(parent,"Lid",Mid,0,4,20,4),Gold);
+        Paint(Rect(parent,"Ribbon",Mid,0,0,4,17),White);
+        for (int side=-1;side<=1;side+=2)
+        {
+            var bow = Rect(parent,"Bow",Mid,side*3,8,7,3);
+            Paint(bow,White);
+            bow.localRotation = Quaternion.Euler(0,0,side*32);
+        }
+    }
+
+    RectTransform Lunchbox(Transform parent, float x, float y, Color shell)
+    {
+        var box = Tile(parent,"Lunch",Mid,x,y,43,34,Green);
+        Tile(box,"Tray",Mid,0,-4,34,17,shell);
+        Tile(box,"Handle",Mid,0,11,16,6,White);
+        Tile(box,"Lid",Mid,0,5,38,7,White);
+        Tile(box,"Clasp",Mid,0,-3,8,8,White);
+        return box;
+    }
+
+    void DrawMeals(int count)
+    {
+        lastMeals = count;
+        empty.gameObject.SetActive(count==0);
+        while (boxes.Count < count)
+        {
+            int i = boxes.Count;
+            boxes.Add(Lunchbox(meals,i%5*47,28-i/5*42,i>=10 ? Gold : Food));
+        }
+        for (int i=0;i<boxes.Count;i++) boxes[i].gameObject.SetActive(i<count);
+    }
+
+    EffectRow AddEffectRow(int index)
+    {
+        var row = Tile(ride,"Effect",Vector2.zero,232,50+index*50,414,45,Card);
+        Gift(Tile(row,"Gift",Mid,-182,0,34,34,Green));
+        var e = new EffectRow { root = row.gameObject };
+        e.effect = Label(row,"Effect",Mid,-14,0,300,42,19,Ink,"",TextAlignmentOptions.Left);
+        e.status = Label(row,"Status",Mid,124,0,140,42,18,Red,"",TextAlignmentOptions.Right);
+        var timer = Rect(row,"Timer",Mid,180,0,40,40);
+        e.timer = timer.gameObject;
+        Ring(timer,"Track",40,thickRing,Track,1,0,2);
+        e.left = Ring(timer,"Left",40,thickRing,Red,1,0,2);
+        e.seconds = Label(timer,"Seconds",Mid,0,0,40,32,17,Green);
+        return e;
+    }
+
+    // what each treasure's row says (team wording 2026/12/13); instant ones (only 外送 +N) have no row
+    static string EffectText(OwnedTreasure item) => item.Data.id switch
+    {
+        "L1_S_PeaceCharm" => item.InvincibleLeft>0 ? "無敵" : "免傷",
+        "L1_A_SpeedCamFilm" => "移動速度 +20%",
+        "L1_B_IcedAmericano" => "移動速度 +10%",
+        "L1_B_TaroBalls" => "撞開",
+        "L1_C_FoggyMirror" => "移動速度 +5%",
+        "L1_C_Raincoat" => "閃避率 +5%",
+        "L1_C_CrossingGate" => "彈開 40%",
+        "L2_S_Phone" => "無敵",
+        "L2_A_PepTalk" => item.BoostLeft>0 ? "移動速度 +30%" : "移動速度 +20%",
+        "L2_A_StrawberryMilk" => "前方行人減速 50%",
+        "L2_A_PopcornChicken" => "酥脆護盾",
+        "L2_B_FreeSeat" => "碰撞體積 -15%",
+        "L2_B_ChickenRice" => "移動速度 -15%",
+        "L2_C_SoupDumplings" => "速度 +5%   加速度 +10%",
+        "L2_C_KimchiStew" => "轉向 +10%   閃避率 +5%",
+        "L3_S_ReportCard" => "🛐⚡",
+        _ => item.Data.displayName
+    };
+
+    // what is waiting to be used, at the right end of a row without a countdown: 平安符 0/1, 芋圓 hits so far / the
+    // hit that always bounces (0/5), nothing for a shield (酥脆護盾 says it), else 待命
+    static string WaitingText(OwnedTreasure item)
+    {
+        if (item.GuardReady) return "0/1";
+        if (item.BounceReady)
+        {
+            var e = item.Data.effect;
+            int sure = e.obstacleBounceStep > 0 ? Mathf.CeilToInt((100-e.obstacleBounce)/e.obstacleBounceStep)+1 : 0;
+            return sure > 0 ? $"{item.Misses}/{sure}" : "待命";
+        }
+        return item.Shields>0 ? "" : "待命";
+    }
+
+    // the countdown a row shows: the guard's invincibility, a咖's 2 s rage, or the treasure's own time
+    static bool Countdown(OwnedTreasure item, out float left, out float full)
+    {
+        var e = item.Data.effect;
+        if (item.InvincibleLeft>0) { left = item.InvincibleLeft; full = e.invincibleTime; return true; }
+        if (item.BoostLeft>0) { left = item.BoostLeft; full = e.boostTime; return true; }
+        left = item.TimeLeft;
+        full = Mathf.Max(e.duration, item.TimeLeft);
+        return item.Timed;
+    }
+
+    void DrawEffects()
+    {
+        var owned = TreasureInventory.Owned;
+        while (effects.Count < owned.Count) effects.Add(AddEffectRow(effects.Count));
+        for (int i=0;i<effects.Count;i++)
+        {
+            var row = effects[i];
+            row.root.SetActive(i<owned.Count);
+            if (i>=owned.Count) continue;
+            var item = owned[i];
+            bool timed = Countdown(item,out _,out _);
+            row.timer.SetActive(timed);
+            row.shown = -1;
+            row.boosting = item.BoostLeft>0;
+            row.effect.text = EffectText(item);
+            row.status.text = timed ? "" : WaitingText(item);
+        }
+        refresh = false;
+    }
+
+    // every frame: the rings run down smoothly, the seconds change once a second
+    void DrawTimers()
+    {
+        var owned = TreasureInventory.Owned;
+        for (int i=0;i<effects.Count && i<owned.Count;i++)
+        {
+            var row = effects[i];
+            var item = owned[i];
+            if (row.boosting != item.BoostLeft>0) refresh = true;   // a咖's rage began or ended
+            if (!row.timer.activeSelf || !Countdown(item,out float left,out float full)) continue;
+            row.left.fillAmount = full>0 ? Mathf.Clamp01(left/full) : 1;
+            int seconds = Mathf.CeilToInt(left);
+            if (seconds == row.shown) continue;
+            row.shown = seconds;
+            row.seconds.SetText("{0}", seconds);
+        }
+    }
+
+    void DrawSpeed()
+    {
+        if (!bike) bike = FindAnyObjectByType<MotorcycleController>();
+        if (!bike) return;
+        float kmh = Mathf.Abs(bike.SpeedKmh);
+        shownKmh = Mathf.Lerp(shownKmh, kmh, Mathf.Min(1, Time.unscaledDeltaTime*12));
+        speedFill.fillAmount = .75f*Mathf.Clamp01(shownKmh/GaugeKmh);
+        speedFill.color = kmh > 61 ? Gold : Red;
+        int value = Mathf.RoundToInt(kmh);
+        if (value == speedValue) return;
+        speedValue = value;
+        speedText.SetText("{0}", value);
+    }
+
+    void OnDamage(int amount)
+    {
+        hitLeft = 1;
+        damage.text = $"外送  -{amount}";
+    }
+
+    void LateUpdate()
+    {
+        if (!run)
+        {
+            run = DeliveryRun.Instance;
+            if (!run) return;
+            run.Damaged += OnDamage;
+        }
+        if (phase != run.Phase) Transition();
+        if (PauseMenu.IsPaused) return;
+        if (modal.gameObject.activeSelf)
+        {
+            MenuInput.KeepSelection(selected);
+            if (Keyboard.current?.enterKey.wasPressedThisFrame == true ||
+                Gamepad.current?.buttonSouth.wasPressedThisFrame == true) Advance();
+            return;
+        }
+        if (phase == "Countdown") { countdown.text = run.CountdownText; return; }
+        int now = Mathf.CeilToInt(run.Remaining);
+        if (second != now)
+        {
+            second = now;
+            clock.text = $"{now/60:00}:{now%60:00}";
+            clock.color = now<=10 ? Red : Green;
+            refresh = true;
+        }
+        edges.enabled = now<=10;
+        if (edges.enabled) edges.color = new Color(1,1,1,.49f+.27f*Mathf.Sin(Time.time*7));
+        int count = PlayerStats.Deliveries;
+        if (count != lastMeals) DrawMeals(count);
+        meals.anchoredPosition = new Vector2(49+(count<6 ? 4*Mathf.Sin(Time.time*30) : 0),-145);
+        if (refresh) DrawEffects();
+        DrawTimers();
+        DrawSpeed();
+        hitLeft -= Time.deltaTime;
+        damage.alpha = Mathf.Clamp01(hitLeft*3);
+        toastLeft -= Time.deltaTime;
+        if (toastLeft<=0 && arrivals.Count>0)
+        {
+            var t = arrivals.Dequeue();
+            notice.text = $"<color={Accent}>{t.displayName}</color>\n{t.description}";
+            toastLeft = 3;
+        }
+        toast.gameObject.SetActive(toastLeft>0);
+        notice.alpha = Mathf.Clamp01(toastLeft*3);
+    }
+}

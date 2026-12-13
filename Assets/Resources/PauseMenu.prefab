@@ -3548,7 +3548,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "S / \u2193"
+  m_text: "S / \u2193 / \u7A7A\u767D\u9375"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 00ca273e8e12a484c95dde5c9655d9ea, type: 2}
   m_sharedMaterial: {fileID: 5728097991882810322, guid: 00ca273e8e12a484c95dde5c9655d9ea, type: 2}

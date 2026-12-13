@@ -16,4 +16,4 @@
   - `Assets/Settings/UniversalRenderer.asset` 原本 `Post Process Data` 是空的（2D 範本留下的），所以之前後處理完全沒作用；工具會補上 URP 內建的
   - 場景：遠景薄霧（Lighting 視窗 → Environment → Fog，ExponentialSquared 0.0021）；`RiderCamera`（PlayerMotorcycle Prefab）與場景攝影機開啟 Post Processing
   - 調整：Project 點 `Assets/Settings/WorldVolumeProfile.asset` → Inspector 直接改（例如 Color Adjustments 的 Post Exposure 調亮暗）；工具會覆寫這些值，要固定下來就改 `LookBuilder.cs` 最上面的常數
-- 網頁版注意：這些都是一般的 URP 功能，WebGL 可以用；若網頁版太慢，先把 `UniversalRP.asset` 的 MSAA 降到 2× 或關掉、陰影距離改小（例如 80 m），再把 Bloom 關掉。樹在 Play 模式全地圖 572 棵、編輯器裡約 3 ms／幀
+- 網頁版注意：這些都是一般的 URP 功能，WebGL 可以用（但 2026/12/13 實測建置版的 Bloom 被 shader stripping 剝掉，見[待辦](backlog.md)）；若網頁版太慢，先把 `UniversalRP.asset` 的 MSAA 降到 2× 或關掉、陰影距離改小（例如 80 m），再把 Bloom 關掉。樹在 Play 模式全地圖 572 棵、編輯器裡約 3 ms／幀

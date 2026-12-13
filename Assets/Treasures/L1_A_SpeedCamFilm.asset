@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "\u5927\u5B78\u8DEF\u6E2C\u901F\u7167\u76F8\u6A5F\u5E95\u7247"
   tier: 1
   level: 1
-  description: "\u57FA\u790E\u79FB\u52D5\u901F\u5EA6 +20%\uFF0C\u6301\u7E8C 15 \u79D2\u3002"
+  description: "\u57FA\u790E\u79FB\u52D5\u901F\u5EA6+20%\uFF0C\u6301\u7E8C 15 \u79D2"
   oncePerRun: 0
   levelStartDropChance: 0
   effect:

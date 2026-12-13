@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib
 import tm_core, tm_people, tm_vehicles
 for m in (tm_core, tm_people, tm_vehicles): importlib.reload(m)
+import tm_courier
 from tm_core import CTX, STATS, setup_materials, export, preview, clear_collection
 
 MODELS = {
@@ -33,6 +34,8 @@ MODELS = {
     'Bicycle_Rider': tm_vehicles.build_bicycle,
     'EBike_Rider': tm_vehicles.build_ebike,
     'Pedestrian': tm_people.build_pedestrian,
+    'Courier': tm_courier.build_courier,
+    'ParkedScooter': tm_courier.build_parked,
 }
 PREVIEW_PAINT = {'Car_Taxi': (.96, .76, .05, 1), 'Scooter_Rider': (.70, .14, .16, 1), 'Bicycle_Rider': (.17, .36, .62, 1),
                  'EBike_Rider': (.62, .83, .75, 1)}

@@ -6,7 +6,7 @@ public enum TreasureSource { Pickup, LevelReward, Debug }
 
 /// <summary>
 /// A treasure the player has right now, with what is left of it. It leaves the list when nothing is left: the timed
-/// part has run out, and the shield / car-crash guard / bounce chance has been used.
+/// part has run out, and the shield / crash guard / bounce chance has been used.
 /// </summary>
 public sealed class OwnedTreasure
 {
@@ -35,7 +35,7 @@ public sealed class OwnedTreasure
         Data = t;
         var e = t.effect;
         TimeLeft = e.duration;
-        GuardReady = (e.abilities & TreasureAbility.CarCrashGuard) != 0;
+        GuardReady = (e.abilities & TreasureAbility.CrashGuard) != 0;
         Shields = e.shields;
         BounceReady = e.obstacleBounce > 0f;
         PedestrianBounceReady = e.pedestrianBounce > 0f;
@@ -57,7 +57,6 @@ public sealed class OwnedTreasure
 /// </summary>
 public static class TreasureInventory
 {
-    public const int EquipmentLimit = 5;
     static readonly List<OwnedTreasure> owned = new();
     static readonly HashSet<TreasureData> gotThisRun = new();   // oncePerRun treasures already found
 
@@ -83,7 +82,7 @@ public static class TreasureInventory
         if (!t) return false;
         if (t.oncePerRun && gotThisRun.Contains(t)) return false;
         var o = Find(t);
-        if (o == null) return !t.effect.Lasts || owned.Count < EquipmentLimit;
+        if (o == null) return true;
         // still running: only a purely timed one may be found again (it adds its time)
         var e = t.effect;
         return e.duration > 0f && !o.GuardReady && o.InvincibleLeft <= 0f && o.Shields == 0 && !o.BounceReady && !o.PedestrianBounceReady;

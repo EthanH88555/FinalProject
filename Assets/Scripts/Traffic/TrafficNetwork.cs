@@ -39,7 +39,12 @@ public class TrafficNetwork : ScriptableObject
         public bool noScooter;       // lane: scooters may not use it (the campus: 機車不能進校園)
         public float[] bikeShift;    // lane (per point, or null): how far right of their usual place bicycles ride here (the
                                      // campus avenue: in its cycle lanes, 進出校園的腳踏車只騎自行車道)
+        public float[] bikeLeft;     // lane (per point, or null): the furthest left a bicycle's side may come, from the lane's
+                                     // middle (NoBikeLeft: no limit) — a divider beside its cycle lane (the campus crossroad's
+                                     // arms: 分隔島), which bicycles pass each other or go round things without crossing
     }
+
+    public const float NoBikeLeft = -99f;
 
     [Serializable]
     public class Node

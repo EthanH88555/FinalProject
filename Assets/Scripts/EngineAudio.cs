@@ -51,7 +51,7 @@ public class EngineAudio : MonoBehaviour
     void Update()
     {
         // Update still runs at timeScale 0, so the pause menu is seen here
-        paused = AudioListener.pause || PauseMenu.IsPaused || bike != null && bike.IsParked;
+        paused = AudioListener.pause || PauseMenu.IsPaused;
         master = AudioListener.volume;
 
         float throttle = bike != null ? bike.Throttle01 : 0f;

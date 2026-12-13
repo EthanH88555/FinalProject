@@ -7,6 +7,7 @@ using UnityEngine;
 ///
 /// Built by Tools → 機車 → 建立騎士手臂 (Assets/Editor/RiderArmsBuilder.cs) inside PlayerMotorcycle.prefab.
 /// </summary>
+[DefaultExecutionOrder(120)]
 public class RiderArms : MonoBehaviour
 {
     [System.Serializable]
@@ -38,14 +39,20 @@ public class RiderArms : MonoBehaviour
 
     void LateUpdate()
     {
-        Solve(left);
-        Solve(right);
-
+        if (Time.deltaTime <= 0f) return;
         if (throttleHand != null && bike != null)
         {
             twist = Mathf.MoveTowards(twist, bike.Throttle01 * throttleTwist, 200f * Time.deltaTime);
             throttleHand.localRotation = Quaternion.Euler(-twist, 0f, 0f);
         }
+        Pose();
+    }
+
+    // Solve after the throttle twist so the sleeve meets the wrist in this frame.
+    public void Pose()
+    {
+        Solve(left);
+        Solve(right);
     }
 
     void Solve(Arm arm)

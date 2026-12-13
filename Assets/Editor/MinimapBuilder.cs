@@ -33,9 +33,10 @@ public static class MinimapBuilder
     const string ArrowPath = Dir + "/MinimapArrow.png";
     const string FontAssetPath = "Assets/Fonts/NotoSansTC-Bold-UI SDF.asset";
 
-    // area of the picture (metres): the whole of Shennong Road plus the campus north of Daxue Road, 1:2 like the texture
-    static readonly Rect WorldRect = new(-335f, -290f, 625f, 1000f);
-    const int MapWidth = 1024, MapHeight = 2048, Supersample = 2;
+    // area of the picture (metres): the whole of Shennong Road plus the campus north of Daxue Road, out to the
+    // engineering buildings (engBuilding, x 597 / z 903); as wide as the texture's proportions give, so pixels are square
+    const int MapWidth = 1620, MapHeight = 2048, Supersample = 2;
+    static readonly Rect WorldRect = new(-335f, -290f, 1200f * MapWidth / MapHeight, 1200f);
 
     const float Diameter = 300f, Margin = 36f;   // UI units at 1920 x 1080
     // the circle sits in the top-right corner (the treasure list, TreasureBuilder, is in the top-left one)

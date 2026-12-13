@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// One NPC vehicle (made by Tools → 交通 → 建立車流與行人). TrafficSystem moves it; this only holds its parts.
+/// One NPC vehicle (made by Tools → 交通 → 建立車流與行人). TrafficSystem moves it; this animates its visual rig.
 /// The pivot is on the ground at the middle of the vehicle, facing +z.
 /// </summary>
 public class TrafficVehicle : MonoBehaviour
@@ -14,6 +14,10 @@ public class TrafficVehicle : MonoBehaviour
     public GameObject blinkLeft, blinkRight;
     public Transform[] wheels = new Transform[0];
     public float wheelRadius = .32f;
+    public Transform visual, body;
+    float roll, pitch, steering, previousSpeed;
+    Vector3 previousForward;
+
 
     [Header("Bicycle")]
     public bool bicycle;
@@ -26,7 +30,8 @@ public class TrafficVehicle : MonoBehaviour
     public float crankRadius = .17f, gearRatio = 2.4f;   // wheel turns per crank turn
     [Tooltip("Thigh pivots at the hips (hanging down at rest), each with its shin as a child at the knee")]
     public Transform[] thighs = new Transform[0], shins = new Transform[0];
-    public float thighLength = .46f, shinLength = .47f;
+    public Transform[] shoes, platforms;
+    public float thighLength = .43f, shinLength = .415f;
 
     [NonSerialized] public float wheelSpin, crankSpin;
 
@@ -38,44 +43,79 @@ public class TrafficVehicle : MonoBehaviour
         if (blinkRight && blinkRight.activeSelf != r) blinkRight.SetActive(r);
     }
 
-    public void SpinWheels(float distance)
+    // Pooled vehicles must not bank in response to a teleport or a parking reset.
+    public void ResetMotion(float speed)
     {
-        if (wheels.Length == 0) return;
-        wheelSpin = Mathf.Repeat(wheelSpin + distance / wheelRadius * Mathf.Rad2Deg, 360f);
-        foreach (var w in wheels) if (w) w.localRotation = Quaternion.Euler(wheelSpin, 0f, 0f);
-        if (crank && !electric) Pedal(distance);
+        previousSpeed = speed;
+        previousForward = transform.forward;
+        steering = roll = pitch = 0;
+        visual.localRotation = body.localRotation = Quaternion.identity;
+        if (electric) RestFeet();
+        SpinWheels(0);
     }
 
-    // feet on the pedals with the cranks level (an electric bicycle's rider doesn't pedal)
+    public void Drive(float distance, float dt)
+    {
+        if (dt <= 0f) return;
+        Vector3 forward = transform.forward;
+        float speed = distance / dt;
+        float turn = Mathf.Atan2(previousForward.z * forward.x - previousForward.x * forward.z,
+            Vector3.Dot(previousForward,forward)) / dt;
+        float accel = Mathf.Clamp((speed - previousSpeed) / dt, -8, 5);
+        previousSpeed = speed;
+        previousForward = forward;
+
+        bool two = scooter || bicycle;
+        float lateral = Mathf.Clamp(turn * speed, -5, 5);
+        float wheelbase = wheels[0].localPosition.z - wheels[wheels.Length-1].localPosition.z;
+        float steer = Mathf.Atan(turn * wheelbase / Mathf.Max(1.25f, speed)) * Mathf.Rad2Deg;
+        steering = Mathf.Lerp(steering, Mathf.Clamp(steer, -26f, 26f), 1f - Mathf.Exp(-12f * dt));
+        float response = 1f - Mathf.Exp(-7f * dt);
+        roll = Mathf.Lerp(roll, two ? -Mathf.Atan(lateral / 9.81f) * 46f : lateral * .56f, response);
+        pitch = Mathf.Lerp(pitch, -accel * (two ? .12f : .22f), response);
+        if (two) visual.localRotation = Quaternion.AngleAxis(roll, Vector3.forward);
+        // Four-wheel suspension moves the shell, not the contact patches.
+        body.localRotation = Quaternion.Euler(pitch,0,two ? 0 : roll);
+        SpinWheels(distance, accel < -.45f || speed < 0f);
+    }
+
+    public void SpinWheels(float distance, bool coast = false)
+    {
+        wheelSpin = Mathf.Repeat(wheelSpin + distance / wheelRadius * Mathf.Rad2Deg, 360f);
+        Quaternion spin = Quaternion.AngleAxis(wheelSpin,Vector3.right);
+        Quaternion front = Quaternion.AngleAxis(steering,Vector3.up) * spin;
+        foreach (var wheel in wheels)
+            wheel.localRotation = wheel.localPosition.z > 0 ? front : spin;
+        if (crank && !electric && !coast) Pedal(distance);
+    }
+
     public void RestFeet()
     {
         crankSpin = 90f;
-        if (crank) Pedal(0f);
+        Pedal(0f);
     }
 
     void Pedal(float distance)
     {
         crankSpin = Mathf.Repeat(crankSpin + distance / wheelRadius * Mathf.Rad2Deg / gearRatio, 360f);
-        crank.localRotation = Quaternion.Euler(crankSpin, 0f, 0f);
-        int n = Mathf.Min(thighs.Length, shins.Length);
-        for (int i = 0; i < n; i++) Leg(thighs[i], shins[i], (crankSpin + i * 180f) * Mathf.Deg2Rad);
-    }
-
-    // Two-bone IK in the bike's side plane (y, z): hip fixed, foot on the pedal, knee forward.
-    // A rotation of a about x turns a leg hanging straight down to (y, z) = (-cos a, -sin a).
-    void Leg(Transform thigh, Transform shin, float a)
-    {
-        if (!thigh || !shin) return;
-        Vector3 c = crank.localPosition, h = thigh.localPosition;
-        float py = c.y - crankRadius * Mathf.Cos(a), pz = c.z - crankRadius * Mathf.Sin(a);
-        float dy = py - h.y, dz = pz - h.z;
-        float d = Mathf.Clamp(Mathf.Sqrt(dy * dy + dz * dz), .05f, thighLength + shinLength - .001f);
-        float toPedal = Mathf.Atan2(-dz, -dy);
-        float cosK = (thighLength * thighLength + d * d - shinLength * shinLength) / (2f * thighLength * d);
-        float thighA = toPedal - Mathf.Acos(Mathf.Clamp(cosK, -1f, 1f));
-        float ky = h.y - thighLength * Mathf.Cos(thighA), kz = h.z - thighLength * Mathf.Sin(thighA);
-        float shinA = Mathf.Atan2(-(pz - kz), -(py - ky));
-        thigh.localRotation = Quaternion.Euler(thighA * Mathf.Rad2Deg, 0f, 0f);
-        shin.localRotation = Quaternion.Euler((shinA - thighA) * Mathf.Rad2Deg, 0f, 0f);
+        crank.localRotation = Quaternion.AngleAxis(crankSpin,Vector3.right);
+        for (int i = 0; i < thighs.Length; i++)
+        {
+            float angle = (crankSpin + i * 180f) * Mathf.Deg2Rad;
+            float toe = electric ? 0 : 5f + 7f * Mathf.Sin(angle);
+            platforms[i].localRotation = Quaternion.AngleAxis(toe - crankSpin, Vector3.right);
+            // Solve for the ankle, not the pedal axle. Shoe sole is .105 m below
+            // the ankle and its ball is .08 m forward. Platform top is .01 m high.
+            Vector3 target = crank.localPosition + crank.localRotation * platforms[i].localPosition
+                + Quaternion.AngleAxis(toe,Vector3.right) * new Vector3(0,.115f,-.08f);
+            Vector3 delta = target - thighs[i].localPosition;
+            float d = Mathf.Clamp(Mathf.Sqrt(delta.y*delta.y + delta.z*delta.z),.05f,thighLength+shinLength-.001f);
+            float cos = (thighLength*thighLength + d*d - shinLength*shinLength)/(2f*thighLength*d);
+            float hip = Mathf.Atan2(-delta.z,-delta.y) - Mathf.Acos(Mathf.Clamp(cos,-1,1));
+            float knee = Mathf.Atan2(-delta.z - thighLength*Mathf.Sin(hip),-delta.y - thighLength*Mathf.Cos(hip));
+            thighs[i].localRotation = Quaternion.AngleAxis(hip*Mathf.Rad2Deg,Vector3.right);
+            shins[i].localRotation = Quaternion.AngleAxis((knee-hip)*Mathf.Rad2Deg,Vector3.right);
+            shoes[i].localRotation = Quaternion.AngleAxis(toe-knee*Mathf.Rad2Deg,Vector3.right);
+        }
     }
 }

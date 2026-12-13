@@ -5,8 +5,9 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Title screen: main page, controls, settings; 開始遊戲 loads the game scene asynchronously with a progress bar.
-/// There is no level select: one run plays all three levels in a row. The pages are siblings; only one is active at a time.
+/// Title screen: main page, mode select, controls, settings. 開始遊戲 opens the mode page; 闖關模式 or 自由模式 (GameMode)
+/// loads the game scene asynchronously with a progress bar. There is no level select: a challenge plays all three
+/// levels in a row. The pages are siblings; only one is active at a time.
 /// </summary>
 public class MainMenu : MonoBehaviour
 {
@@ -14,18 +15,25 @@ public class MainMenu : MonoBehaviour
 
     [Header("Pages")]
     [SerializeField] GameObject mainPage;
+    [SerializeField] GameObject modePage;
     [SerializeField] GameObject controlsPage;
     [SerializeField] GameObject settingsPage;
     [SerializeField] GameObject loadingPage;
 
     [Header("First button of each page (keyboard / gamepad)")]
     [SerializeField] Selectable mainFirst;
+    [SerializeField] Selectable modeFirst;
     [SerializeField] Selectable controlsFirst;
     [SerializeField] Selectable settingsFirst;
 
     [Header("Loading")]
     [SerializeField] Image loadingFill;
     [SerializeField] TMP_Text loadingPercent;
+    [Tooltip("The loading page's headline texts; the builder writes the challenge's, 自由模式 swaps in the two strings below")]
+    [SerializeField] TMP_Text loadingEyebrow;
+    [SerializeField] TMP_Text loadingTitle;
+    [SerializeField] string freeEyebrow = "自由騎乘";
+    [SerializeField] string freeTitle = "自由模式";
 
     GameObject currentPage;
     Selectable currentFirst;
@@ -49,22 +57,32 @@ public class MainMenu : MonoBehaviour
     }
 
     public void ShowMain() => Show(mainPage, mainFirst);
+    public void ShowModes() => Show(modePage, modeFirst);
     public void ShowControls() => Show(controlsPage, controlsFirst);
     public void ShowSettings() => Show(settingsPage, settingsFirst);
 
     void Show(GameObject page, Selectable first)
     {
-        foreach (var p in new[] { mainPage, controlsPage, settingsPage, loadingPage })
+        foreach (var p in new[] { mainPage, modePage, controlsPage, settingsPage, loadingPage })
             if (p != null) p.SetActive(p == page);
         currentPage = page;
         currentFirst = first;
         MenuInput.SelectFirst(first);
     }
 
-    public void StartGame()
+    public void StartChallenge() => StartGame(GameMode.Kind.Challenge);
+    public void StartFree() => StartGame(GameMode.Kind.Free);
+
+    void StartGame(GameMode.Kind mode)
     {
         if (loading) return;
+        GameMode.Set(mode);
         GameProgress.NewGame(); // level 1, no treasures
+        if (mode == GameMode.Kind.Free)
+        {
+            if (loadingEyebrow != null) loadingEyebrow.text = freeEyebrow;
+            if (loadingTitle != null) loadingTitle.text = freeTitle;
+        }
         StartCoroutine(LoadGame());
     }
 

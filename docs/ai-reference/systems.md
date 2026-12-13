@@ -6,7 +6,7 @@
 ## 場景與資料夾
 
 - 主要場景（整張地圖只有這一個）：`Assets/Scenes/FirstPerson_CCU_Gate.unity`，包含十字路口與中正大學校門；`SampleScene` 是範本留下的，沒在用
-- 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲 → 載入條 → 主要場景。**沒有選關**（小組決定：一次要連續過三關，從第 1 關開始，關卡內容還沒做）；另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
+- 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲先進「選擇模式」頁（2026/12/13 小組決定分成兩種模式）：**闖關模式**連續進行三關外送、沒有選關；**自由模式**沒有任務和時間限制，自由騎遍整張地圖（細節見[關卡與寶物](gameplay.md#遊戲模式)）。選好後呼叫 `GameProgress.NewGame()`（清空寶物、重設 10 份餐點）、記下模式（`GameMode`），再載入主場景；載入畫面標題依模式顯示「出發送餐！／第 1 關」或「自由騎乘／自由模式」。遊戲中不能切換模式，要從暫停選單「退出」回首頁再選。首頁只留標題、英文副標與按鈕，選擇模式頁的兩個按鈕不加說明文字（2026/12/13 依使用者要求刪除）。另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
   - 由 `Assets/Editor/MainMenuBuilder.cs`（選單 Tools → 首頁 → 建立首頁與暫停選單）產生首頁場景和暫停選單 Prefab；重新執行會蓋掉手動修改，標題、載入畫面文字、操作說明等都改在腳本最上面
   - 背景是 `Reference/homePage.jpg`（複製到 `Assets/UI/MainMenu/`）：這是首頁背景，不受「店家不貼照片」規則限制。版面刻意避開照片裡的 CCU 字母：白色漸層只蓋右上角天空，按鈕在 U 右邊的草地上
   - 暫停選單 `Assets/Resources/PauseMenu.prefab`：**不用放進場景**，載入任何沒有 `MainMenu` 的場景時自動產生（`PauseMenu.cs`）。暫停時 `Time.timeScale = 0`、`AudioListener.pause = true`，`PauseMenu.IsPaused` 為 true 時機車／走路控制不讀輸入；新的操控腳本也要檢查 `PauseMenu.IsPaused`，滑鼠靈敏度要乘上 `GameSettings.MouseSensitivity`
@@ -18,30 +18,36 @@
     - **路面接縫不會再讓車突然減速**（2026/12/9 修正）：路面是很多塊碰撞體拼起來的（各產生器的路面網格邊緣有 2 cm 高的側面、2 cm 厚的柏油 BoxCollider、`ShennongContinuousRoadSurface`），車子經過交界會被擋一下，有時還被彈起 8 cm；原本程式只要物理速度少 0.5 m/s 就把車速鎖成撞完的速度，所以在路口、路段交界會突然掉速甚至停住。現在用 Contact Modification（`ModifyContacts`）把車底 5 cm 以內（`stepHeight`）的接觸都改成往正上方推，車子直接滑過去；只有撞到更高的東西（路緣石 15 cm、牆、車、行人、減速丘）才會扣速度（`CheckHit`）。所以**新做的路面接縫不用特別對齊碰撞體**，但要擋住機車的東西要高於 5 cm
   - `EngineAudio.cs`：程式合成的引擎聲。`AudioListener.pause`／`volume` 管不到 `OnAudioFilterRead` 產生的聲音，所以它自己讀暫停狀態和主音量（暫停時淡出、跟著設定的主音量）
   - `ThrottleSound.cs`：按下油門（騎士右手開始轉）的那一刻播一次音效（`Assets/Audio/ThrottleHuss.wav`），放開再按才會再播；掛在 `PlayerMotorcycle` 的子物件 `ThrottleSound`（不能和 `EngineAudio` 放同一個物件，否則會被引擎聲蓋掉）。換音效：Project 點 `Assets/Prefabs/PlayerMotorcycle` → 打開 Prefab → 點 `ThrottleSound` → Inspector 的 Clip 換成別的音檔，Volume 調大小聲
-  - `MotorcycleHUD.cs`：畫面上的時速表
+  - `MotorcycleHUD.cs`：原有畫面時速表，送餐時隱藏（闖關模式改用 `DeliveryHUD` 右下角的新時速表；自由模式目前沒有時速表）
+  - `Menu/GameMode.cs`／`FreeRide.cs`：首頁選的模式。直接在 Editor 開主場景按 Play 一律是闖關模式（和分模式前一樣）；自由模式時 `FreeRide` 掛到玩家機車（隱藏舊時速表、加喇叭），`DeliveryRun`、`TreasureSystem`（含送餐 HUD）、`DeliveryTrafficEvents` 都不產生。
+  - `DeliveryRun.cs`／`DeliveryRoute.cs`：闖關模式進入有機車的遊戲場景時，`DeliveryRun` 自動掛到玩家機車，管理訂單、首次教學、倒數、三段路線、過關、失敗與完成；路線及到站半徑集中在 `DeliveryRoute`。目前送餐是純騎乘流程，尚無下車步行取餐。
+  - `DeliveryHUD.cs`／`DeliveryNavigation.cs`：送餐 HUD 在執行期建立，顯示目的地、計時、餐點、作用中的寶物、碰撞提示與過場按鈕，並隱藏舊時速表；小地圖只在騎乘中顯示路線與終點圈，偏離時會依車流路網重新導航。
   - `Menu/`：首頁與暫停選單（`MainMenu`、`PauseMenu`、`SettingsPanel`、`GameSettings`、`MenuInput`、`MenuButtonFx`）
-  - `RiderArms.cs`：騎士的手臂（雙骨 IK）：肩膀固定在車身（跟著壓車），手握在把手上（跟著轉向），手肘自動彎曲；轉向轉到底時騎士會往前傾，手不會離開把手；催油門時右手會轉
-  - `Minimap.cs`：左上角的圓形小地圖（行進方向永遠朝上，外圈的 N 指向北方）。地圖是事先從正上方拍好的一張圖，遊戲中只移動、旋轉這張圖，幾乎不耗效能
+  - `RiderArms.cs`：騎士的手臂（雙骨 IK）：肩膀跟著上身移動（壓車、加減速），手握在把手上（跟著轉向），手肘自動彎曲；轉向轉到底時騎士會往前傾，手不會離開把手；催油門時右手會轉
+  - `Minimap.cs`：右上角的圓形小地圖（行進方向永遠朝上，外圈的 N 指向北方）。地圖是事先從正上方拍好的一張圖，遊戲中只移動、旋轉這張圖，幾乎不耗效能
   - `CursorLock.cs`：鎖定／放開滑鼠一律用 `CursorLock.Set(true/false)`，不要直接寫 `Cursor.lockState`：鎖定時游標會被移到畫面中央，它會在放開時把游標放回鎖定前的位置
   - `TrafficLightController.cs`：紅綠燈週期（綠 30 → 黃 3 → 全紅 2 → 橫向綠 15 → 黃 3 → 全紅 2 秒；大學路口 綠 25、橫向綠 22）；行人號誌 `pedWithMain`／`pedWithCross`（綠燈最後 6 秒閃爍）
   - `Treasure/`：寶物（`TreasureData`、`TreasureDatabase`、`TreasureInventory`、`PlayerStats`、`GameProgress`、`TreasureDrops`、`TreasurePickup`、`TreasureHUD`），見 [關卡與寶物](gameplay.md)
-  - `Traffic/`：NPC 車流與行人（`TrafficSystem`、`TrafficNetwork`、`TrafficVehicle`、`Pedestrian`），見 [車流與行人 NPC](traffic.md)
-  - `FirstPersonController.cs`：走路用的玩家控制（Player 物件目前停用，之後做「下車送餐」）
+  - `Traffic/`：NPC 車流與行人（`TrafficSystem`、`TrafficNetwork`、`TrafficVehicle`、`Pedestrian`），見 [車流與行人 NPC](traffic.md)。`DeliveryTrafficEvents` 在各關路線的固定位置抽選臨時遭遇，依玩家速度和事件類型動態決定出現距離，事件間至少冷卻 3 秒；`DeliveryEventActor` 負責移動、碰撞與清除。
+  - `FirstPersonController.cs`：走路用的玩家控制；目前 Player 物件停用，送餐流程不會切換步行。
 - `PlayerMotorcycle.prefab` 裡由工具產生的部分（重新執行只會換掉這些物件，Prefab 其他地方不受影響）：
-  - Tools → 機車 → 建立騎士手臂（`Assets/Editor/RiderArmsBuilder.cs`）：`Lean/RiderArms`、`Lean/Steering/HandL`、`HandR`；外套是橘色（配合保冰箱，虛構，不用真實外送平台的配色），材質在 `Assets/Materials/Rider*.mat`。袖子與手套是平滑網格（2026/12/10 寫實化：袖子往手肘收窄、上臂有反光帶與深色滾邊、前臂有袖口；手套有手背、指節，四指包住握把、拇指在握把下方），網格存在 `Assets/Prefabs/RiderArmsMeshes.asset`（重新執行會整個重做）；骨頭仍是樞紐在關節、沿 +Y 延伸，`RiderArms` 的 IK 不用改
+  - 玩家和路邊速克達由 `Tools/Blender/tm_courier.py` 產生。從專案根目錄執行 `/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python Tools/Blender/traffic_models.py -- --only Courier,ParkedScooter`，Unity 匯入後依修改範圍使用以下選單。
+  - Tools → 機車 → 重建玩家車身與騎士（`PlayerScooterBuilder`）把 `Courier.fbx` 的車身、輪組、拉桿、外送箱、騎士和手套接到原有樞紐，保留儀表、燈號與碰撞設定。`ScooterInstruments` 控制指針、煞車拉桿、上身與肩膀。第一人稱遊戲中安全帽與外套軀幹只投影，避免遮住鏡頭。
+  - Tools → 機車 → 建立騎士手臂（`RiderArmsBuilder`）僅更新既有骨架的袖子、手套。袖子沿局部 +Y，握把旋轉軸為局部 X。`RiderArms` 在油門手腕旋轉後才解雙骨 IK。
+  - Tools → 機車 → 更新路邊速克達模型將 `ParkedScooter.fbx` 套到 `Scooter.prefab` 的 `Body`，保留原本第 0 格的車漆覆寫和碰撞體。
   - Tools → 地圖 → 更新街道物件碰撞（`Assets/Editor/StreetCollidersBuilder.cs`，2026/12/12 小組回報「騎機車會直接穿過物件」）：找出場景裡站在地上、高度會撞到機車、卻沒有碰撞體的物件（停放的腳踏車、路障、立牌、燈柱、旗桿、候車亭座椅支架…），每個算一個碰撞方塊寫進 `Assets/Resources/StreetColliders.asset`；遊戲載入場景時由 `StreetColliders.cs` 在根物件「街道物件碰撞（自動）」底下建立，**不修改主場景或任何 Prefab**。只算離地 1.8 m 以下的部分（路燈只擋桿子、不擋燈臂），離地超過 0.6 m 才開始的東西（懸掛招牌、雨棚）可以從底下騎過，又寬又高、靠柱子撐著的東西（雨棚、門、候車亭）不做（一整塊會把柱子之間擋住），比 8 m 大的東西（建築、空地）不做（長條細的路障、圍籬到 30 m），已經有碰撞體的不重複做，屋頂上的不做。組員把整排腳踏車合併成一個網格、原本的腳踏車停用或關掉 renderer 的（校門口右側停車區、活動中心旁），依被隱藏的腳踏車每台做一個方塊，但只做合併網格上真的看得到的（頂點重合六成以上），舊版本被隱藏的東西不做。**街上新增或移動會擋路的小物件後要重新執行**（不必進 Play 模式；只寫入那個資料檔，場景不會變 dirty；同一個場景重跑結果相同）。要在 Editor 裡做，因為進 Play 模式後靜態物件會被合併（static batching），讀不到原本的形狀。2026/12/12 共 98 個方塊
   - Tools → 小地圖 → 重新產生小地圖（`Assets/Editor/MinimapBuilder.cs`）：重新畫地圖圖片 `Assets/UI/Minimap/MinimapMap.png`，並換掉 `MinimapHUD`。**地圖（道路、建築）有改動後要重新執行**，否則小地圖還是舊的
     - 畫法是導航地圖風格（扁平色塊）：依**材質名稱**分類（Asphalt／Line → 道路、Sidewalk／Curb／Slab → 人行道、Grass／Lawn／Hedge → 綠地、Water → 水），其他材質中高於 2.5 m 的算建築（會加外框），矮而寬的算鋪面，細小的（路燈、招牌、機車）和樹冠不畫。新做的東西若顏色分錯，改腳本最上面的 `MaterialKinds`
-    - 名稱是 `Ground` 或 `Ground_…` 的大地面墊在最底層；範圍是 x -335～290、z -290～710，新區域超出範圍要改 `WorldRect`
+    - 名稱是 `Ground` 或 `Ground_…` 的大地面墊在最底層；範圍是 x -335～614、z -290～910（2026/12/13 擴大到含工學院一帶；圖片 1620×2048，寬高比要和 `WorldRect` 一致），新區域超出範圍要改 `WorldRect`
 - `Assets/Prefabs/`：PlayerMotorcycle、Scooter（路邊停的機車）、Tree、StreetLight、PlanterLamp、MedianLight、StoneBench、ShennongRoad、ShennongShops、DistrictRoads、CampusAvenueMarkings、CampusFrontage、Traffic/（NPC 車輛與行人）
 - `Assets/Audio/`：音效（Unity 不能直接匯入 .m4a，要先轉成 .wav，例如 `afconvert -f WAVE -d LEI16 in.m4a out.wav`）
 - `Assets/Materials/`：所有材質（店家的在 `Shops/`）；`Assets/Fonts/`：招牌字型與選單字型；`Assets/UI/MainMenu/`：首頁背景與漸層；`Assets/Road/Textures/`：人行道地磚貼圖；`Assets/UI/HUD/`：HUD 圖示
 - `Assets/CCU_Gate_Additions/`：中正大學校門的材質、網格、貼圖與產生用的編輯器腳本
 
-- **撞擊效果**（`MotorcycleController`，2026/12/12）：一次撞擊損失 6 km/h 以上算撞到：播放撞擊聲（`Assets/Resources/MotorcycleCrash.wav`，事先產生的音檔，音量與音高依撞擊強度）、畫面往前頓一下並晃動約半秒、撞擊超過 15 km/h 會被彈回一點；並發出靜態事件 `MotorcycleController.Crashed(損失的 km/h)`，給之後的玩法接（碰撞扣餐份數尚未定案，目前沒有任何扣分）。門檻在 Inspector 的 Crash 區（`crashSpeedLossKmh`、`knockBackKmh`）
+- **撞擊效果**（`MotorcycleController`，2026/12/12）：一次撞擊損失 6 km/h 以上算撞到：播放撞擊聲（`Assets/Resources/MotorcycleCrash.wav`，事先產生的音檔，音量與音高依撞擊強度）、畫面往前頓一下並晃動約半秒、撞擊超過 15 km/h 會被彈回一點；並發出靜態事件 `MotorcycleController.Crashed(損失的 km/h)`，固定物件不扣餐。NPC 接觸另由 `DeliveryRun` 處理扣餐與減速，未免傷時播放撞擊音效並晃動約 0.3 秒。門檻在 Inspector 的 Crash 區（`crashSpeedLossKmh`、`knockBackKmh`）
 
 ## 操作方式
 
-- W/S：油門／煞車（停住後按住 S 會倒退）　A/D：轉向
+- W/S：油門／煞車（停住後按住 S 會倒退）　A/D：轉向　H：喇叭（送餐）
 - 滑鼠：轉頭看　C：視角回正　Esc：暫停選單（選單裡 Esc 返回上一頁）
 - 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭、Start 暫停、B 返回

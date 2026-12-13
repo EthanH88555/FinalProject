@@ -181,21 +181,24 @@ public static partial class TrafficBuilder
 
                 var paint = car.Paint ? car.Paint : twoWheel ? scooterPaints[0] : carPaints[0];
                 StartLods();
-                LodPart(md, "Body", root.transform, paint);
+                // Keep the kinematic collider upright. Only the artwork banks and pitches.
+                var visual = Joint("Visual",root.transform,Vector3.zero);
+                tv.visual = visual;
+                tv.body = LodPart(md, "Body", visual, paint).transform;
                 var wheels = new List<Transform>();
-                for (int i = 0; md.Has("Wheel_" + i); i++) wheels.Add(LodPart(md, "Wheel_" + i, root.transform, paint).transform);
+                for (int i = 0; md.Has("Wheel_" + i); i++) wheels.Add(LodPart(md, "Wheel_" + i, visual, paint).transform);
                 if (wheels.Count == 0) throw new Exception(car.Name + ".fbx 沒有輪子（Wheel_0…）。");
                 tv.wheels = wheels.ToArray();
                 var wb = md["Wheel_0"].mesh.bounds;
                 tv.wheelRadius = Mathf.Max(wb.extents.y, wb.extents.z);
-                if (car.Bicycle) BikeRig(md, root.transform, tv, paint, car.Electric);
+                if (car.Bicycle) BikeRig(md, visual, tv, paint, car.Electric);
                 FinishLods(root);
                 tv.colorSlots = Slots(root, car.Paint ? null : paint, twoWheel ? TrafficPalette.ScooterPaint : TrafficPalette.CarPaint).ToArray();
 
                 // lights (a pedal bicycle has none: only a reflector in its body; an e-bike has a brake light)
-                if (md.Has("BrakeLights")) { tv.brakeLights = Part(md, "BrakeLights", root.transform, paint, false); tv.brakeLights.SetActive(false); }
-                if (md.Has("BlinkLeft")) { tv.blinkLeft = Part(md, "BlinkLeft", root.transform, paint, false); tv.blinkLeft.SetActive(false); }
-                if (md.Has("BlinkRight")) { tv.blinkRight = Part(md, "BlinkRight", root.transform, paint, false); tv.blinkRight.SetActive(false); }
+                if (md.Has("BrakeLights")) { tv.brakeLights = Part(md, "BrakeLights", tv.body, paint, false); tv.brakeLights.SetActive(false); }
+                if (md.Has("BlinkLeft")) { tv.blinkLeft = Part(md, "BlinkLeft", tv.body, paint, false); tv.blinkLeft.SetActive(false); }
+                if (md.Has("BlinkRight")) { tv.blinkRight = Part(md, "BlinkRight", tv.body, paint, false); tv.blinkRight.SetActive(false); }
 
                 var saved = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabDir}/{car.Name}.prefab");
                 list.Add((saved, car.Weight));
@@ -211,11 +214,15 @@ public static partial class TrafficBuilder
         tv.crank = LodPart(md, "Crank", root, paint).transform;   // left arm down at rest (leg 0), right arm up
         var thighs = new Transform[2];
         var shins = new Transform[2];
+        tv.shoes = new Transform[2];
+        tv.platforms = new Transform[2];
         for (int k = 0; k < 2; k++)
         {
             string s = k == 0 ? "L" : "R";
             thighs[k] = LodPart(md, "Thigh" + s, root, paint).transform;
             shins[k] = LodPart(md, "Shin" + s, thighs[k], paint).transform;
+            tv.shoes[k] = LodPart(md, "Shoe"+s, shins[k], paint).transform;
+            tv.platforms[k] = LodPart(md, "Platform"+s, tv.crank, paint).transform;
             float thigh = shins[k].localPosition.magnitude;
             if (Mathf.Abs(thigh - tv.thighLength) > .01f)
                 throw new Exception($"{md.Name}.fbx 的大腿長 {thigh:0.00} m 和 TrafficVehicle.thighLength {tv.thighLength:0.00} 不同。");
@@ -255,13 +262,16 @@ public static partial class TrafficBuilder
             var foreL = Joint("ForeL", armL, M("Joint_ElbowL"));
             var armR = Joint("ArmR", model, M("Joint_ShoulderR"));
             var foreR = Joint("ForeR", armR, M("Joint_ElbowR"));
-            var bones = new[] { model, legL, shinL, legR, shinR, armL, foreL, armR, foreR };
+            ped.footL = Joint("FootL", shinL, new Vector3(-.097f, .105f, -.022f));
+            ped.footR = Joint("FootR", shinR, new Vector3(.097f, .105f, -.022f));
+            ped.head = Joint("Head", model, new Vector3(0f, 1.452f, 0f));
+            var bones = new[] { model, legL, shinL, legR, shinR, armL, foreL, armR, foreR, ped.footL, ped.footR, ped.head };
 
             StartLods();
             var body = SkinnedBody(md, "", root.transform, bones);
             lodNear.Add(body);
             lodFar.Add(SkinnedBody(md, "_Far", body.transform, bones));
-            ped.hairLong = LodPart(md, "HairLong", model, null);
+            ped.hairLong = LodPart(md, "HairLong", ped.head, null);
             FinishLods(root);
 
             ped.model = model;
@@ -308,9 +318,9 @@ public static partial class TrafficBuilder
             return t >= .5f ? new BoneWeight { boneIndex0 = lower, weight0 = t, boneIndex1 = upper, weight1 = 1f - t }
                             : new BoneWeight { boneIndex0 = upper, weight0 = 1f - t, boneIndex1 = lower, weight1 = t };
         }
-        Add("Torso", p => One(0));
-        Add("LegL", p => Hinge(1, 2, p.y, bones[2].position.y, .05f));
-        Add("LegR", p => Hinge(3, 4, p.y, bones[4].position.y, .05f));
+        Add("Torso", p => Hinge(11, 0, p.y, bones[11].position.y, .035f));
+        Add("LegL", p => p.y < .16f ? Hinge(2, 9, p.y, .112f, .012f) : Hinge(1, 2, p.y, bones[2].position.y, .05f));
+        Add("LegR", p => p.y < .16f ? Hinge(4, 10, p.y, .112f, .012f) : Hinge(3, 4, p.y, bones[4].position.y, .05f));
         Add("ArmL", p => Hinge(5, 6, p.y, bones[6].position.y, .035f));
         Add("ArmR", p => Hinge(7, 8, p.y, bones[8].position.y, .035f));
 

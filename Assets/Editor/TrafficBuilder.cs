@@ -240,10 +240,12 @@ public static partial class TrafficBuilder
     // Avenue heights: up 1 m from a 70 to 104, the bridge, down from a 200 to 232 (see CampusAvenueBuilder).
     const float RingZ = 42.5f, RingR = 14f, AvenueB = 5.6f, AvenueInnerB = 1.9f, AvenueEnd = 70f;
     const float AvenueFar = 322f;   // the busy stretch ends here, by the crossroad's northbound stop line (a 324.6)
-    // the crossroad (CampusAvenueBuilder: centre a 341, arms 9 m half-wide out to |b| 120, 4.5 m lanes): the arms'
-    // outer lanes for traffic driving away from the avenue are on the south half, a 334.25; turns from / to the avenue
-    // at a 325.5 and |b| 15 (clear of the sharp kerb corners at a 332, |b| 11.75); the arms end at |b| 120
-    const float ArmLaneA = 334.25f, TurnA = 325.5f, TurnB = 15f, ArmEndB = 116f;
+    // the crossroad (CampusAvenueBuilder: centre a 341, arms 9 m half-wide out to |b| 120): each arm has a 4 m car lane
+    // each way in the middle, planted dividers from |b| 23.5 (|c| 4–5.5, c = a − 341) and slow lanes outside them
+    // (CampusAvenueBuilder.CampusArms). Traffic driving away from the avenue keeps to the south half: the car lane's
+    // middle is a 339; turns from / to the avenue at a 325.5 and |b| 15 (clear of the sharp kerb corners at a 332,
+    // |b| 11.75); the arms end at |b| 120
+    const float ArmLaneA = 339f, TurnA = 325.5f, TurnB = 15f, ArmEndB = 116f;
 
     static float AvenueY(float a) => .02f + (a < 104f ? Mathf.InverseLerp(70f, 104f, a) : 1f - Mathf.InverseLerp(200f, 232f, a));
 
@@ -285,6 +287,29 @@ public static partial class TrafficBuilder
     // at a 19–23) to just short of the crossroad (a 318–308), at b ±BikeLaneB; past the bus stop on the west side
     // (shelter and island out to b -9.75, a 218–227) a metre further out.
     const float BikeLaneB = 9.6f, BikeBusStopB = 10.6f, BikeLat = 1.1f;   // BikeLat: where a bicycle rides in its lane (.95–1.3)
+    // On the crossroad's arms bicycles ride in the slow lanes (|c| 5.5–9, outside the planted dividers that start at
+    // |b| 23.5): moved out by 4.9 m from the car lane (c ±2) between |b| 16 and 22, so the students' -0.6–1.3 m keeps them
+    // at |c| 6.3–8.2.
+    const float ArmBikeShift = 4.9f, ArmBikeB0 = 16f, ArmBikeB1 = 22f;
+    // and keep out of the dividers when passing each other or going round something (bikeLeft): no further left than the
+    // divider's outer kerb, |c| 5.5, 3.5 m out from the car lane's middle (|c| 2) — moving in step with bikeShift, so
+    // from |b| 22 on, and the whole arm (the gap at the mid-block crosswalk too)
+    const float ArmDividerLat = 3.5f;
+
+    static float[] CampusBikeLeft(TrafficNetwork.Segment sg, float[] shift)
+    {
+        var left = new float[sg.p.Length];
+        bool any = false;
+        for (int i = 0; i < left.Length; i++)
+        {
+            var q = sg.p[i];
+            float b = q.x * Cos - (q.z - 150f) * Sin, a = q.x * Sin + (q.z - 150f) * Cos - RingZ;
+            bool arm = a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f;
+            left[i] = arm ? shift[i] - (ArmBikeShift - ArmDividerLat) : TrafficNetwork.NoBikeLeft;
+            any |= arm;
+        }
+        return any ? left : null;
+    }
 
     static float[] CampusBikeShift(TrafficNetwork.Segment sg)
     {
@@ -293,6 +318,11 @@ public static partial class TrafficBuilder
         {
             var q = sg.p[i];
             float b = q.x * Cos - (q.z - 150f) * Sin, a = q.x * Sin + (q.z - 150f) * Cos - RingZ;
+            if (a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f)
+            {
+                sh[i] = ArmBikeShift * Mathf.InverseLerp(ArmBikeB0, ArmBikeB1, Mathf.Abs(b));
+                continue;
+            }
             float w = Mathf.Min(Mathf.InverseLerp(24f, 34f, a), Mathf.InverseLerp(318f, 308f, a));
             if (w <= 0f) continue;
             float target = b > 0f ? BikeLaneB   // the bus stop is on the west side only
@@ -726,7 +756,8 @@ public static partial class TrafficBuilder
         }
 
         foreach (var sg in segs) sg.busy = Busy(sg.p[sg.p.Length / 2]);
-        foreach (var sg in segs) if (sg.name == "圓環_進校園" || sg.name == "圓環_出校園") sg.bikeShift = CampusBikeShift(sg);
+        foreach (var sg in segs)
+            if (sg.name == "圓環_進校園" || sg.name == "圓環_出校園") { sg.bikeShift = CampusBikeShift(sg); sg.bikeLeft = CampusBikeLeft(sg, sg.bikeShift); }
         foreach (var e in edges) e.busy = PedBusy(e.p[e.p.Length / 2]);
         var spots = ParkSpots(segs, edges, pnodes, out string parkReport);
 

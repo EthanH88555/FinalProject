@@ -38,6 +38,13 @@ def cage(points, radii, n=8):
 
 def limb(points, radii, tags_at, levels):
     """a tube round a chain of joints, subdivided; tags_at: [(length along the chain where this tag starts, tag)]"""
+    # Support the caps under Catmull-Clark subdivision. Without these rings
+    # a long terminal segment shrinks away from its wrist or ankle pivot.
+    if levels:
+        points = [V(p) for p in points]
+        points = [points[0], points[0].lerp(points[1],.12), *points[1:-1],
+                  points[-1].lerp(points[-2],.10), points[-1]]
+        radii = [radii[0], *radii, radii[-1]]
     c = cage(points, radii)
     def pick(p):
         s = along(points, p); t = tags_at[0][1]
@@ -111,13 +118,15 @@ def face_details(bm, head, centre, m, top, fine):
         return loc - n.normalized() * back
     for s in (-1, 1):
         e = on(s * .031, .012, .003)
-        ellipsoid(bm, M @ e, (.0115, .0085, .0065), O(VISOR), m @ rot_y(s * 12), 8 if fine else 5, 6 if fine else 3)
+        ellipsoid(bm, M @ e, (.010, .005, .0055), O(VISOR), m @ rot_y(s * 12), 8 if fine else 5, 6 if fine else 3)
         if not fine: continue
         if top == 'hair':
             b = on(s * .032, .036, -.001)
             rbox(bm, M @ b, (.017, .0035, .005), .003, O(HAIR), m @ rot_z(s * -8) @ rot_y(s * 12), 1)
         ellipsoid(bm, M @ V(s * .082, -.004, -.006), (.011, .025, .018), O(SKIN), m @ rot_y(s * 15), 6, 5)
     if fine:
+        # Subtle lip line following the lower face.
+        tube(bm, [M @ on(x, -.044 + abs(x)*.13, -.0008) for x in (-.018,0,.018)], .0017, O(HAIR), 5)
         n = on(0, -.014, -.006)
         ellipsoid(bm, M @ n, (.011, .019, .014), O(SKIN), m @ rot_x(15), 6, 5)
 
@@ -185,8 +194,12 @@ def hand(bm, wrist, direction, side, levels, grip=False):
     m = from_to(V(0, -1, 0), d)
     tmp = bmesh.new()
     seg = 2 if levels > 0 else 0
+    ellipsoid(tmp, (0,0,0), (.024,.032,.024), O(SKIN), seg=8, rings=5)
     if grip:
-        rbox(tmp, (0, -.045, .006), (.026, .045, .042), .022, O(SKIN), None, seg)
+        ellipsoid(tmp, (0,-.043,.003), (.029,.054,.039), O(SKIN), seg=10, rings=6)
+        if levels:
+            for i in range(4):
+                ellipsoid(tmp, (.011,-.077,-.025+i*.018), (.023,.022,.011), O(SKIN), seg=7,rings=4)
     else:
         rbox(tmp, (0, -.05, .006), (.016, .048, .038), .014, O(SKIN), None, seg)
         if levels > 0: ellipsoid(tmp, (-side * .004, -.028, .042), (.011, .026, .012), O(SKIN), rot_x(-25), 8, 6)
@@ -210,6 +223,8 @@ def shoe(bm, ankle, fwd, levels):
     for z, hw, top in [(-.075, .033, .08), (-.045, .040, .10), (.015, .045, .085), (.09, .045, .064), (.135, .040, .052), (.163, .026, .04)]:
         rings.append([V(x, y + .012, z + .02) for x, y in superellipse(0, top / 2 - .004, hw, top / 2, 10, 2.8)])
     loft(tmp, rings, lambda i, j: O(SHOES))
+    for i in range(3):
+        tube(tmp, [(-.027,.091-i*.006,.029+i*.021),(.027,.091-i*.006,.034+i*.021)], .003, O(BAG), 5)
     up = tmp
     rbox(up, (0, .008, .063), (.046, .008, .124), .006, O(VISOR), None, 1)
     add_bm(bm, up, Matrix.Translation(V(ankle) - (m @ V(0, .105, -.02))) @ m)
@@ -224,6 +239,23 @@ def person(pose, levels, fine):
     cum = chain_param(pts)
     torso = limb(pts, rad, [(0, O(PANTS)), (lerp(cum[2], cum[3], .25), O(SHIRT)), (lerp(cum[8], cum[9], .75), O(SKIN))], levels)
 
+    # A campus day pack, built in torso space so the straps follow a cyclist's lean.
+    if pose.top == 'hair':
+        pack = bmesh.new()
+        rbox(pack, (0,.292,-.144), (.135,.189,.074), .056, O(BAG), seg=3 if fine else 1)
+        if fine:
+            rbox(pack,(0,.234,-.22),(.108,.084,.024),.021,O(PANTS))
+            tube(pack,[(-.087,.283,-.244),(0,.286,-.246),(.087,.283,-.244)],.005,O(VISOR),5)
+            tube(pack,[(-.045,.47,-.134),(-.039,.501,-.15),(.039,.501,-.15),(.045,.47,-.134)],.008,O(BAG),6,sub=2)
+        for side in (-1,1):
+            strap=[(side*x,y,z) for x,y,z in [(.089,.395,-.17),(.103,.51,-.06),(.109,.498,.037),(.113,.414,.066),(.122,.289,.066),(.148,.21,-.046),(.108,.158,-.142)]]
+            tube(pack,strap,.019,O(BAG),6,ry=.007,twist_ref=V(1,0,0),sub=2 if fine else 1)
+        add_bm(torso,pack,Matrix.Translation(pose.hip) @ rot_x(pose.lean))
+        pack.free()
+    if fine:
+        # Collar and hem stitching.
+        for y,rx,rz in [(.521,.084,.065),(.086,.152,.101)]:
+            tube(torso,[pose.T((rx*math.cos(i*.31416),y,rz*math.sin(i*.31416)-.008)) for i in range(21)],.005,O(PANTS),5)
     head = head_mesh(levels, low=levels <= 0)
     hm = rot_x(pose.lean * .25 + pose.head_tilt)
     hc = pose.T(HEAD_C)
@@ -255,6 +287,8 @@ def person(pose, levels, fine):
             hand(arm, wr, (wr - el).normalized() * .3 + V(0, -1, 0), s, levels)
         else:
             hand(arm, wr, (V(grip) - wr).normalized(), s, levels, grip=True)
+        if fine:
+            tube(arm,[sh.lerp(el,.395),sh.lerp(el,.462)],.049,O(PANTS),10)
         parts[key] = arm
         parts['j_' + key] = (sh, el)
 
@@ -267,7 +301,9 @@ def person(pose, levels, fine):
                 hj, kn, an = [V(p) for p in pose.legs[s]]
                 fwd = V(0, -.2, 1)
             calf = kn.lerp(an, .32) + (an - kn).cross(V(1, 0, 0)).normalized() * .012
-            leg = limb([hj, kn, calf, an], [(.080, .088), (.058, .062), (.055, .059), (.041, .045)], [(0, O(PANTS))], levels)
+            leg = limb([hj + V(0,.036,0), hj.lerp(kn,.34), kn, calf, kn.lerp(an,.87), an],
+                       [(.077,.085),(.081,.089),(.053,.055),(.059,.063),(.039,.043),(.042,.043)], [(0, O(PANTS))], levels)
+            tube(leg,[an+V(0,.04,0),an-V(0,.046,0)],.037,O(PANTS),8)
             shoe(leg, an, fwd, levels)
             parts[key] = leg
             parts['j_' + key] = (hj, kn)
@@ -284,13 +320,15 @@ def free_parts(parts):
         if isinstance(v, bmesh.types.BMesh): v.free()
     if 'head' in parts: parts['head'][0].free()
 
-def bike_leg_parts(levels, thigh_len=.46, shin_len=.47):
-    """a cyclist's leg as two rigid parts hanging straight down: the thigh (pivot at the hip, origin) and the shin with
-    its shoe (pivot at the knee, origin). TrafficVehicle bends them so the foot stays on the pedal."""
-    thigh = limb([V(0, .02, 0), V(0, -thigh_len, 0)], [(.086, .09), (.062, .066)], [(0, O(PANTS))], levels)
-    an = V(0, -shin_len + .075, -.02)
-    shin = limb([V(0, 0, 0), V(0, -.15, -.012), an], [(.06, .064), (.055, .059), (.042, .046)], [(0, O(PANTS))], levels)
-    shoe(shin, an, V(0, 0, 1), levels)
+def bike_leg_parts(levels, thigh_len=.43, shin_len=.415):
+    """a cyclist's leg as two rigid parts hanging straight down: the thigh (pivot at the hip, origin) and the shin
+    without its independently pivoted shoe (pivot at the knee, origin). TrafficVehicle bends them so the foot stays on the pedal."""
+    thigh = limb([V(0,.054,0),V(0,-.092,.005),V(0,-.315,0),V(0,-thigh_len,0)],
+                 [(.066,.077),(.079,.088),(.063,.069),(.056,.059)], [(0,O(PANTS))], levels)
+    an = V(0,-shin_len-.026,0)
+    shin = limb([V(0,0,0),V(0,-.124,-.012),V(0,-.335,0),an],
+                [(.055,.06),(.056,.062),(.039,.04),(.041,.043)],[(0,O(PANTS))],levels)
+    ellipsoid(shin,(0,0,0),(.056,.059,.06),O(PANTS),seg=10 if levels else 6,rings=6 if levels else 4)
     return thigh, shin
 
 def build_pedestrian():

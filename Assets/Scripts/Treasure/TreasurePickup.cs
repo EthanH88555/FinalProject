@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// A treasure lying on the road: a spinning gift box in its tier's colour with a light beam, so it can be seen from far.
+/// A treasure lying on the road: a spinning gift box in gold with a light beam, so it can be seen from far.
 /// TreasureDrops places it and picks it up (no physics); the prefab is made by Tools → 寶物 → 建立寶物資料與道具.
 /// </summary>
 public class TreasurePickup : MonoBehaviour
@@ -20,16 +20,29 @@ public class TreasurePickup : MonoBehaviour
     public TreasureData Treasure { get; private set; }
 
     float phase;
+    TMPro.TMP_Text question;
+    Transform viewer;
+
+    void Awake()
+    {
+        if (!spinner || labels.Length == 0 || !labels[0]) return;
+        question = Instantiate(labels[0],transform);
+        question.name = "Mystery";
+        question.SetText("?");
+        question.fontSize = 10;
+        question.rectTransform.sizeDelta = Vector2.one * 2;
+        question.color = new Color(1,.86f,.18f);
+    }
 
     public void Show(TreasureData t, Vector3 groundPos)
     {
         Treasure = t;
         transform.position = groundPos;
-        int i = Mathf.Clamp((int)t.tier, 0, 3);
+        const int i = 1; // all mystery boxes use the same gold material
         if (body && bodyByTier[i]) body.sharedMaterial = bodyByTier[i];
         if (beam && beamByTier[i]) beam.sharedMaterial = beamByTier[i];
         if (ring && ringByTier[i]) ring.sharedMaterial = ringByTier[i];
-        foreach (var l in labels) if (l) l.SetText(t.tier.ToString());
+        foreach (var l in labels) if (l) l.SetText("?");
         phase = Random.value * 6f;
         gameObject.SetActive(true);
     }
@@ -48,5 +61,11 @@ public class TreasurePickup : MonoBehaviour
         var p = spinner.localPosition;
         p.y = 1f + Mathf.Sin(phase * bobSpeed) * bobHeight;
         spinner.localPosition = p;
+        if (question)
+        {
+            if (!viewer && Camera.main) viewer = Camera.main.transform;
+            question.transform.localPosition = p + Vector3.up * 1.25f;
+            if (viewer) question.transform.rotation = viewer.rotation;
+        }
     }
 }

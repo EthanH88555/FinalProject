@@ -29,16 +29,23 @@ public static class MainMenuBuilder
 
     const string GameTitle = "中正外送地獄";
     const string GameSubtitle = "CCU  DELIVERY  HELL";
-    const string Tagline = "騎上機車穿梭神農路，\n把熱騰騰的餐點準時送到！";
 
-    // no level select: 開始遊戲 goes straight to loading, one run plays all three levels in a row
+    // 開始遊戲 opens the mode page (2026/12/13 group decision): 闖關模式 plays all three levels in a row (no level select),
+    // 自由模式 is riding around the map with no order, timer or treasures (FreeRide)
+    const string ModeTitle = "選擇模式";
+    const string ChallengeLabel = "闖關模式";
+    const string FreeLabel = "自由模式";
+
+    const string LoadingEyebrow = "出發送餐！";
     const string LoadingTitle = "第 1 關";
+    const string FreeLoadingEyebrow = "自由騎乘";
+    const string FreeLoadingTitle = "自由模式";
 
     // action, keyboard, gamepad
     static readonly (string action, string keys, string pad)[] Controls =
     {
         ("油門", "W / ↑", "RT"),
-        ("煞車／倒退", "S / ↓", "LT"),
+        ("煞車／倒退", "S / ↓ / 空白鍵", "LT"),
         ("轉向", "A D / ← →", "左搖桿"),
         ("轉頭看", "滑鼠", "右搖桿"),
         ("視角回正", "C", "—"),
@@ -250,14 +257,24 @@ public static class MainMenuBuilder
         Txt(main, "Title", GameTitle, 116, Green, right, spacing: 4);
         Txt(main, "Subtitle", GameSubtitle, 26, Grey, right, spacing: 12);
         Rule(main);
-        Txt(main, "Tagline", Tagline, 26, Ink, right, lineSpacing: 10);
         Space(main, 30);
         var start = MakeButton(main, "開始遊戲", primary: true, width: 440);
         var controls = MakeButton(main, "操作說明", width: 440);
         var settings = MakeButton(main, "設定", width: 440);
-        On(start, menu.StartGame);
+        On(start, menu.ShowModes);
         On(controls, menu.ShowControls);
         On(settings, menu.ShowSettings);
+
+        // ── mode select
+        var modePage = CardPage(column, "ModePage");
+        Header(modePage, null, ModeTitle);
+        var challenge = MakeButton(modePage, ChallengeLabel, width: -1);
+        var free = MakeButton(modePage, FreeLabel, width: -1);
+        Space(modePage, 6);
+        var modeBack = BackButton(modePage);
+        On(challenge, menu.StartChallenge);
+        On(free, menu.StartFree);
+        On(modeBack, menu.ShowMain);
 
         // ── controls / settings
         var controlsPage = CardPage(column, "ControlsPage");
@@ -270,8 +287,8 @@ public static class MainMenuBuilder
 
         // ── loading
         var loading = CardPage(column, "LoadingPage");
-        Txt(loading, "Eyebrow", "出發送餐！", 26, Red, spacing: 6);
-        Txt(loading, "Level", LoadingTitle, 80, Green);
+        var loadingEyebrow = Txt(loading, "Eyebrow", LoadingEyebrow, 26, Red, spacing: 6);
+        var loadingTitle = Txt(loading, "Level", LoadingTitle, 80, Green);
         Rule(loading);
         Space(loading, 10);
         var row = HRow(loading, "Status", 40);
@@ -288,6 +305,8 @@ public static class MainMenuBuilder
         Set(menu, so =>
         {
             so.FindProperty("mainPage").objectReferenceValue = main.gameObject;
+            so.FindProperty("modePage").objectReferenceValue = modePage.gameObject;
+            so.FindProperty("modeFirst").objectReferenceValue = challenge;
             so.FindProperty("controlsPage").objectReferenceValue = controlsPage.gameObject;
             so.FindProperty("settingsPage").objectReferenceValue = settingsPage.gameObject;
             so.FindProperty("loadingPage").objectReferenceValue = loading.gameObject;
@@ -296,9 +315,13 @@ public static class MainMenuBuilder
             so.FindProperty("settingsFirst").objectReferenceValue = settingsFirst;
             so.FindProperty("loadingFill").objectReferenceValue = fill;
             so.FindProperty("loadingPercent").objectReferenceValue = percent;
+            so.FindProperty("loadingEyebrow").objectReferenceValue = loadingEyebrow;
+            so.FindProperty("loadingTitle").objectReferenceValue = loadingTitle;
+            so.FindProperty("freeEyebrow").stringValue = FreeLoadingEyebrow;
+            so.FindProperty("freeTitle").stringValue = FreeLoadingTitle;
         });
 
-        foreach (var p in new[] { controlsPage, settingsPage, loading }) p.gameObject.SetActive(false);
+        foreach (var p in new[] { modePage, controlsPage, settingsPage, loading }) p.gameObject.SetActive(false);
     }
 
     // ───────────────────────── pause menu ─────────────────────────

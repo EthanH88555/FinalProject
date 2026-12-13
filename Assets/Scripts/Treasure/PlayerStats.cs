@@ -1,20 +1,20 @@
 using System;
 using UnityEngine;
 
-/// <summary>What the bike hit (for PlayerStats.TakeHit).</summary>
-public enum HitKind { Car, Scooter, Bicycle, EBike, Pedestrian, Obstacle }
+/// <summary>What the bike hit (for PlayerStats.TakeHit). Scooter is an NPC motorcycle.</summary>
+public enum HitKind { Car, Scooter, Bicycle, EBike, Pedestrian, Obstacle, Truck, Bus }
 
 /// <summary>What happened to a hit.</summary>
 public enum HitResult
 {
     Damaged,        // deliveries were taken
-    Invincible,     // car-crash guard's invincibility
+    Invincible,     // crash guard's invincibility
     Locked,         // LockHealth: deliveries can't go down
     PassedThrough,  // EBikeImmune and it was an e-bike
     Dodged,         // dodge chance
     Bounced,        // obstacle / pedestrian bounce chance
     Shielded,       // a shield took it
-    Guarded,        // the car-crash guard went off (now invincible)
+    Guarded,        // the crash guard went off (now invincible)
 }
 
 /// <summary>
@@ -22,10 +22,9 @@ public enum HitResult
 /// Game code reads them: MotorcycleController (speed, acceleration, steering, hitbox) and TrafficSystem (people
 /// slowing down in front of the bike) already do.
 ///
-/// The collision-damage system isn't made yet. When it is, call TakeHit(kind, amount) for every hit that would cost
-/// deliveries: it applies every treasure (invincibility, lock, e-bike pass-through, dodge, bounces, shields, the
-/// car-crash guard, the a咖 rage) and only takes the deliveries if none of them stopped it. How many a hit costs is the
-/// team's call (not decided yet). The horn and "everyone moves aside" systems read Has(HornPush) / Has(MosesAura).
+/// DeliveryRun calls TakeHit(kind, amount) for NPC impacts that cost meals: it applies every treasure (invincibility,
+/// lock, e-bike pass-through, dodge, bounces, shields, the crash guard, the a咖 rage) before taking deliveries.
+/// The horn and "everyone moves aside" systems read Has(HornPush) / Has(MosesAura).
 ///
 /// Percentages from several treasures add up (+10 % and +5 % = +15 %); hitbox shrinks multiply.
 /// </summary>
@@ -43,8 +42,6 @@ public static class PlayerStats
     public static float AccelerationMultiplier { get; private set; } = 1f;
     public static float SteeringMultiplier { get; private set; } = 1f;
     public static float HitboxScale { get; private set; } = 1f;
-    public static float ObstacleBounceChance { get; private set; }
-    public static float PedestrianBounceChance { get; private set; }
     public static float DodgeChance { get; private set; }
     /// <summary>Walking speed of people in front of the bike (1 = normal, .5 = half).</summary>
     public static float PedestrianSpeedFactor { get; private set; } = 1f;
@@ -52,7 +49,7 @@ public static class PlayerStats
     public static float HornPushDistance { get; private set; }
     public static int Shields { get; private set; }
     public static bool Invincible { get; private set; }
-    /// <summary>Abilities working right now (timed ones while their time runs, CarCrashGuard while it waits).</summary>
+    /// <summary>Abilities working right now (timed ones while their time runs, CrashGuard while it waits).</summary>
     public static TreasureAbility Abilities { get; private set; }
 
     public static bool Has(TreasureAbility a) => (Abilities & a) == a;
@@ -79,7 +76,7 @@ public static class PlayerStats
     /// <summary>
     /// The bike was hit and would lose `amount` deliveries: lets the treasures stop it first. Order: the free ones
     /// (invincible, lock, e-bike pass-through, dodge), then the ones a hit uses up (pedestrian bounce, obstacle bounce,
-    /// shield, car-crash guard). A hit that gets through starts the a咖 rage.
+    /// shield, crash guard). A hit that gets through starts the a咖 rage.
     /// </summary>
     public static HitResult TakeHit(HitKind kind, int amount)
     {
@@ -89,16 +86,16 @@ public static class PlayerStats
         if (kind == HitKind.EBike && Has(TreasureAbility.EBikeImmune)) return HitResult.PassedThrough;
         if (DodgeChance > 0f && UnityEngine.Random.value < DodgeChance) return HitResult.Dodged;
 
-        if (kind == HitKind.Pedestrian)
-            foreach (var o in owned)
-            {
-                if (!o.PedestrianBounceReady) continue;
-                o.PedestrianBounceReady = false;   // only the first pedestrian hit rolls
-                bool ok = UnityEngine.Random.value < o.Data.effect.pedestrianBounce / 100f;
-                TreasureInventory.Used();
-                if (ok) return HitResult.Bounced;
-                break;
-            }
+        // 平交道柵欄: the first hit of any kind rolls once (pedestrians only before 2026/12/13)
+        foreach (var o in owned)
+        {
+            if (!o.PedestrianBounceReady) continue;
+            o.PedestrianBounceReady = false;
+            bool ok = UnityEngine.Random.value < o.Data.effect.pedestrianBounce / 100f;
+            TreasureInventory.Used();
+            if (ok) return HitResult.Bounced;
+            break;
+        }
 
         foreach (var o in owned)
         {
@@ -110,6 +107,7 @@ public static class PlayerStats
                 return HitResult.Bounced;
             }
             o.Misses++;
+            TreasureInventory.Used();   // nothing used up, but the HUD shows the count
             break;
         }
 
@@ -121,15 +119,15 @@ public static class PlayerStats
             return HitResult.Shielded;
         }
 
-        if (kind == HitKind.Car)
-            foreach (var o in owned)
-            {
-                if (!o.GuardReady) continue;
-                o.GuardReady = false;
-                o.InvincibleLeft = o.Data.effect.invincibleTime;
-                TreasureInventory.Used();
-                return HitResult.Guarded;
-            }
+        // 平安符: the first hit of any kind (cars only before 2026/12/13)
+        foreach (var o in owned)
+        {
+            if (!o.GuardReady) continue;
+            o.GuardReady = false;
+            o.InvincibleLeft = o.Data.effect.invincibleTime;
+            TreasureInventory.Used();
+            return HitResult.Guarded;
+        }
 
         Deliveries = Mathf.Max(0, Deliveries - Mathf.Max(0, amount));
         foreach (var o in owned)   // a咖: rage, not stacked or made longer while it runs
@@ -143,7 +141,6 @@ public static class PlayerStats
 
     public static void Recalculate()
     {
-        float obstacle = 0f, pedestrian = 0f;
         float speed = 0f, top = 0f, accel = 0f, steer = 0f, dodge = 0f, hitbox = 1f, pedSpeed = 1f, horn = 0f;
         int shields = 0;
         bool invincible = false;
@@ -153,9 +150,7 @@ public static class PlayerStats
         {
             var e = o.Data.effect;
             shields += o.Shields;
-            if (o.BounceReady) obstacle += o.BounceChance;
-            if (o.PedestrianBounceReady) pedestrian += e.pedestrianBounce / 100f;
-            if (o.GuardReady) abilities |= TreasureAbility.CarCrashGuard;
+            if (o.GuardReady) abilities |= TreasureAbility.CrashGuard;
             if (o.InvincibleLeft > 0f) invincible = true;
             if (!o.Timed) continue;
             speed += e.speed;
@@ -166,17 +161,15 @@ public static class PlayerStats
             hitbox *= 1f + e.hitbox / 100f;
             pedSpeed *= 1f - e.pedestrianSlow / 100f;
             horn = Mathf.Max(horn, e.hornPushDistance);
-            abilities |= e.abilities & ~TreasureAbility.CarCrashGuard;
+            abilities |= e.abilities & ~TreasureAbility.CrashGuard;
             if (o.BoostLeft > 0f) accel += e.boostAcceleration;
         }
 
         TopSpeedMultiplier = Mathf.Max(.1f, (1f + speed / 100f) * (1f + top / 100f));
         AccelerationMultiplier = Mathf.Max(.1f, (1f + speed / 100f) * (1f + accel / 100f));
         SteeringMultiplier = Mathf.Max(.1f, 1f + steer / 100f);
-        ObstacleBounceChance = Mathf.Clamp01(obstacle);
-        PedestrianBounceChance = Mathf.Clamp(pedestrian, 0f, .5f);
-        HitboxScale = Mathf.Clamp(hitbox, .6f, 2f);
-        DodgeChance = Mathf.Clamp(dodge / 100f, 0f, .5f);
+        HitboxScale = Mathf.Clamp(hitbox, .3f, 2f);
+        DodgeChance = Mathf.Clamp01(dodge / 100f);
         PedestrianSpeedFactor = Mathf.Clamp01(pedSpeed);
         HornPushDistance = horn;
         Shields = shields;

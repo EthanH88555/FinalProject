@@ -7,12 +7,9 @@ public class MotorcycleHUD : MonoBehaviour
     [SerializeField] TMPro.TMP_Text speedText;
 
     int shownSpeed = -1;
-    CanvasGroup visibility;
 
     void Update()
     {
-        if(!visibility){visibility=GetComponent<CanvasGroup>();if(!visibility)visibility=gameObject.AddComponent<CanvasGroup>();}
-        visibility.alpha=bike&&bike.IsParked?0:1;
         if (bike != null && speedText != null)
         {
             int kmh = Mathf.RoundToInt(Mathf.Abs(bike.SpeedKmh));

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// Round minimap in the top-left corner. The map is one top-down picture of the whole area, rendered ahead of time
+/// Round minimap in the top-right corner. The map is one top-down picture of the whole area, rendered ahead of time
 /// (Tools → 小地圖 → 重新產生小地圖), so it costs almost nothing per frame. The map turns so the riding direction is
 /// always up; the arrow in the middle is the player, the N on the ring points north.
 /// </summary>
@@ -14,14 +14,14 @@ public class Minimap : MonoBehaviour
     [SerializeField] RectTransform north;        // "N" marker that runs around the ring
 
     [Header("World area covered by the picture (metres, +z = north)")]
-    [SerializeField] Rect worldRect = new(-210f, -290f, 500f, 1000f);
+    [SerializeField] Rect worldRect = new(-335f, -290f, 949.21875f, 1200f);   // MinimapBuilder writes the real one
 
     [Header("View")]
     [SerializeField] float viewDiameter = 180f;  // metres across the circle
     [SerializeField] float northInset = 2f;      // UI units from the ring towards the centre
 
     public RectTransform Window => window;
-    public void Follow(Transform activePlayer){target=activePlayer;}
+    DeliveryNavigation navigation;
 
     /// <summary>Where a world point shows in the circle (UI units from its centre, before the circle cuts it off).</summary>
     public Vector2 WorldToWindow(Vector3 world)
@@ -36,6 +36,7 @@ public class Minimap : MonoBehaviour
     {
         // a screen overlay canvas does not need to ride along with the bike
         if (transform.parent != null) transform.SetParent(null, false);
+        if (window) navigation = DeliveryNavigation.Create(this);
     }
 
     void LateUpdate()
@@ -53,6 +54,7 @@ public class Minimap : MonoBehaviour
 
         float yaw = target.eulerAngles.y;
         rotator.localRotation = Quaternion.Euler(0f, 0f, yaw);
+        if (navigation) navigation.Refresh(p, target.forward);
 
         if (north != null)
         {

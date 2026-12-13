@@ -9,7 +9,7 @@ public enum TreasureTier { S, A, B, C }
 public enum TreasureAbility
 {
     None = 0,
-    CarCrashGuard = 1 << 0,    // the first car hit does nothing, then invincible for invincibleTime (once per run)
+    CrashGuard = 1 << 0,       // the first hit (any kind; cars only before 2026/12/13) does nothing, then invincible for invincibleTime
     HornPush = 1 << 1,         // while timed: the horn pushes vehicles within hornPushDistance aside
     EBikeImmune = 1 << 2,      // while timed: e-bikes pass straight through, no damage
     HitBoost = 1 << 3,         // while timed: getting hit (still costs deliveries) gives a boostTime rage
@@ -21,7 +21,7 @@ public enum TreasureAbility
 /// What one treasure does (see AGENTS.md「關卡與寶物」). Three kinds of parts, any mix:
 /// - instant: deliveries are added the moment it is found (may go over the limit);
 /// - timed: the numbers and the "while timed" abilities work for duration seconds, then the treasure is used up;
-/// - waiting: shields, the car-crash guard and the bounce chances stay until they are used.
+/// - waiting: shields, the crash guard and the bounce chances stay until they are used.
 /// Percentages are whole numbers (+20 = +20 %).
 /// </summary>
 [Serializable]
@@ -45,16 +45,16 @@ public class TreasureEffect
 
     [Header("等到用掉為止")]
     [Tooltip("護盾：每個可擋一次任何碰撞")] public int shields;
-    [Tooltip("CarCrashGuard：擋下汽車撞擊後無敵的秒數")] public float invincibleTime;
+    [Tooltip("CrashGuard：擋下第一次撞擊後無敵的秒數")] public float invincibleTime;
     [Tooltip("被撞時把障礙物彈開、不扣份數的機率 %（第一次）；彈開一次就用完")] public float obstacleBounce;
     [Tooltip("每次沒彈開，下次的機率再 +%")] public float obstacleBounceStep;
-    [Tooltip("第一次撞到行人時把行人彈開、不扣份數的機率 %；不管成功與否都用完")] public float pedestrianBounce;
+    [Tooltip("第一次被撞（任何碰撞，2026/12/13 前只限行人）時彈開、不扣份數的機率 %；不管成功與否都用完")] public float pedestrianBounce;
 
     public TreasureAbility abilities;
 
     /// <summary>Has a part that stays after it is found (timed or waiting to be used).</summary>
     public bool Lasts => duration > 0f || shields > 0 || obstacleBounce > 0f || pedestrianBounce > 0f
-                         || (abilities & TreasureAbility.CarCrashGuard) != 0;
+                         || (abilities & TreasureAbility.CrashGuard) != 0;
 }
 
 /// <summary>

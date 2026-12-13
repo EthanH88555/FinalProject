@@ -61,6 +61,21 @@ public class MenuButtonFx : MonoBehaviour,
         if (slide != null) slide.anchoredPosition = slideHome + new Vector2(slideDistance * e, 0f);
     }
 
+    /// <summary>For a button built at runtime (the delivery screens); the menus' buttons are set up by MainMenuBuilder.
+    /// Hover / pressed colours keep their defaults: the menus' deep green with white text.</summary>
+    public void Configure(Graphic background, TMP_Text[] labels, RectTransform accent, RectTransform slide,
+        Color normalBackground, Color normalText)
+    {
+        this.background = background;
+        this.labels = labels;
+        this.accent = accent;
+        this.slide = slide;
+        this.normalBackground = normalBackground;
+        this.normalText = normalText;
+        if (slide != null) slideHome = slide.anchoredPosition;
+        Apply(t);
+    }
+
     public void OnPointerEnter(PointerEventData _) => hovered = true;
     public void OnPointerExit(PointerEventData _) { hovered = false; pressed = false; }
     public void OnPointerDown(PointerEventData _) => pressed = true;

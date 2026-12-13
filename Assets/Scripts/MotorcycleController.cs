@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Arcade scooter for the delivery rider, seen from the rider's eyes.
-/// W / Up / right trigger = throttle, S / Down / left trigger = brake (hold when stopped to roll back), Space = horn,
+/// W / Up / right trigger = throttle, S / Down / Space / left trigger = brake (hold when stopped to roll back),
 /// A D / Left Right / left stick = steer, mouse / right stick = look around, C = look straight ahead.
 /// Esc opens the pause menu (or just releases the cursor without one), left click locks it again.
 /// Treasures change top speed, acceleration, steering and the hitbox through PlayerStats.
@@ -68,42 +68,62 @@ public class MotorcycleController : MonoBehaviour
     static float bottomY, stepTop;
     float hitboxRadius, hitboxHeight;
     Vector3 hitboxCenter;
+    Vector3 spawnPosition;
+    Quaternion spawnRotation;
     Vector3 eyeOffset;
     float speed, steer, lean, wheelSpin, lookYaw, lookPitch;
     float throttleInput, brakeInput, steerInput;
-    float staggerUntil, hitBoostUntil;
 
     public float SpeedKmh => speed * 3.6f;
     public float MaxSpeedKmh => maxSpeedKmh * PlayerStats.TopSpeedMultiplier;
     public float Throttle01 => throttleInput;
     public float SteerInput => steerInput;
-    public bool IsParked { get; private set; }
-    public void SetParked(bool parked)
-    {
-        StopForDelivery();IsParked=parked;
-        if(parked){rb.interpolation=RigidbodyInterpolation.None;rb.collisionDetectionMode=CollisionDetectionMode.Discrete;rb.isKinematic=true;}
-        else{rb.isKinematic=false;rb.collisionDetectionMode=CollisionDetectionMode.Continuous;rb.interpolation=RigidbodyInterpolation.Interpolate;}
-    }
-    public void ConfigureDeliveryDriving() => reverseSpeedKmh = 4f;
+    public float Brake01 => speed >= 0f ? brakeInput : throttleInput;
 
-    public void ApplyDeliveryImpact(float retained, float stagger, bool knockback)
+    /// <summary>Instantly reduces the current speed after a damaging traffic collision.</summary>
+    public void ApplyDeliverySlow(float reduction)
     {
-        bool boost = PlayerStats.Has(TreasureAbility.HitBoost);
-        staggerUntil = Time.time + (boost ? 0 : stagger);
-        if (boost) hitBoostUntil = Time.time + 2;
-        else speed *= retained;
-        if (knockback && !boost) speed = -1.2f;
-        var v = transform.forward * speed; v.y = rb.linearVelocity.y; rb.linearVelocity = v;
+        speed *= 1f - Mathf.Clamp01(reduction);
     }
-    public void StopForDelivery()
+
+    /// <summary>Plays the short delivery-impact shake and collision sound.</summary>
+    public void PlayDeliveryHitFeedback()
     {
-        speed = throttleInput = brakeInput = steerInput = 0;
-        if(rb&&!rb.isKinematic) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+        jolt = Mathf.Max(jolt, .66f); // existing camera shake fades in about 0.3 seconds
+        if (crashSource != null && crashClip != null)
+        {
+            crashSource.pitch = Random.Range(.96f, 1.04f);
+            crashSource.PlayOneShot(crashClip, .72f);
+        }
+    }
+
+    /// <summary>Restores the bike to its authored scene spawn for a whole-run restart.</summary>
+    public void ResetForDeliveryRun()
+    {
+        if (rb == null) return;
+        rb.position = spawnPosition;
+        rb.rotation = spawnRotation;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        speed = steer = lean = wheelSpin = lookYaw = 0f;
+        lookPitch = defaultPitch;
+        throttleInput = brakeInput = steerInput = 0f;
+        hardHit = false;
+        jolt = 0f;
+        lastCrash = Time.time;
+        if (cameraPivot != null)
+        {
+            cameraPivot.localPosition = eyeOffset;
+            cameraPivot.localRotation = Quaternion.Euler(defaultPitch, 0f, 0f);
+        }
+        UpdateBumpLevel();
     }
 
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        spawnPosition = rb.position;
+        spawnRotation = rb.rotation;
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
@@ -228,7 +248,11 @@ public class MotorcycleController : MonoBehaviour
 
     void Update()
     {
-        if (IsParked || PauseMenu.IsPaused || DeliveryLevel.ControlsBlocked || DeliveryInventoryUI.BlocksInput) return;
+        if (PauseMenu.IsPaused || DeliveryRun.ShouldFreezeGameplay)
+        {
+            throttleInput = brakeInput = steerInput = 0f;
+            return; // menus and countdowns own input; pause menu owns the cursor
+        }
         HandleCursor();
         ReadDriveInput();
         HandleLook();
@@ -237,11 +261,16 @@ public class MotorcycleController : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (IsParked || PauseMenu.IsPaused || DeliveryLevel.ControlsBlocked || DeliveryInventoryUI.BlocksInput) return;
+        if (PauseMenu.IsPaused || DeliveryRun.ShouldFreezeGameplay)
+        {
+            throttleInput = brakeInput = steerInput = 0f;
+            hardHit = false;
+            return;
+        }
+
         float dt = Time.fixedDeltaTime;
         float maxFwd = MaxSpeedKmh / 3.6f, maxRev = reverseSpeedKmh / 3.6f;
         float accel = acceleration * PlayerStats.AccelerationMultiplier;
-        if (Time.time < hitBoostUntil) { accel *= 1.35f; maxFwd *= 1.15f; }
         float agility = PlayerStats.SteeringMultiplier;
 
         // if we hit something, take on the speed the body actually has
@@ -311,11 +340,10 @@ public class MotorcycleController : MonoBehaviour
     {
         throttleInput = brakeInput = steerInput = 0f;
         var kb = Keyboard.current;
-        if (Time.time < staggerUntil) return;
         if (kb != null)
         {
             if (kb.wKey.isPressed || kb.upArrowKey.isPressed) throttleInput = 1f;
-            if (kb.sKey.isPressed || kb.downArrowKey.isPressed) brakeInput = 1f;
+            if (kb.sKey.isPressed || kb.downArrowKey.isPressed || kb.spaceKey.isPressed) brakeInput = 1f;
             if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) steerInput += 1f;
             if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) steerInput -= 1f;
         }
