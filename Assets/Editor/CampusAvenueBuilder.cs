@@ -160,6 +160,7 @@ public static partial class CampusAvenueBuilder
             BrickEntrance(root.transform);
             BikeDirectionArrows(root.transform);
             BusShelter(root.transform);
+            AttachRoutePlanting(root.transform);
             AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadMainAssetAtPath(MeshPath));
             if (prepareFont) FreezeFont();
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool saved);

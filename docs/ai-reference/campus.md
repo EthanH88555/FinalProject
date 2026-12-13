@@ -19,6 +19,13 @@
 - **分隔島植栽（2026/12/13）**：支線與工學院分隔島的花叢／灌木都由 `Assets/Editor/CampusAvenueBuilder.Planting.cs` 的 `PlantBed` 產生：照分隔島形狀堆一個中間高、邊緣貼齊路緣、兩端收尖、有起伏的土堆，表面插滿方向不一的葉片卡（程式畫的半透明葉叢貼圖 `Assets/Materials/Campus/Textures/PlantLeaves.png`，Alpha Clip、雙面），支線的花叢另外撒小黃花卡（`PlantFlower.png`）。樣式 `FlowerBed`（支線：高 0.4 m、每平方公尺 60 張葉片、170 朵花）、`ShrubBed`（工學院：0.72 m、30 張、沒有花）。材質 `Assets/Materials/Campus/CampusPlant_Inner.mat`、`CampusPlant_Leaves.mat`、`CampusPlant_LeavesLight.mat`、`CampusPlant_Flower.mat`；貼圖和材質只在不存在時建立，要改顏色或圖案先刪掉再重建。三角形數：支線兩側約 12.7 萬、工學院約 11.4 萬，WebGL 太重時先降低 `FlowerBed`／`ShrubBed` 的 cards、flowers。原本的 `CampusHedge_IsleGreen`、`CampusHedge_YellowFlower`、`CampusHedge_FreshGreen`、`CampusHedge_DarkGreen` 材質已不再使用（保留，沒有刪除）
 - 「公車專用」「自行車專用」「慢」用 TextMeshPro，字型是另一個子集 `Assets/Fonts/NotoSansTC-Bold-Road.otf`（「公車專用慢停自行」），新增路面字要重新擷取這個子集（`pyftsubset NotoSansTC-Bold.otf --text="<全部的字>" --layout-features='*'`），工具發現圖集缺字時會重填圖集並保留原有的字
 
+## 橋頭至資工館植栽
+
+- 依 `Reference/` 2026/12/14 01:25～01:34 的街景、空拍和 Unity 範圍截圖配置。從寧靜湖北橋頭東側林地，經校內東支線、管理學院南彎、工學院東側道路，到資工館與工二館。保留原本的道路、分隔島、停車格及樹林。植栽帶的位置依現有模型估算，林緣以高低灌木表現，沒有改變地形。
+- 場景沿用 `CampusAvenueMarkings`，其下的 `Assets/Prefabs/CampusRoutePlanting.prefab` 為獨立巢狀 Prefab。打開主場景、退出播放模式，執行 **Tools → 校園 → 只重建橋頭至資工館植栽**。這會更新該植栽 Prefab 和其樹穴、灌木與花叢網格，保留其他道路內容，不儲存主場景。移動工學院模型後，先重建道路，然後再重建植栽、更新街道物件碰撞及檢查邊界。
+- `Assets/Editor/CampusAvenueBuilder.RoutePlanting.cs` 在 `engBuilding` 座標系按地面碰撞體、樹距和開口配置，從既有分隔島葉面取樣附加小黃花。修改配置請改此檔，重建時會替換植栽 Prefab 內的物件。`Assets/Editor/TreeBuilder.Route.cs` 產生開展樹冠、花樹、幼樹、林下灌木四款模型，共用樹幹和葉片著色器，各有三級 LOD 及樹幹碰撞。花樹的粉紅花簇使用程式繪製的 `Assets/Trees/Textures/CampusBloom.png`。模型已存在時沿用，更新樹形可在 Editor 呼叫 `TreeBuilder.RouteTree(form, rebuild: true)`。
+- `RouteGarden.Grow` 將植栽分為 10 區，林下植被再按 11 條植栽帶分開取亂數。`Area` 的兩個起始值分別是原版亂數抽取次數和先前樹木總數，用來重現既有位置、樹種與編號。修改單一區域時保留其他區的起始值。相鄰區域仍共用樹距檢查，避免樹幹重疊。
+
 ## 校園物件貼地（2026/12/10）
 
 - 校園產生器（`CCU_Gate_Additions`、`CCU_CampusBridge_Additions`）做的人行道、廣場是**沒有厚度的平面**，浮在草地上方 0.15–0.24 m，從車道或草地看得到底下的空隙；大道的樹座（`Closed_Tree_Pit`，由合併網格 `Campus_Landscape_Baked_3` 畫出來）、活動中心旁的樹座（`Stone_Tree_Pit`）、大道路邊綠籬（`Campus_Roadside_Hedge`）也懸空約 13 cm

@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Tree_CampusUnderstory_Bark
+  m_Shader: {fileID: 4800000, guid: f03cb38ca736d4befa0851ac30b48400, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: a9263ee24df7e4270a7e0b91df1c48ba, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: fea4cdd22f1a1461e86af044c028141e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AOStrength: 0.8
+    - _BumpScale: 1
+    - _ColorVariation: 0.5
+    - _ShapeVariation: 1
+    - _WindSpeed: 1
+    - _WindStrength: 1
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _CrownCenter: {r: 0, g: 2.05, b: 0, a: 0}
+    - _CrownRadius: {r: 2.54, g: 1.95, b: 2.42, a: 0}
+    - _TintA: {r: 1.05, g: 1, b: 0.95, a: 1}
+    - _TintB: {r: 0.9, g: 0.92, b: 0.95, a: 1}
+    - _WindDirection: {r: 0.8, g: 0, b: 0.6, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
