@@ -746,9 +746,9 @@ public partial class TrafficSystem : MonoBehaviour
         if (snap) return Vector3.zero;
         bool aura = PlayerStats.Has(TreasureAbility.MosesAura);
         Vector3 target = Vector3.zero;
+        Vector3 delta = position - playerPos;
         if (aura || (!pedestrian && DeliveryHorn.Active))
         {
-            Vector3 delta = position - playerPos;
             float radius = aura ? 18f : PlayerStats.HornPushDistance;
             if (delta.sqrMagnitude < radius*radius && (aura || Vector3.Dot(delta,playerFwd)>0))
             {
@@ -756,6 +756,13 @@ public partial class TrafficSystem : MonoBehaviour
                 float lateral = Vector3.Dot(delta,right);
                 target = right * (Mathf.Sign(lateral) * Mathf.Max(0, 2.8f - Mathf.Abs(lateral)));
             }
+        }
+        // 冰美式: a vehicle the horn moved stays aside until the bike is past it (4 m behind) or far away, instead of
+        // swinging back into the bike's way 1.5 s after the honk
+        else if (!pedestrian && previous != Vector3.zero && PlayerStats.Has(TreasureAbility.HornPush))
+        {
+            float hold = PlayerStats.HornPushDistance + 5f;
+            if (delta.sqrMagnitude < hold*hold && Vector3.Dot(delta,playerFwd) > -4f) target = previous;
         }
         return Vector3.MoveTowards(previous,target,Time.deltaTime * (target == Vector3.zero ? 2 : 8));
     }

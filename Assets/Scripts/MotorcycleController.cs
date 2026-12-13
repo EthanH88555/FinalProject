@@ -4,8 +4,9 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Arcade scooter for the delivery rider, seen from the rider's eyes.
-/// W / Up / right trigger = throttle, S / Down / Space / left trigger = brake (hold when stopped to roll back),
+/// W / Up / right trigger = throttle, S / Down / left trigger = brake (hold when stopped to roll back),
 /// A D / Left Right / left stick = steer, mouse / right stick = look around, C = look straight ahead.
+/// Space (or H / gamepad west) is the horn, in DeliveryHorn; it was a second brake key before 2026/12/13.
 /// Esc opens the pause menu (or just releases the cursor without one), left click locks it again.
 /// Treasures change top speed, acceleration, steering and the hitbox through PlayerStats.
 /// </summary>
@@ -343,7 +344,7 @@ public class MotorcycleController : MonoBehaviour
         if (kb != null)
         {
             if (kb.wKey.isPressed || kb.upArrowKey.isPressed) throttleInput = 1f;
-            if (kb.sKey.isPressed || kb.downArrowKey.isPressed || kb.spaceKey.isPressed) brakeInput = 1f;
+            if (kb.sKey.isPressed || kb.downArrowKey.isPressed) brakeInput = 1f;
             if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) steerInput += 1f;
             if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) steerInput -= 1f;
         }

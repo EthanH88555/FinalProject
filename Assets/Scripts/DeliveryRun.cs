@@ -33,6 +33,11 @@ public sealed class DeliveryRun : MonoBehaviour
     public static bool ShouldFreezeGameplay =>
         Instance != null && (Instance.Phase != "Playing" || PauseMenu.IsPaused);
 
+    /// <summary>A card is on screen (order, tutorial, cleared, failed, won): the engine goes quiet. Not the 3-2-1
+    /// countdown, where it keeps running for the start.</summary>
+    public static bool ShowingCard =>
+        Instance != null && Instance.Phase != "Playing" && Instance.Phase != "Countdown";
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => Instance = null;
 
@@ -391,8 +396,9 @@ public sealed class DeliveryRun : MonoBehaviour
     /// <summary>Time limit of the current stage (also after it is cleared, for the result card).</summary>
     public float Duration => DurationFor(Stage);
 
-    // 2026/12/13 group decision: 40 / 20 / 45 s (level 3 first 30 s, raised since its 629 m take about 40 s flat out)
-    static float DurationFor(int stage) => stage == 1 ? 40f : stage == 2 ? 20f : 45f;
+    // 2026/12/13 group decision: 40 / 25 / 45 s (level 2 first 20 s; level 3 first 30 s, raised since its 629 m take
+    // about 40 s flat out)
+    static float DurationFor(int stage) => stage == 1 ? 40f : stage == 2 ? 25f : 45f;
 
     public static void RefreshGameplayTimeScale()
     {

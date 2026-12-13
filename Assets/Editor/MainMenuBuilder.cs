@@ -45,10 +45,11 @@ public static class MainMenuBuilder
     static readonly (string action, string keys, string pad)[] Controls =
     {
         ("油門", "W / ↑", "RT"),
-        ("煞車／倒退", "S / ↓ / 空白鍵", "LT"),
+        ("煞車／倒退", "S / ↓", "LT"),
         ("轉向", "A D / ← →", "左搖桿"),
         ("轉頭看", "滑鼠", "右搖桿"),
         ("視角回正", "C", "—"),
+        ("喇叭", "空白鍵 / H", "X"),   // 2026/12/13: Space moved from brake to the horn
         ("暫停選單", "Esc", "Start"),
     };
 
@@ -354,7 +355,7 @@ public static class MainMenuBuilder
         var resume = MakeButton(pausePage, "繼續騎車", primary: true, width: -1);
         var controls = MakeButton(pausePage, "操作說明", width: -1);
         var settings = MakeButton(pausePage, "設定", width: -1);
-        var title = MakeButton(pausePage, "退出", width: -1); // back to the title screen
+        var title = MakeButton(pausePage, "回遊戲大廳", width: -1); // back to the title screen (was 退出 before 2026/12/13)
         On(resume, pause.Resume);
         On(controls, pause.ShowControls);
         On(settings, pause.ShowSettings);

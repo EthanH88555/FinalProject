@@ -72,7 +72,7 @@ public static class TreasureBuilder
             e => { e.speed = 20; e.duration = TimeA; }),
         Make("L1_B_IcedAmericano", 1, TreasureTier.B, "民雄星巴克的冰美式", "移動速度 +10%，按喇叭時前方 15 公尺內的車輛會往旁邊讓開，持續 10 秒",
             e => { e.speed = 10; e.abilities = TreasureAbility.HornPush; e.hornPushDistance = 15f; e.duration = TimeB; }),
-        Make("L1_B_TaroBalls", 1, TreasureTier.B, "照記芋圓", "撞到時有機率撞開、不扣外送，第 5 次一定撞開",
+        Make("L1_B_TaroBalls", 1, TreasureTier.B, "照記芋圓", "碰撞時有機率不扣外送，機率累加，第 5 次必定觸發",
             e => { e.obstacleBounce = 20; e.obstacleBounceStep = 20; }),
         Make("L1_B_MeatBun", 1, TreasureTier.B, "羅記民雄肉包", "外送 +1",
             e => e.deliveries = 1),

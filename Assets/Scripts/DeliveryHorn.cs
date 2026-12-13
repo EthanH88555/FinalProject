@@ -1,7 +1,11 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// <summary>H or gamepad west. Only the coffee power-up makes the horn clear traffic. Also in 自由模式 (FreeRide).</summary>
+/// <summary>
+/// The horn: Space (user, 2026/12/13; H still works too) or gamepad west. Also in 自由模式 (FreeRide).
+/// With 民雄星巴克的冰美式 (TreasureAbility.HornPush) a honk makes the vehicles up to PlayerStats.HornPushDistance ahead
+/// move aside: TrafficSystem.MakeWay for the traffic, DeliveryTrafficEvents.ApplyTreasureYield for the event riders.
+/// </summary>
 public sealed class DeliveryHorn : MonoBehaviour
 {
     static float until;
@@ -31,8 +35,9 @@ public sealed class DeliveryHorn : MonoBehaviour
     {
         if (PauseMenu.IsPaused || DeliveryRun.ShouldFreezeGameplay || sound.isPlaying) return;
         if (!DeliveryRun.Instance && !GameMode.IsFree) return; // 自由模式 has no delivery run but keeps the horn
-        if (Keyboard.current?.hKey.wasPressedThisFrame != true &&
-            Gamepad.current?.buttonWest.wasPressedThisFrame != true) return;
+        var kb = Keyboard.current;
+        bool pressed = kb != null && (kb.spaceKey.wasPressedThisFrame || kb.hKey.wasPressedThisFrame);
+        if (!pressed && Gamepad.current?.buttonWest.wasPressedThisFrame != true) return;
         sound.Play();
         if (PlayerStats.Has(TreasureAbility.HornPush)) until = Time.time + 1.5f;
     }

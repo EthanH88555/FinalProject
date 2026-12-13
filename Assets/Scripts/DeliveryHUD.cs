@@ -26,7 +26,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     Texture2D corners, gradient, discTexture, thinTexture, thickTexture;
     Sprite disc, thinRing, thickRing;
     RectTransform overlay, ride, meals, modal, toast;
-    TMP_Text destination, clock, countdown, title, body, caption, action, notice, damage, empty;
+    TMP_Text destination, clock, countdown, title, body, action, notice, damage, empty;
     Button button, firedButton, selected;
     RectTransform card, fired;
     GameObject timeUp, mealsShort;
@@ -249,17 +249,14 @@ public sealed class DeliveryHUD : MonoBehaviour
         Label(gauge,"Unit",Mid,0,-36,120,26,18,Grey,"km/h");
     }
 
-    // Laid out like the pause menu's card: eyebrow, title, red rule, text, then the main button across the card.
-    // Laid out like the pause menu's card: eyebrow, title, red rule, text, then the main button across the card.
+    // Laid out like the pause menu's card: title, red rule, text, then the main button across the card. No eyebrow
+    // (「中正外送 / 起點 > 終點」) since 2026/12/13: the user had it taken off every card.
     void BuildMenu()
     {
         modal = Full(overlay,"Intermission");
         dim = Paint(modal,Dim);
         dim.raycastTarget = true;
         card = MakeCard(modal,"Card",760,TextAnchor.UpperLeft);
-        caption = Label(card,"Eyebrow",Mid,0,0,0,0,22,Red,"",TextAlignmentOptions.Left);
-        caption.characterSpacing = 6;
-        Fill(caption.rectTransform);
         title = Label(card,"Title",Mid,0,0,0,0,56,Green,"",TextAlignmentOptions.Left);
         title.characterSpacing = 2;
         Fill(title.rectTransform);
@@ -389,7 +386,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         if (!run || PauseMenu.IsPaused || lastFrame == Time.frameCount || !modal.gameObject.activeSelf) return;
         lastFrame = Time.frameCount;
         if (phase == "Failed") BackToTitle();
-        else if (phase == "Won") run.Restart();
+        else if (phase == "Won") BackToTitle();   // 回遊戲大廳 (user, 2026/12/13; was 再送一趟 = restart)
         else run.Advance();
     }
 
@@ -422,19 +419,17 @@ public sealed class DeliveryHUD : MonoBehaviour
         selected = fail ? firedButton : button;
         timeUp.SetActive(fail && run.Remaining <= 0);
         mealsShort.SetActive(fail && run.Remaining > 0);
-        caption.text = "中正外送   /   " + Stops[stage-1] + "   >   " + Stops[stage];
         title.color = Green;
         switch (phase)
         {
             case "Order":
-                caption.text = "中正外送   /   新訂單";
                 title.text = "萊爾富  >  資工館";
                 body.text = "帶上 10 份餐點，沿紅線前往圓環。\n再經活動中心，送到資工館。\n<color=" + Accent + ">後兩站抵達時都要保有至少 6 份。</color>";
                 action.text = "接受訂單";
                 break;
             case "Tutorial":
                 title.text = "準備上路";
-                body.text = "W / S   加速與煞車      A / D   轉向\n滑鼠轉頭      C 回正      H 喇叭      Esc 暫停\n閃避人車，撿起禮物盒，騎進光圈即可抵達。";
+                body.text = "W / S   加速與煞車      A / D   轉向\n滑鼠轉頭      C 回正      空白鍵 喇叭      Esc 暫停\n閃避人車，撿起禮物盒，騎進光圈即可抵達。";
                 action.text = "出發";
                 break;
             case "Cleared":
@@ -447,7 +442,7 @@ public sealed class DeliveryHUD : MonoBehaviour
             case "Won":
                 title.text = "外送完成！";
                 body.text = $"已將 <color={Accent}>{PlayerStats.Deliveries} 份</color> 餐點送達資工館。\n辛苦了，準時送達！";
-                action.text = "再送一趟";
+                action.text = "回遊戲大廳";
                 break;
         }
         MenuInput.SelectFirst(selected);
