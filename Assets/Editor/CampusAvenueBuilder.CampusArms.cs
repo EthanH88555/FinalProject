@@ -52,19 +52,17 @@ public static partial class CampusAvenueBuilder
         var soil = LoadMaterial("Assets/Materials/Campus/CampusBed_Soil.mat");
         Material yellowBand = RefugeIsland.Yellow(), blackBand = RefugeIsland.Black();
         var isles = new MB();
+        var paint = new MB();
         var group = Child(root, "校內支線分隔島");
         var markers = Child(group, "警示標記");
         var markerMesh = StoreMesh("CampusArmIslandMarker", MarkerMesh());
-        var markerMats = new[]
-        {
-            LoadMaterial("Assets/CCU_Gate_Additions/EntranceRefit/Materials/Lamp_Silver.mat"), yellowBand, blackBand,
-        };
+        var markerMats = MarkerMaterials();
         int markerCount = 0;
 
         foreach (int s in new[] { -1, 1 })
         {
             var rng = new System.Random(s > 0 ? 7321 : 1913);
-            var shrubs = new Solid(3);
+            var shrubs = new Solid(4);
             foreach (int side in new[] { -1, 1 })
                 foreach (var (u0, u1) in IsleRuns())
                 {
@@ -86,6 +84,15 @@ public static partial class CampusAvenueBuilder
                     }
                     isles.Flat(soil, i, IsleH - .03f);
 
+                    // a yellow line painted on the road round the island, 0.3 m off its kerb (as in the photos)
+                    var ring0 = Stadium(u0, u1, cm, r + IsleLineGap, out _).Select(p => Arm(s, p.x, p.y)).ToList();
+                    var ring1 = Stadium(u0, u1, cm, r + IsleLineGap + IsleLineWidth, out _).Select(p => Arm(s, p.x, p.y)).ToList();
+                    for (int k = 0; k < ring0.Count; k++)
+                    {
+                        int k1 = (k + 1) % ring0.Count;
+                        paint.Flat(yellow, new List<Vector2> { ring0[k], ring0[k1], ring1[k1], ring1[k] });
+                    }
+
                     // a diamond marker just in from each tip, facing along the arm
                     foreach (float u in new[] { u0 + .55f, u1 - .55f })
                     {
@@ -104,27 +111,29 @@ public static partial class CampusAvenueBuilder
                         go.isStatic = true;
                     }
 
-                    // low shrubs packed along the middle of the divider, clear of the painted ends: mostly green and
-                    // covered in small yellow flowers as in the photos, now and then a run of golden-leaved ones
-                    int run = 0; bool gold = false;
-                    for (float u = u0 + 1.3f + R(rng, 0f, .2f); u < u1 - 1.3f; u += R(rng, .42f, .56f))
-                    {
-                        if (run-- <= 0) { gold = !gold && rng.NextDouble() < .3; run = gold ? (int)R(rng, 3f, 6f) : (int)R(rng, 8f, 20f); }
-                        float br = R(rng, .34f, .46f), h = R(rng, .34f, .5f);
-                        var p = Arm(s, u, cm + R(rng, -.08f, .08f));
-                        Bush(shrubs, gold ? 1 : 0, Point(p.x, p.y, IsleH - .03f), br, h, rng, gold ? 0 : (int)R(rng, 16f, 24f), 2);
-                    }
+                    // the bed inside the kerb: creeping daisy from kerb to kerb, dotted with small yellow flowers
+                    // (PlantBed), the same end centres as the kerb's inner ring
+                    var a0 = Arm(s, u0, cm);
+                    var a1 = Arm(s, u1, cm);
+                    Vector2 w0 = World(a0.x, a0.y), w1 = World(a1.x, a1.y);
+                    PlantBed(shrubs, (w0 + w1) / 2f, (w1 - w0).normalized, (u1 - u0) / 2f - IsleRim, r - IsleRim,
+                             Point(a0.x, a0.y, IsleH - .03f).y, FlowerBed, rng);
                 }
             var mesh = shrubs.ToMesh(s < 0 ? "CampusArmShrubs_W" : "CampusArmShrubs_E");
-            SetMesh(group, s < 0 ? "植栽_西側支線" : "植栽_東側支線", mesh.name, mesh, new[]
-            {
-                CampusMat("CampusHedge_IsleGreen", new Color(.2f, .36f, .1f)),
-                LoadMaterial("Assets/Materials/Campus/CampusHedge_Golden.mat"),
-                CampusMat("CampusHedge_YellowFlower", new Color(.96f, .76f, .1f)),
-            }, collider: false);
+            SetMesh(group, s < 0 ? "植栽_西側支線" : "植栽_東側支線", mesh.name, mesh, BedMaterials(), collider: false);
         }
         SetMesh(group, "分隔島", "CampusArmIslands", isles, collider: true);
+        SetMesh(group, "黃線", "CampusArmIsleLines", paint);
     }
+
+    // the yellow line round every island: this far off the kerb, this wide
+    const float IsleLineGap = .3f, IsleLineWidth = .12f;
+
+    // the island-end marker's materials: white, yellow, black (MarkerMesh)
+    static Material[] MarkerMaterials() => new[]
+    {
+        CampusMat("CampusMarker_White", new Color(.9f, .9f, .88f)), RefugeIsland.Yellow(), RefugeIsland.Black(),
+    };
 
     static float R(System.Random rng, float lo, float hi) => lo + (float)rng.NextDouble() * (hi - lo);
 
@@ -244,6 +253,7 @@ public static partial class CampusAvenueBuilder
     sealed class Solid
     {
         public readonly List<Vector3> v = new(), n = new();
+        public readonly List<Vector2> uv = new();
         public readonly List<int>[] t;
         public Solid(int materials) => t = Enumerable.Range(0, materials).Select(_ => new List<int>()).ToArray();
 
@@ -254,14 +264,15 @@ public static partial class CampusAvenueBuilder
             t[sub].AddRange(new[] { a, b, c });
         }
 
-        public int Add(Vector3 p, Vector3 normal) { v.Add(p); n.Add(normal); return v.Count - 1; }
+        public int Add(Vector3 p, Vector3 normal) => Add(p, normal, Vector2.zero);
+        public int Add(Vector3 p, Vector3 normal, Vector2 texcoord) { v.Add(p); n.Add(normal); uv.Add(texcoord); return v.Count - 1; }
 
         public Mesh ToMesh(string name)
         {
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
             mesh.SetVertices(v);
             mesh.SetNormals(n);
-            mesh.SetUVs(0, new Vector2[v.Count]);
+            mesh.SetUVs(0, uv);
             mesh.subMeshCount = t.Length;
             for (int i = 0; i < t.Length; i++) mesh.SetTriangles(t[i], i);
             mesh.RecalculateBounds();
@@ -269,21 +280,30 @@ public static partial class CampusAvenueBuilder
         }
     }
 
-    // The yellow diamond on a post at the dividers' ends, in its own frame (z = along the arm, both faces the same):
-    // a 1.05 m silver post, a 0.46 m yellow diamond with four black dots. Materials: post, yellow, black.
+    // The marker at the islands' ends, as in the photos, in its own frame (z = along the road, both faces the same): a
+    // black diamond board (0.46 m tip to tip) with nine round yellow reflectors, on a post painted in black and white
+    // bands, a round yellow reflector at its foot. Materials: white, yellow, black (MarkerMaterials).
     static Mesh MarkerMesh()
     {
         var m = new Solid(3);
         const int sides = 8;
-        const float pr = .035f, top = 1.05f, cy = .8f, half = .23f, face = .045f, dot = .045f, dotOff = .1f;
+        const float pr = .035f, top = 1.05f, cy = .8f, half = .23f, face = .03f, band = .13f;
+        const float dot = .04f, dotStep = .1f / 1.41421356f, foot = .13f, footR = .05f;
         for (int i = 0; i < sides; i++)
         {
             float a0 = i * Mathf.PI * 2f / sides, a1 = (i + 1) * Mathf.PI * 2f / sides;
             Vector3 d0 = new(Mathf.Cos(a0), 0f, Mathf.Sin(a0)), d1 = new(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
-            int p0 = m.Add(d0 * pr, d0), p1 = m.Add(d1 * pr, d1), p2 = m.Add(d1 * pr + Vector3.up * top, d1), p3 = m.Add(d0 * pr + Vector3.up * top, d0);
-            m.Tri(0, p0, p1, p2, d0 + d1); m.Tri(0, p0, p2, p3, d0 + d1);
+            // the post in bands from the ground up: black, white, black, ...
+            for (int k = 0; k * band < top; k++)
+            {
+                float y0 = k * band, y1 = Mathf.Min(top, (k + 1) * band);
+                int sub = k % 2 == 0 ? 2 : 0;
+                int p0 = m.Add(d0 * pr + Vector3.up * y0, d0), p1 = m.Add(d1 * pr + Vector3.up * y0, d1),
+                    p2 = m.Add(d1 * pr + Vector3.up * y1, d1), p3 = m.Add(d0 * pr + Vector3.up * y1, d0);
+                m.Tri(sub, p0, p1, p2, d0 + d1); m.Tri(sub, p0, p2, p3, d0 + d1);
+            }
             int c = m.Add(Vector3.up * top, Vector3.up), q0 = m.Add(d0 * pr + Vector3.up * top, Vector3.up), q1 = m.Add(d1 * pr + Vector3.up * top, Vector3.up);
-            m.Tri(0, c, q0, q1, Vector3.up);
+            m.Tri(2, c, q0, q1, Vector3.up);
         }
         void Diamond(int sub, float x, float y, float r, float z)
         {
@@ -292,11 +312,26 @@ public static partial class CampusAvenueBuilder
                 c = m.Add(new Vector3(x, y - r, z), nz), d = m.Add(new Vector3(x - r, y, z), nz);
             m.Tri(sub, a, b, c, nz); m.Tri(sub, a, c, d, nz);
         }
+        void Disc(int sub, float x, float y, float r, float z)
+        {
+            var nz = new Vector3(0f, 0f, Mathf.Sign(z));
+            int centre = m.Add(new Vector3(x, y, z), nz);
+            for (int k = 0; k < 10; k++)
+            {
+                float t0 = k * Mathf.PI / 5f, t1 = (k + 1) * Mathf.PI / 5f;
+                int e0 = m.Add(new Vector3(x + r * Mathf.Cos(t0), y + r * Mathf.Sin(t0), z), nz);
+                int e1 = m.Add(new Vector3(x + r * Mathf.Cos(t1), y + r * Mathf.Sin(t1), z), nz);
+                m.Tri(sub, centre, e0, e1, nz);
+            }
+        }
         foreach (float z in new[] { face, -face })
         {
-            Diamond(1, 0f, cy, half, z);
-            foreach (var (x, y) in new[] { (dotOff, 0f), (-dotOff, 0f), (0f, dotOff), (0f, -dotOff) })
-                Diamond(2, x, cy + y, dot, z + Mathf.Sign(z) * .002f);
+            Diamond(2, 0f, cy, half, z);
+            // nine reflectors on a grid turned 45° with the board
+            for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                    Disc(1, (i - j) * dotStep, cy + (i + j) * dotStep, dot, z + Mathf.Sign(z) * .002f);
+            Disc(1, 0f, foot, footR, Mathf.Sign(z) * (pr + .004f));
         }
         // the board's thin edges, so it doesn't vanish seen side on
         var e = new[] { new Vector2(0f, half), new Vector2(half, 0f), new Vector2(0f, -half), new Vector2(-half, 0f) };
@@ -306,7 +341,7 @@ public static partial class CampusAvenueBuilder
             var outward = new Vector3((p.x + q.x) / 2f, (p.y + q.y) / 2f, 0f).normalized;
             int a = m.Add(new Vector3(p.x, cy + p.y, face), outward), b = m.Add(new Vector3(q.x, cy + q.y, face), outward),
                 c = m.Add(new Vector3(q.x, cy + q.y, -face), outward), d = m.Add(new Vector3(p.x, cy + p.y, -face), outward);
-            m.Tri(1, a, b, c, outward); m.Tri(1, a, c, d, outward);
+            m.Tri(2, a, b, c, outward); m.Tri(2, a, c, d, outward);
         }
         return m.ToMesh("CampusArmIslandMarker");
     }
@@ -323,79 +358,5 @@ public static partial class CampusAvenueBuilder
         mat.enableInstancing = true;
         AssetDatabase.CreateAsset(mat, path);
         return mat;
-    }
-
-    static Vector3[] icoV; static int[] icoT;
-
-    // a lumpy dome of leaves (an icosphere squashed onto the soil), with small yellow flowers on its upper half
-    // (the same shrub as CampusFrontageBuilder's planting beds)
-    static void Bush(Solid m, int sub, Vector3 foot, float r, float h, System.Random rng, int flowers, int flowerSub)
-    {
-        if (icoV == null) Icosphere(out icoV, out icoT);
-        int k = m.v.Count;
-        float seed = (float)rng.NextDouble() * 100f;
-        foreach (var d in icoV)
-        {
-            float lump = 1f + .16f * Mathf.Sin(d.x * 5.1f + seed) * Mathf.Cos(d.z * 4.3f + seed * .7f) + .1f * Mathf.Sin(d.y * 7f + seed)
-                         + .12f * ((float)rng.NextDouble() - .5f);
-            float y = d.y < -.3f ? -.3f : d.y;
-            m.Add(foot + new Vector3(d.x * r * lump, (y + .3f) / 1.3f * h, d.z * r * lump), new Vector3(d.x, Mathf.Max(d.y, .1f) + .3f, d.z).normalized);
-        }
-        foreach (int t in icoT) m.t[sub].Add(k + t);
-        for (int f = 0; f < flowers; f++)
-        {
-            float az = (float)rng.NextDouble() * Mathf.PI * 2f, el = .25f + (float)rng.NextDouble() * 1.1f;
-            var dir = new Vector3(Mathf.Cos(az) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(az) * Mathf.Cos(el));
-            var p = foot + new Vector3(dir.x * r * 1.03f, (dir.y + .3f) / 1.3f * h * 1.03f, dir.z * r * 1.03f);
-            Octa(m, flowerSub, p, .036f + (float)rng.NextDouble() * .022f);
-        }
-    }
-
-    static void Octa(Solid m, int sub, Vector3 c, float s)
-    {
-        var axes = new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
-        int k = m.v.Count;
-        foreach (var a in axes) m.Add(c + a * s, a);
-        int[] faces = { 0, 2, 4, 2, 1, 4, 1, 3, 4, 3, 0, 4, 2, 0, 5, 1, 2, 5, 3, 1, 5, 0, 3, 5 };
-        for (int i = 0; i < faces.Length; i += 3)
-            m.Tri(sub, k + faces[i], k + faces[i + 1], k + faces[i + 2],
-                m.v[k + faces[i]] + m.v[k + faces[i + 1]] + m.v[k + faces[i + 2]] - 3f * c);
-    }
-
-    static void Icosphere(out Vector3[] v, out int[] t)
-    {
-        float p = (1f + Mathf.Sqrt(5f)) / 2f;
-        var vs = new List<Vector3>
-        {
-            new(-1, p, 0), new(1, p, 0), new(-1, -p, 0), new(1, -p, 0), new(0, -1, p), new(0, 1, p),
-            new(0, -1, -p), new(0, 1, -p), new(p, 0, -1), new(p, 0, 1), new(-p, 0, -1), new(-p, 0, 1),
-        };
-        for (int i = 0; i < vs.Count; i++) vs[i] = vs[i].normalized;
-        int[] f =
-        {
-            0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
-            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
-        };
-        var mid = new Dictionary<long, int>();
-        int Mid(int a, int b)
-        {
-            long key = Mathf.Min(a, b) * 1000L + Mathf.Max(a, b);
-            if (mid.TryGetValue(key, out int m)) return m;
-            vs.Add(((vs[a] + vs[b]) / 2f).normalized);
-            return mid[key] = vs.Count - 1;
-        }
-        var tris = new List<int>();
-        for (int i = 0; i < f.Length; i += 3)
-        {
-            int a = f[i], b = f[i + 1], c = f[i + 2], ab = Mid(a, b), bc = Mid(b, c), ca = Mid(c, a);
-            tris.AddRange(new[] { a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca });
-        }
-        v = vs.ToArray();
-        for (int i = 0; i < tris.Count; i += 3)
-        {
-            var nrm = Vector3.Cross(v[tris[i + 1]] - v[tris[i]], v[tris[i + 2]] - v[tris[i]]);
-            if (Vector3.Dot(nrm, v[tris[i]]) < 0f) (tris[i + 1], tris[i + 2]) = (tris[i + 2], tris[i + 1]);
-        }
-        t = tris.ToArray();
     }
 }

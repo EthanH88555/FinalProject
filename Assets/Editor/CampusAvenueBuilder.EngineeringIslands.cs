@@ -9,6 +9,10 @@ using UnityEngine;
 /// and 04:21): a low grey concrete kerb packed with dense green shrubs, and a row of tall trees along the middle that
 /// shade the road.
 ///
+/// The kerbs' ends are painted in yellow and black bands with a black diamond marker (nine yellow reflectors) on a post
+/// at each tip, and the bed holds dense green shrubs (PlantBed), after the 2010 Street View photos of the campus roads
+/// (2026/12/13 23:07–23:15); a yellow line round each strip is painted with the road's markings (EngineeringMarkings).
+///
 /// The strips keep the model's own footprints (its 圓柱體 kerbs: 2 m wide, 42 or 62 m long with round ends, in pairs
 /// 11 m apart either side of the 9 m road), read from the scene's engBuilding every time, so they follow the model if
 /// it moves. The model's strips themselves (every 圓柱體: kerbs and soil tops) are switched off in the scene, not
@@ -19,8 +23,7 @@ public static partial class CampusAvenueBuilder
 {
     const string EngRootName = "engBuilding", EngStripPrefix = "圓柱體";
     const float EngRim = .15f, EngSoilDrop = .03f;           // the kerb top's width; the soil this far below it
-    const float EngShrubEnd = .9f;                            // shrubs stop this far in from a tip
-    const float EngBlockH = 1f;                               // the invisible block over each bed
+        const float EngBlockH = 1f;                               // the invisible block over each bed
     const float EngTreeEvery = 8.5f, EngTreeEnd = 2.6f;       // trees: about this far apart, the end ones this far from a tip
     const string TreePrefabPath = "Assets/Prefabs/Tree.prefab";
 
@@ -61,23 +64,29 @@ public static partial class CampusAvenueBuilder
     }
 
     // the strip's outline at radius r round the same two end centres, going round (world xz); the same number of
-    // points for any r, so the kerb's outer and inner rings line up
+    // points for any r, so the kerb's outer and inner rings line up. Points on the straight sides where the painted
+    // bands at the ends meet (every IsleBand from a tip, IsleBands of them), so the bands end there.
     static List<Vector2> EngOutline(EngStrip s, float r)
     {
         const int arc = 12;
         var n = new Vector2(-s.d.y, s.d.x);
         Vector2 a = s.c - s.d * (s.half - s.r), b = s.c + s.d * (s.half - s.r);
+        var edges = Enumerable.Range(1, IsleBands).Select(k => s.half - k * IsleBand).Where(u => u < s.half - s.r - .01f && u > 0f).ToList();
         var pts = new List<Vector2>();
         for (int k = 0; k <= arc; k++)
         {
             float t = Mathf.PI / 2f + Mathf.PI * k / arc;     // round the a end: +n side → tip → −n side
             pts.Add(a + (s.d * Mathf.Cos(t) + n * Mathf.Sin(t)) * r);
         }
+        foreach (float u in edges) pts.Add(s.c - s.d * u - n * r);
+        foreach (float u in Enumerable.Reverse(edges)) pts.Add(s.c + s.d * u - n * r);
         for (int k = 0; k <= arc; k++)
         {
             float t = -Mathf.PI / 2f + Mathf.PI * k / arc;    // round the b end: −n side → tip → +n side
             pts.Add(b + (s.d * Mathf.Cos(t) + n * Mathf.Sin(t)) * r);
         }
+        foreach (float u in edges) pts.Add(s.c + s.d * u + n * r);
+        foreach (float u in Enumerable.Reverse(edges)) pts.Add(s.c - s.d * u + n * r);
         return pts;
     }
 
@@ -94,10 +103,12 @@ public static partial class CampusAvenueBuilder
         var group = Child(root, "工學院分隔島");
         var kerb = LoadMaterial("Assets/Materials/Curb.mat");
         var soil = LoadMaterial("Assets/Materials/Campus/CampusBed_Soil.mat");
-        var isles = new Solid(2);
-        var shrubs = new[] { new Solid(3), new Solid(3) };   // the east road's, the south road's
+        var isles = new Solid(4);                             // kerb, soil, the ends' yellow and black bands
+        var shrubs = new[] { new Solid(4), new Solid(4) };   // the east road's, the south road's (BedMaterials)
         var rng = new System.Random(4211);
+        var plantRng = new System.Random(4212);               // the planting's own, so it doesn't move the trees
         var trees = new List<(Vector3 p, float yaw, float scale)>();
+        var marks = new List<(Vector3 p, Vector2 d)>();
 
         foreach (var s in strips)
         {
@@ -107,31 +118,25 @@ public static partial class CampusAvenueBuilder
             for (int k = 0; k < outer.Count; k++)
             {
                 int k1 = (k + 1) % outer.Count;
-                EngWall(isles, 0, outer[k], outer[k1], s.y0, top, s.c, true);
-                EngQuad(isles, 0, outer[k], outer[k1], inner[k1], inner[k], top);
+                // yellow and black bands, 0.5 m each from the tip, on the kerb's side and top near each end (as the
+                // crossroad arms' islands, after the 2010 photos)
+                float along = Mathf.Abs(Vector2.Dot((outer[k] + outer[k1]) / 2f - s.c, s.d));
+                float tipDist = s.half - along;
+                int sub = tipDist < IsleBand * IsleBands ? ((int)(tipDist / IsleBand) % 2 == 0 ? 2 : 3) : 0;
+                EngWall(isles, sub, outer[k], outer[k1], s.y0, top, s.c, true);
+                EngQuad(isles, sub, outer[k], outer[k1], inner[k1], inner[k], top);
                 EngWall(isles, 0, inner[k], inner[k1], soilY, top, s.c, false);
             }
+            foreach (float sign in new[] { -1f, 1f })
+                marks.Add((new Vector3(s.c.x + s.d.x * sign * (s.half - .55f), top, s.c.y + s.d.y * sign * (s.half - .55f)), s.d));
             int centre = isles.Add(new Vector3(s.c.x, soilY, s.c.y), Vector3.up);
             int first = isles.v.Count;
             foreach (var p in inner) isles.Add(new Vector3(p.x, soilY, p.y), Vector3.up);
             for (int k = 0; k < inner.Count; k++) isles.Tri(1, centre, first + k, first + (k + 1) % inner.Count, Vector3.up);
 
-            // dense shrubs filling the bed: smaller bushes zig-zagging from side to side, now and then a taller clump,
-            // the greens mixed in short runs (fresh, mid, dark) so the bed looks leafy rather than one hedge, as in the
-            // photo
+            // the bed: dense green shrubs from kerb to kerb, taller in places (PlantBed, no flowers), as the photo
+            PlantBed(shrubs[s.east ? 0 : 1], s.c, s.d, s.half - EngRim, s.r - EngRim, soilY, ShrubBed, plantRng);
             var n = new Vector2(-s.d.y, s.d.x);
-            float bed = s.r - EngRim;
-            int run = 0, sub = 0, side = 1;
-            for (float u = -s.half + EngShrubEnd + R(rng, 0f, .2f); u < s.half - EngShrubEnd; u += R(rng, .5f, .68f))
-            {
-                if (run-- <= 0) { double pick = rng.NextDouble(); sub = pick < .45 ? 0 : pick < .8 ? 1 : 2; run = (int)R(rng, 1f, 4f); }
-                side = -side;
-                float off = side * R(rng, .12f, .3f);
-                float br = Mathf.Min(R(rng, .42f, .6f), bed - Mathf.Abs(off) + .12f);
-                float h = rng.NextDouble() < .1 ? R(rng, .9f, 1.1f) : R(rng, .5f, .82f);
-                var p = s.c + s.d * u + n * off;
-                Bush(shrubs[s.east ? 0 : 1], sub, new Vector3(p.x, soilY, p.y), br, h, rng, 0, 0);
-            }
 
             // a row of trees along the middle
             float usable = 2f * (s.half - EngTreeEnd);
@@ -144,15 +149,25 @@ public static partial class CampusAvenueBuilder
             }
         }
 
-        SetMesh(group, "分隔島", "EngineeringIslands", isles.ToMesh("EngineeringIslands"), new[] { kerb, soil }, collider: true);
-        var greens = new[]
+        SetMesh(group, "分隔島", "EngineeringIslands", isles.ToMesh("EngineeringIslands"),
+                new[] { kerb, soil, RefugeIsland.Yellow(), RefugeIsland.Black() }, collider: true);
+        SetMesh(group, "植栽_東側道路", "EngineeringShrubs_E", shrubs[0].ToMesh("EngineeringShrubs_E"), BedMaterials(), collider: false);
+        SetMesh(group, "植栽_南側道路", "EngineeringShrubs_S", shrubs[1].ToMesh("EngineeringShrubs_S"), BedMaterials(), collider: false);
+
+        // the diamond marker 0.55 m in from every tip, facing along the road (inside the bed's block, so no collider)
+        var markerGroup = Child(group, "警示標記");
+        for (int i = markerGroup.childCount - 1; i >= 0; i--) Object.DestroyImmediate(markerGroup.GetChild(i).gameObject);
+        var markerMesh = StoreMesh("CampusArmIslandMarker", MarkerMesh());
+        var markerMats = MarkerMaterials();
+        for (int i = 0; i < marks.Count; i++)
         {
-            CampusMat("CampusHedge_FreshGreen", new Color(.27f, .44f, .12f)),
-            CampusMat("CampusHedge_IsleGreen", new Color(.2f, .36f, .1f)),
-            CampusMat("CampusHedge_DarkGreen", new Color(.12f, .25f, .07f)),
-        };
-        SetMesh(group, "植栽_東側道路", "EngineeringShrubs_E", shrubs[0].ToMesh("EngineeringShrubs_E"), greens, collider: false);
-        SetMesh(group, "植栽_南側道路", "EngineeringShrubs_S", shrubs[1].ToMesh("EngineeringShrubs_S"), greens, collider: false);
+            var go = new GameObject($"警示標記_{i + 1:D2}");
+            go.transform.SetParent(markerGroup, false);
+            go.transform.SetPositionAndRotation(marks[i].p, Quaternion.LookRotation(new Vector3(marks[i].d.x, 0f, marks[i].d.y)));
+            go.AddComponent<MeshFilter>().sharedMesh = markerMesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = markerMats;
+            go.isStatic = true;
+        }
 
         // a 1 m block over each bed (a box along it, an upright capsule round each end: the bed's own outline), so the
         // bike can't jump the 0.2 m kerb and ride through the shrubs (as the 大學路 planting beds)

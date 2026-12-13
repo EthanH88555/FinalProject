@@ -154,6 +154,9 @@ public static partial class CampusAvenueBuilder
             ArmHumps(root.transform);
             ArmSlowText(root.transform);
             EngineeringIslands(root.transform);
+            EngineeringMarkings(root.transform);
+            EngineeringParking(root.transform);
+            CsieSidewalks(root.transform);
             BrickEntrance(root.transform);
             BikeDirectionArrows(root.transform);
             BusShelter(root.transform);
@@ -275,7 +278,13 @@ public static partial class CampusAvenueBuilder
             int half = s;
             Rect(mb, white, XC + half * .3f, XC + half * (XHw - .3f), s * (near - .4f), s * near);
             var dir = new Vector2(0f, -s);   // (a, b) of the direction of travel
-            float u = near + 2f + 4.1f;
+            float u = ArmArrowBase;
+
+            // after the 2010 Street View photos (Reference/, 2026/12/13 23:07–23:15): at the crossing half way a stop line
+            // across each car lane before the hump (the islands stop well before it). The white X painted before them
+            // at first was taken out again (2026/12/14, asked for).
+            Rect(mb, white, XC - s * .15f, XC - s * (ArmIsle0 - .2f), s * (MidCw - MidCwHalf - .8f), s * (MidCw - MidCwHalf - .4f));
+            Rect(mb, white, XC + s * .15f, XC + s * (ArmIsle0 - .2f), s * (MidCw + MidCwHalf + .4f), s * (MidCw + MidCwHalf + .8f));
             // north of the crossroad is the brick pedestrian avenue: cars go straight or towards the gate (right from
             // the west arm, left from the east arm); bicycles also into the brick avenue from the east arm (right)
             ArrowShape(mb, new Vector2(XC + half * ArmCarLaneC, s * u), dir, true, s > 0, s < 0);
@@ -286,6 +295,9 @@ public static partial class CampusAvenueBuilder
             foreach (float u0 in ArmBikeIn) ArmBikeSymbol(mb, s, u0, -s);
         }
     }
+
+    // the arrows by the crossroad start here (u), behind 慢 before the hump
+    const float ArmArrowBase = 35.4f;
 
     // the side road by the gate: double yellow, edge lines and a stop line where it meets the avenue
     static void SideRoad(MB mb)
