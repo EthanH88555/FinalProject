@@ -12,7 +12,8 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
     MotorcycleController bike;
     TrafficLightController parkNorth;
 
-    enum EventKind
+    // internal so DeliveryRules can list the encounter schedule
+    internal enum EventKind
     {
         OncomingEBike,
         SuddenRightVehicle,
@@ -73,7 +74,7 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
 
         float progress = DeliveryRoute.Project(player.position, out float crossTrack);
         float speed = Mathf.Max(0, bike.SpeedKmh/3.6f);
-        if (crossTrack < 15 && speed > 1 && Time.time >= nextEncounter)
+        if (crossTrack < DeliveryRules.EncounterMaxCrossTrack && speed > 1 && Time.time >= nextEncounter)
         {
             for (int i = 0; i < schedule.Count; i++)
             {
@@ -81,20 +82,15 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
                 if (item == null) continue;
                 float distance = item.routeDistance-progress;
                 // A late approach or another encounter must never force a point-blank spawn.
-                if (distance < Mathf.Max(12, speed*1.5f)) { schedule[i] = null; continue; }
-                float approach = item.kind switch {
-                    EventKind.SlowBicyclePack => 4f,
-                    EventKind.PedestrianGroup => 3.3f,
-                    EventKind.RedLightRunner => 1.85f,
-                    EventKind.SuddenRightVehicle => 2.45f,
-                    _ => 2.2f
-                };
-                if (distance > Mathf.Max(19, speed*approach)) continue;
+                if (distance < Mathf.Max(DeliveryRules.EncounterMinLeadMetres, speed*DeliveryRules.EncounterMinLeadSeconds))
+                { schedule[i] = null; continue; }
+                float approach = DeliveryRules.EncounterApproachSeconds(item.kind);
+                if (distance > Mathf.Max(DeliveryRules.EncounterMinApproachMetres, speed*approach)) continue;
                 var point = RouteAt(DeliveryRoute.Points,item.routeDistance,out _);
                 if (Vector3.Dot(player.forward,point-player.position) <= 0) continue;
                 SpawnEncounter(item);
                 schedule[i] = null;
-                nextEncounter = Time.time + 3f;
+                nextEncounter = Time.time + DeliveryRules.EncounterCooldownSeconds;
                 break;
             }
         }
@@ -128,35 +124,20 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
 
     void BuildSchedule(int level)
     {
-        void Roll(EventKind kind, float metres, float chance)
+        // Slots, chances and positions are in DeliveryRules. Shennong slots are junction centres given as a z on the
+        // route's lane (x 7), projected onto the route here.
+        var slots = DeliveryRules.EncountersFor(level);
+        for (int i = 0; i < slots.Count; i++)
         {
-            if (random.NextDouble() < chance)
-                schedule.Add(new ScheduledEvent {kind = kind, routeDistance = metres});
+            var slot = slots[i];
+            float metres = slot.OnShennong
+                ? DeliveryRoute.Project(new Vector3(7,0,slot.Position), out _)
+                : slot.Position;
+            if (random.NextDouble() < slot.Chance)
+                schedule.Add(new ScheduledEvent {kind = slot.Kind, routeDistance = metres});
         }
         if (level == 1)
-        {
-            // The first two legs run along Shennong. Use real junction centres for crossing traffic.
-            float At(float z) => DeliveryRoute.Project(new Vector3(7,0,z), out _);
-            Roll(EventKind.PedestrianFromParkedVehicle, At(-189.5f), .60f);
-            Roll(EventKind.OncomingEBike, At(-135), .60f);
-            Roll(EventKind.RedLightRunner, At(-71), .50f);
-            Roll(EventKind.SuddenRightVehicle, At(0), .50f);
-            Roll(EventKind.UnsignalledTurn, At(81.5f), .50f);
-            Roll(EventKind.PedestrianFromMedian, At(128), .50f);
-            parkNorth = TrafficSystem.Instance.SignalNear(new Vector3(0,0,-71));
-        }
-        else if (level == 2)
-        {
-            Roll(EventKind.PedestrianGroup, 56, .80f);
-            Roll(EventKind.HighSpeedEBike, 111, .70f);
-            Roll(EventKind.PedestrianGroup, 168, .80f);
-            Roll(EventKind.HighSpeedEBike, 222, .70f);
-        }
-        else
-        {
-            Roll(EventKind.SlowBicyclePack, 37, .90f);
-            Roll(EventKind.SlowBicyclePack, 106, .90f);
-        }
+            parkNorth = TrafficSystem.Instance.SignalNear(new Vector3(0,0,DeliveryRules.RedLightJunctionZ));
     }
 
     void SpawnEncounter(ScheduledEvent item)
@@ -208,7 +189,7 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
         Vector3 start = anchor + forward * 30f + right * 7.5f;
         Vector3 merge = anchor + forward * 12f + right * 1.8f;
         Vector3 end = anchor - forward * 45f + right * 1.8f;
-        SpawnVehicle(parent, prefab, VehicleKind(prefab), new[] { start, merge, end }, kmh / 3.6f);
+        SpawnVehicle(parent, prefab, new[] { start, merge, end }, kmh / 3.6f);
     }
 
     void SpawnSuddenRight(Transform parent, Vector3 anchor, Vector3 forward, Vector3 right)
@@ -220,7 +201,7 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
         Vector3 approach = anchor - forward * 4f - right * 4f;
         Vector3 turn = anchor + right * 1.5f;
         Vector3 end = anchor + forward * 5f + right * 7f;
-        SpawnVehicle(parent, prefab, VehicleKind(prefab), new[] { start, approach, turn, end }, 25f / 3.6f);
+        SpawnVehicle(parent, prefab, new[] { start, approach, turn, end }, 25f / 3.6f);
     }
 
     void SpawnUnsignalledTurn(Transform parent, Vector3 anchor, Vector3 forward, Vector3 right)
@@ -232,7 +213,7 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
         Vector3 corner = anchor + right * 2f - forward * 1f;
         Vector3 merge = anchor - right * 1.8f + forward * 3f;
         Vector3 end = merge + forward * 16f;
-        SpawnVehicle(parent, prefab, VehicleKind(prefab), new[] { start, corner, merge, end }, 30f / 3.6f);
+        SpawnVehicle(parent, prefab, new[] { start, corner, merge, end }, 30f / 3.6f);
     }
 
     void SpawnRedLightRunner(Transform parent, Vector3 anchor, Vector3 forward, Vector3 right)
@@ -243,16 +224,15 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
         bool mainRed = parkNorth && parkNorth.MainRoad == TrafficLightController.Light.Red;
         Vector3 start = mainRed ? anchor + forward * 22f - right * 11f : anchor + right * 21f + forward * 2f;
         Vector3 end = mainRed ? anchor - forward * 24f - right * 11f : anchor - right * 28f + forward * 2f;
-        SpawnVehicle(parent, prefab, VehicleKind(prefab), new[] { start, end }, 40f / 3.6f);
+        SpawnVehicle(parent, prefab, new[] { start, end }, 40f / 3.6f);
     }
 
     void SpawnPedestrianFromVehicle(Transform parent, Vector3 anchor, Vector3 forward, Vector3 right)
     {
-        bool truck = random.NextDouble() < .45;
-        TrafficVehicle parked = FindVehicle(v => truck ? v.name.IndexOf("Truck", StringComparison.OrdinalIgnoreCase) >= 0
-            : !v.bicycle && !v.scooter && v.name.IndexOf("Truck", StringComparison.OrdinalIgnoreCase) < 0);
+        HitKind parkedKind = random.NextDouble() < .45 ? HitKind.Truck : HitKind.Car;
+        TrafficVehicle parked = FindVehicle(v => v.CollisionKind == parkedKind);
         Vector3 vehiclePos = anchor - forward * 4f + right * 4.5f;
-        if (parked) SpawnVehicle(parent, parked, truck ? HitKind.Truck : VehicleKind(parked), new[] { vehiclePos }, 0f, 7f);
+        if (parked) SpawnVehicle(parent, parked, new[] { vehiclePos }, 0f, 7f);
 
         float speed = 12f / 3.6f;
         Vector3 start = anchor + right * 6.5f;
@@ -296,18 +276,18 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
             Vector3 start = anchor + forward * (trailing - 3f) + right * (4f + lateral);
             Vector3 merge = anchor + forward * trailing + right * lateral;
             Vector3 end = anchor + forward * (25f + trailing) + right * lateral;
-            SpawnVehicle(parent, prefab, VehicleKind(prefab), new[] { start, merge, end }, speed);
+            SpawnVehicle(parent, prefab, new[] { start, merge, end }, speed);
         }
     }
 
-    void SpawnVehicle(Transform parent, TrafficVehicle prefab, HitKind kind, Vector3[] path, float speed, float linger = 0f)
+    void SpawnVehicle(Transform parent, TrafficVehicle prefab, Vector3[] path, float speed, float linger = 0f)
     {
         if (!prefab) return;
         var vehicle = Instantiate(prefab, parent);
         vehicle.name = prefab.name + "_DeliveryEvent";
         if (recolour != null) recolour(vehicle.colorSlots);
         var actor = vehicle.gameObject.AddComponent<DeliveryEventActor>();
-        actor.Initialize(kind, path, speed, linger);
+        actor.Initialize(prefab.CollisionKind, path, speed, linger);
         actors.Add(actor);
     }
 
@@ -382,15 +362,6 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
         var found = new List<TrafficVehicle>();
         foreach (var vehicle in vehiclePrefabs) if (vehicle && predicate(vehicle)) found.Add(vehicle);
         return found.ToArray();
-    }
-
-    static HitKind VehicleKind(TrafficVehicle vehicle)
-    {
-        if (vehicle.electric) return HitKind.EBike;
-        if (vehicle.bicycle) return HitKind.Bicycle;
-        if (vehicle.scooter) return HitKind.Scooter;
-        if (vehicle.name.IndexOf("Truck", StringComparison.OrdinalIgnoreCase) >= 0) return HitKind.Truck;
-        return HitKind.Car;
     }
 
     float Range(float min, float max) => min + (float)random.NextDouble() * (max - min);

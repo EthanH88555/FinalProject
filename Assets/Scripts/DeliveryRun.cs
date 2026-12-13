@@ -3,16 +3,27 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+/// <summary>Gameplay phase of a delivery run, in the order a stage normally goes through.</summary>
+public enum DeliveryPhase
+{
+    Order,      // the order card (first stage)
+    Tutorial,   // first run only
+    Countdown,  // 3-2-1-GO!
+    Playing,
+    Cleared,    // stage 1 or 2 delivered
+    Failed,     // out of time, or fewer than 6 meals at stage 2 / 3
+    Won         // stage 3 delivered
+}
+
 /// <summary>Owns the three-stage delivery run and its gameplay phase.</summary>
 public sealed class DeliveryRun : MonoBehaviour
 {
     const string TutorialPreference = "DeliveryRun.TutorialSeen";
-    const float HitInvulnerabilitySeconds = 2f;
 
     public static DeliveryRun Instance { get; private set; }
 
-    public bool Running => Phase == "Playing";
-    public string Phase { get; private set; } = "Order";
+    public bool Running => Phase == DeliveryPhase.Playing;
+    public DeliveryPhase Phase { get; private set; } = DeliveryPhase.Order;
     public float Remaining { get; private set; }
     public string CountdownText { get; private set; } = string.Empty;
     public int Stage { get; private set; } = 1;
@@ -21,9 +32,14 @@ public sealed class DeliveryRun : MonoBehaviour
 
     MotorcycleController motorcycle;
     CapsuleCollider motorcycleCollider;
+    // ordinary traffic actors (ScanTrafficActors), their transforms, and the last frame each one touched the bike
     TrafficVehicle[] trafficVehicles = Array.Empty<TrafficVehicle>();
+    Transform[] vehicleTransforms = Array.Empty<Transform>();
+    int[] vehicleContactFrame = Array.Empty<int>();
     Pedestrian[] pedestrians = Array.Empty<Pedestrian>();
-    readonly Dictionary<EntityId, int> lastContactFrame = new();
+    Transform[] pedestrianTransforms = Array.Empty<Transform>();
+    int[] pedestrianContactFrame = Array.Empty<int>();
+    const int NoContactFrame = int.MinValue;
     float countdownElapsed;
     float invulnerableUntil;
     bool initialized;
@@ -31,12 +47,12 @@ public sealed class DeliveryRun : MonoBehaviour
 
     /// <summary>True while the delivery phase is not actively driving, or the pause menu is open.</summary>
     public static bool ShouldFreezeGameplay =>
-        Instance != null && (Instance.Phase != "Playing" || PauseMenu.IsPaused);
+        Instance != null && (Instance.Phase != DeliveryPhase.Playing || PauseMenu.IsPaused);
 
     /// <summary>A card is on screen (order, tutorial, cleared, failed, won): the engine goes quiet. Not the 3-2-1
     /// countdown, where it keeps running for the start.</summary>
     public static bool ShowingCard =>
-        Instance != null && Instance.Phase != "Playing" && Instance.Phase != "Countdown";
+        Instance != null && Instance.Phase != DeliveryPhase.Playing && Instance.Phase != DeliveryPhase.Countdown;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => Instance = null;
@@ -79,7 +95,7 @@ public sealed class DeliveryRun : MonoBehaviour
         Reward = null;
         initialized = true;
         GameProgress.StopLevel();
-        SetPhase("Order");
+        SetPhase(DeliveryPhase.Order);
     }
 
     void OnDestroy()
@@ -95,13 +111,13 @@ public sealed class DeliveryRun : MonoBehaviour
     {
         if (!initialized || PauseMenu.IsPaused) return;
 
-        if (Phase == "Countdown")
+        if (Phase == DeliveryPhase.Countdown)
         {
             UpdateCountdown();
             return;
         }
 
-        if (Phase != "Playing" || PauseMenu.IsPaused) return;
+        if (Phase != DeliveryPhase.Playing || PauseMenu.IsPaused) return;
 
         DetectTrafficContacts();
 
@@ -120,22 +136,27 @@ public sealed class DeliveryRun : MonoBehaviour
     {
         switch (Phase)
         {
-            case "Order":
-                if (PlayerPrefs.GetInt(TutorialPreference, 0) == 0) SetPhase("Tutorial");
+            case DeliveryPhase.Order:
+                if (PlayerPrefs.GetInt(TutorialPreference, 0) == 0) SetPhase(DeliveryPhase.Tutorial);
                 else BeginCountdown();
                 break;
-            case "Tutorial":
+            case DeliveryPhase.Tutorial:
                 PlayerPrefs.SetInt(TutorialPreference, 1);
                 PlayerPrefs.Save();
                 BeginCountdown();
                 break;
-            case "Cleared":
+            case DeliveryPhase.Cleared:
                 if (GameProgress.Finished || GameProgress.Level > GameProgress.LevelCount) return;
                 Stage = Mathf.Clamp(GameProgress.Level, 1, GameProgress.LevelCount);
                 Remaining = DurationFor(Stage);
                 Reward = null;
                 BeginCountdown();
                 break;
+            case DeliveryPhase.Countdown:
+            case DeliveryPhase.Playing:
+            case DeliveryPhase.Failed:
+            case DeliveryPhase.Won:
+                break;   // nothing to advance (the HUD takes Failed / Won back to the title screen)
         }
     }
 
@@ -143,7 +164,8 @@ public sealed class DeliveryRun : MonoBehaviour
     public void Restart()
     {
         GameProgress.NewGame();
-        lastContactFrame.Clear();
+        Array.Fill(vehicleContactFrame, NoContactFrame);
+        Array.Fill(pedestrianContactFrame, NoContactFrame);
         Stage = 1;
         Remaining = DurationFor(Stage);
         Reward = null;
@@ -158,16 +180,16 @@ public sealed class DeliveryRun : MonoBehaviour
 
     public void ResolveHit(HitKind kind, Transform actor)
     {
-        if (Phase != "Playing" || PauseMenu.IsPaused || kind == HitKind.Obstacle) return;
+        if (Phase != DeliveryPhase.Playing || PauseMenu.IsPaused || kind == HitKind.Obstacle) return;
         if (Time.time < invulnerableUntil) return;
 
-        int mealsLost = MealsLostFor(kind);
-        if (mealsLost <= 0) return;
+        DeliveryRules.ImpactRule impact = DeliveryRules.Impact(kind);
+        if (impact.MealsLost <= 0) return;
 
         int before = PlayerStats.Deliveries;
-        HitResult result = PlayerStats.TakeHit(kind, mealsLost);
+        HitResult result = PlayerStats.TakeHit(kind, impact.MealsLost);
         // Even a shield or a treasure effect that blocks this contact protects against a second overlapping collider.
-        invulnerableUntil = Time.time + HitInvulnerabilitySeconds;
+        invulnerableUntil = Time.time + DeliveryRules.HitGraceSeconds;
         if (result == HitResult.Bounced && actor)
         {
             if (actor.TryGetComponent<DeliveryEventActor>(out var special))
@@ -180,7 +202,7 @@ public sealed class DeliveryRun : MonoBehaviour
         int actualLoss = Mathf.Max(0, before - PlayerStats.Deliveries);
         if (actualLoss > 0) Damaged?.Invoke(actualLoss);
 
-        motorcycle.ApplyDeliverySlow(SlowFractionFor(kind));
+        motorcycle.ApplyDeliverySlow(impact.SlowFraction);
         motorcycle.PlayDeliveryHitFeedback();
     }
 
@@ -195,37 +217,49 @@ public sealed class DeliveryRun : MonoBehaviour
 
         if (!trafficActorsScanned) ScanTrafficActors();
 
-        Vector3 bikePosition = motorcycle.transform.position;
-        float bikeRadius = motorcycleCollider != null
-            ? motorcycleCollider.radius * Mathf.Max(motorcycle.transform.lossyScale.x, motorcycle.transform.lossyScale.z)
-            : .38f;
+        Transform bike = motorcycle.transform;
+        Vector3 bikePosition = bike.position;
+        float bikeRadius = .38f;
+        if (motorcycleCollider != null)
+        {
+            Vector3 bikeScale = bike.lossyScale;   // read once (was twice)
+            bikeRadius = motorcycleCollider.radius * Mathf.Max(bikeScale.x, bikeScale.z);
+        }
         int frame = Time.frameCount;
 
-        foreach (var vehicle in trafficVehicles)
+        // Pure per-actor tests, cheapest first: most of the pool is far away, so the distance test (one engine call
+        // through the cached transform) rejects it before isActiveAndEnabled and the rotation are read. Same order of
+        // contacts as before: vehicles, then people, each in scan order.
+        for (int i = 0; i < trafficVehicles.Length; i++)
         {
-            if (!vehicle || !vehicle.isActiveAndEnabled) continue;
-            Vector3 offset = bikePosition - vehicle.transform.position;
+            var vehicle = trafficVehicles[i];
+            if (!vehicle) continue;
+            Transform vehicleTransform = vehicleTransforms[i];
+            Vector3 offset = bikePosition - vehicleTransform.position;
             if (Mathf.Abs(offset.y) > 1.5f) continue;
 
-            if (offset.sqrMagnitude > 144f) continue;
-            Vector3 local = Quaternion.Inverse(vehicle.transform.rotation) * new Vector3(offset.x, 0f, offset.z);
+            if (offset.sqrMagnitude > 144f || !vehicle.isActiveAndEnabled) continue;
+            Vector3 local = Quaternion.Inverse(vehicleTransform.rotation) * new Vector3(offset.x, 0f, offset.z);
             float xGap = Mathf.Max(0f, Mathf.Abs(local.x) - Mathf.Max(.2f, vehicle.width * .5f));
             float zGap = Mathf.Max(0f, Mathf.Abs(local.z) - Mathf.Max(.3f, vehicle.length * .5f));
             if (xGap * xGap + zGap * zGap > bikeRadius * bikeRadius) continue;
 
-            HitKind kind = KindOf(vehicle);
-            RegisterTrafficContact(vehicle, kind, frame);
+            // CollisionKind reads the object's name (a new string): only for a new contact, not every overlapping frame
+            if (NewTrafficContact(vehicleContactFrame, i, frame)) ResolveHit(vehicle.CollisionKind, vehicleTransform);
         }
 
-        foreach (var pedestrian in pedestrians)
+        const float pedestrianRadius = .28f;
+        float contactRadius = bikeRadius + pedestrianRadius;
+        float contactRadiusSqr = contactRadius * contactRadius;
+        for (int i = 0; i < pedestrians.Length; i++)
         {
-            if (!pedestrian || !pedestrian.isActiveAndEnabled) continue;
-            Vector3 offset = bikePosition - pedestrian.transform.position;
+            var pedestrian = pedestrians[i];
+            if (!pedestrian) continue;
+            Transform pedestrianTransform = pedestrianTransforms[i];
+            Vector3 offset = bikePosition - pedestrianTransform.position;
             if (Mathf.Abs(offset.y) > 1.5f) continue;
-            const float pedestrianRadius = .28f;
-            float contactRadius = bikeRadius + pedestrianRadius;
-            if (offset.x * offset.x + offset.z * offset.z > contactRadius * contactRadius) continue;
-            RegisterTrafficContact(pedestrian, HitKind.Pedestrian, frame);
+            if (offset.x * offset.x + offset.z * offset.z > contactRadiusSqr || !pedestrian.isActiveAndEnabled) continue;
+            if (NewTrafficContact(pedestrianContactFrame, i, frame)) ResolveHit(HitKind.Pedestrian, pedestrianTransform);
         }
     }
 
@@ -248,66 +282,23 @@ public sealed class DeliveryRun : MonoBehaviour
             if (ped.TryGetComponent<Collider>(out var shape)) shape.isTrigger = true;
         trafficVehicles = vehicleList.ToArray();
         pedestrians = pedestrianList.ToArray();
+        vehicleTransforms = new Transform[trafficVehicles.Length];
+        for (int i = 0; i < trafficVehicles.Length; i++) vehicleTransforms[i] = trafficVehicles[i].transform;
+        pedestrianTransforms = new Transform[pedestrians.Length];
+        for (int i = 0; i < pedestrians.Length; i++) pedestrianTransforms[i] = pedestrians[i].transform;
+        vehicleContactFrame = new int[trafficVehicles.Length];
+        pedestrianContactFrame = new int[pedestrians.Length];
+        Array.Fill(vehicleContactFrame, NoContactFrame);
+        Array.Fill(pedestrianContactFrame, NoContactFrame);
         trafficActorsScanned = true;
     }
 
-    void RegisterTrafficContact(Component actor, HitKind kind, int frame)
+    /// <summary>Records this frame's overlap of actor <paramref name="index"/>; true unless it already overlapped last frame.</summary>
+    static bool NewTrafficContact(int[] contactFrames, int index, int frame)
     {
-        var entityId = actor.GetEntityId();
-        bool wasOverlappingLastFrame = lastContactFrame.TryGetValue(entityId, out int previousFrame)
-            && previousFrame == frame - 1;
-        lastContactFrame[entityId] = frame;
-        if (!wasOverlappingLastFrame) ResolveHit(kind, actor.transform);
-    }
-
-    static HitKind KindOf(TrafficVehicle vehicle)
-    {
-        string objectName = vehicle.gameObject.name;
-        if (objectName.IndexOf("bus", StringComparison.OrdinalIgnoreCase) >= 0) return HitKind.Bus;
-        if (objectName.IndexOf("truck", StringComparison.OrdinalIgnoreCase) >= 0) return HitKind.Truck;
-        if (vehicle.bicycle) return vehicle.electric ? HitKind.EBike : HitKind.Bicycle;
-        if (vehicle.scooter) return HitKind.Scooter;
-        return HitKind.Car;
-    }
-
-    static int MealsLostFor(HitKind kind)
-    {
-        switch (kind)
-        {
-            case HitKind.Pedestrian:
-            case HitKind.Bicycle:
-            case HitKind.EBike:
-                return 1;
-            case HitKind.Scooter:
-            case HitKind.Car:
-                return 2;
-            case HitKind.Truck:
-            case HitKind.Bus:
-                return 3;
-            default:
-                return 0;
-        }
-    }
-
-    static float SlowFractionFor(HitKind kind)
-    {
-        switch (kind)
-        {
-            case HitKind.Pedestrian:
-            case HitKind.Bicycle:
-                return .20f;
-            case HitKind.EBike:
-                return .30f;
-            case HitKind.Scooter:
-                return .40f;
-            case HitKind.Car:
-                return .50f;
-            case HitKind.Truck:
-            case HitKind.Bus:
-                return .70f;
-            default:
-                return 0f;
-        }
+        bool wasOverlappingLastFrame = contactFrames[index] == frame - 1;
+        contactFrames[index] = frame;
+        return !wasOverlappingLastFrame;
     }
 
     bool AtGoal()
@@ -336,8 +327,8 @@ public sealed class DeliveryRun : MonoBehaviour
 
     void CompleteStage()
     {
-        // The first delivery has no meal threshold. Later stages require six meals before the reward is drawn.
-        if (Stage > 1 && PlayerStats.Deliveries < 6)
+        // The first delivery has no meal threshold. Later stages require enough meals before the reward is drawn.
+        if (!DeliveryRules.HasEnoughMeals(Stage, PlayerStats.Deliveries))
         {
             Fail();
             return;
@@ -348,25 +339,25 @@ public sealed class DeliveryRun : MonoBehaviour
         Stage = justCompleted;
         if (justCompleted >= GameProgress.LevelCount)
         {
-            SetPhase("Won");
+            SetPhase(DeliveryPhase.Won);
             return;
         }
 
-        SetPhase("Cleared");
+        SetPhase(DeliveryPhase.Cleared);
     }
 
     void Fail()
     {
-        if (Phase != "Playing") return;
+        if (Phase != DeliveryPhase.Playing) return;
         GameProgress.StopLevel();
-        SetPhase("Failed");
+        SetPhase(DeliveryPhase.Failed);
     }
 
     void BeginCountdown()
     {
         countdownElapsed = 0f;
         CountdownText = "3";
-        SetPhase("Countdown");
+        SetPhase(DeliveryPhase.Countdown);
     }
 
     void UpdateCountdown()
@@ -381,24 +372,23 @@ public sealed class DeliveryRun : MonoBehaviour
             CountdownText = string.Empty;
             GameProgress.StartLevel();
             Remaining = DurationFor(Stage);
-            SetPhase("Playing");
+            SetPhase(DeliveryPhase.Playing);
         }
     }
 
-    void SetPhase(string phase)
+    void SetPhase(DeliveryPhase phase)
     {
         Phase = phase;
-        if (phase != "Countdown") CountdownText = string.Empty;
-        CursorLock.Set(phase == "Playing");
+        if (phase != DeliveryPhase.Countdown) CountdownText = string.Empty;
+        CursorLock.Set(phase == DeliveryPhase.Playing);
         RefreshGameplayTimeScale();
     }
 
     /// <summary>Time limit of the current stage (also after it is cleared, for the result card).</summary>
     public float Duration => DurationFor(Stage);
 
-    // 2026/12/13 group decision: 40 / 25 / 45 s (level 2 first 20 s; level 3 first 30 s, raised since its 629 m take
-    // about 40 s flat out)
-    static float DurationFor(int stage) => stage == 1 ? 40f : stage == 2 ? 25f : 45f;
+    // the limits themselves are in DeliveryRules
+    static float DurationFor(int stage) => DeliveryRules.ForStage(stage).Seconds;
 
     public static void RefreshGameplayTimeScale()
     {

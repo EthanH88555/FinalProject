@@ -154,6 +154,15 @@ public partial class TrafficSystem : MonoBehaviour
     // median, an island, the kerb) and on the right going the same way (> 0). See BuildPassTable.
     float[][] passLeft, passRight;
     const float PassStep = 5f;
+    // per-frame scratch, made once in Start (no allocation in Update): FindLeads' active vehicles by segment (first in
+    // each, then the next in the same one, -1 = none); the people walking on a crosswalk (fixed while the vehicles move);
+    // the vehicles on the road (fixed while the people move); the material list Recolour / StartWalker edit
+    int[] segFirstCar = new int[0], nextCarInSeg = new int[0];
+    Ped[] crossingPeds = new Ped[0];
+    int crossingCount;
+    Car[] roadCars = new Car[0];
+    int roadCount;
+    readonly List<Material> materialScratch = new List<Material>();
 
     public static TrafficSystem Instance { get; private set; }
     public TrafficNetwork Network => network;
@@ -225,6 +234,10 @@ public partial class TrafficSystem : MonoBehaviour
             view.gameObject.SetActive(false);
             peds[i] = new Ped { view = view, tr = view.transform };
         }
+        segFirstCar = new int[network.segments.Length];
+        nextCarInSeg = new int[cars.Length];
+        crossingPeds = new Ped[peds.Length];
+        roadCars = new Car[cars.Length];
         UpdatePlayer();
         UpdateFrustum();
         foreach (var c in cars) SpawnCar(c, true);
@@ -453,20 +466,22 @@ public partial class TrafficSystem : MonoBehaviour
 
     readonly int[] picks = new int[3];
 
-    // one colour per list for the whole vehicle / person
+    // one colour per list for the whole vehicle / person (through a reused list: the sharedMaterials getter makes a new
+    // array every call, and this runs on every respawn)
     void Recolour(TrafficColorSlot[] slots)
     {
         for (int i = 0; i < picks.Length; i++) picks[i] = -1;
+        var mats = materialScratch;
         foreach (var slot in slots)
         {
             var pal = Palette(slot.palette);
             if (!slot.renderer || pal.Length == 0) continue;
-            var mats = slot.renderer.sharedMaterials;
-            if (slot.index < 0 || slot.index >= mats.Length) continue;
+            slot.renderer.GetSharedMaterials(mats);
+            if (slot.index < 0 || slot.index >= mats.Count) continue;
             int k = (int)slot.palette;
             if (picks[k] < 0) picks[k] = rng.Next(pal.Length);
             mats[slot.index] = pal[picks[k] % pal.Length];
-            slot.renderer.sharedMaterials = mats;
+            slot.renderer.SetSharedMaterials(mats);
         }
     }
 
@@ -489,6 +504,9 @@ public partial class TrafficSystem : MonoBehaviour
             if (!c.active) { SpawnCar(c, false); continue; }
             UpdateCar(c, i, dt);
         }
+        // the vehicles on the road now, in order: nothing below changes them (only PedFree / MayCross look at them)
+        roadCount = 0;
+        for (int i = 0; i < cars.Length; i++) if (cars[i].active) roadCars[roadCount++] = cars[i];
         for (int i = 0; i < peds.Length; i++)
         {
             var p = peds[i];
@@ -524,22 +542,46 @@ public partial class TrafficSystem : MonoBehaviour
         return GeometryUtility.TestPlanesAABB(frustum, new Bounds(p + Vector3.up * size * .5f, Vector3.one * size * 1.5f));
     }
 
+    // a vehicle's Visible(at, 3f), tested the first time it is asked for (state: -1 = not yet, 0 = no, 1 = yes). The
+    // camera and frustum stay the same all through Update, so it is the same answer as testing it up front.
+    bool Seen(ref int state, Vector3 at)
+    {
+        if (state < 0) state = Visible(at, 3f) ? 1 : 0;
+        return state != 0;
+    }
+
     static float FlatDist(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
 
     // ───────────────────────── vehicles ─────────────────────────
 
     // which vehicles are at the front of their lane (someone beside it, passing or being passed, doesn't count as in front)
+    // Only vehicles in the same segment count, so they are first listed by segment (nothing moves in here): the same pairs
+    // as checking every vehicle against every other, without going through them all for each one.
     void FindLeads()
     {
+        int segCount = segFirstCar.Length;
         for (int i = 0; i < cars.Length; i++)
         {
             var c = cars[i];
-            if (!c.active) continue;
+            if (c.active && (uint)c.seg < (uint)segCount) segFirstCar[c.seg] = -1;
+        }
+        for (int i = cars.Length - 1; i >= 0; i--)   // backwards, so each segment's list is in index order
+        {
+            var c = cars[i];
+            if (!c.active || (uint)c.seg >= (uint)segCount) continue;
+            nextCarInSeg[i] = segFirstCar[c.seg];
+            segFirstCar[c.seg] = i;
+        }
+        for (int i = 0; i < cars.Length; i++)
+        {
+            var c = cars[i];
+            if (!c.active || (uint)c.seg >= (uint)segCount) continue;
             c.lead = true;
-            for (int j = 0; j < cars.Length; j++)
+            for (int j = segFirstCar[c.seg]; j >= 0; j = nextCarInSeg[j])
             {
+                if (j == i) continue;
                 var o = cars[j];
-                if (j == i || !o.active || o.seg != c.seg || o.s <= c.s) continue;
+                if (o.s <= c.s) continue;
                 if (Mathf.Abs(c.lateral - o.lateral) > c.halfW + o.halfW + .2f) continue;
                 c.lead = false; break;
             }
@@ -832,13 +874,15 @@ public partial class TrafficSystem : MonoBehaviour
 
         // too far away, or stuck for long out of sight: start again somewhere nearer
         float distPlayer = FlatDist(c.pos, playerPos);
-        bool seen = Visible(c.pos, 3f);
-        if ((distPlayer > vehicleRadius + 30f && !seen) || distPlayer > vehicleRadius + 120f || (c.stillTime > 45f && !seen))
+        // in view (where it is at the start of this update): tested only if something below needs it — most don't
+        Vector3 seenAt = c.pos;
+        int seenState = -1;
+        if ((distPlayer > vehicleRadius + 30f && !Seen(ref seenState, seenAt)) || distPlayer > vehicleRadius + 120f || (c.stillTime > 45f && !Seen(ref seenState, seenAt)))
         {
             Despawn(c); SpawnCar(c, false); return;
         }
         // a student at the shop they rode to (大吃): parked and gone in to eat, once out of sight
-        if (c.campus && c.arrived && !seen)
+        if (c.campus && c.arrived && !Seen(ref seenState, seenAt))
         {
             if (c.outbound && ParkNow(c)) return;
             Despawn(c); SpawnCar(c, false); return;
@@ -846,9 +890,9 @@ public partial class TrafficSystem : MonoBehaviour
         // a student riding back along 大吃, out of sight and off a way from the player: started again elsewhere (mostly
         // parked at a shop: 小組 2026/12/12, most of the students on 大吃 are parked at the shops, few riding — the long
         // ride back otherwise kept about as many on the road as at the shops)
-        if (c.campus && !c.outbound && inDachi[c.seg] && distPlayer > 60f && !seen) { Despawn(c); SpawnCar(c, false); return; }
+        if (c.campus && !c.outbound && inDachi[c.seg] && distPlayer > 60f && !Seen(ref seenState, seenAt)) { Despawn(c); SpawnCar(c, false); return; }
         // a student back on the campus, 60 m in: gone to class, once out of sight
-        if (c.campus && !c.outbound && c.seg == campusInSeg && c.s > 60f && !seen) { Despawn(c); SpawnCar(c, false); return; }
+        if (c.campus && !c.outbound && c.seg == campusInSeg && c.s > 60f && !Seen(ref seenState, seenAt)) { Despawn(c); SpawnCar(c, false); return; }
 
         // desired speed: this segment's, and slow enough to take the next one
         float v0 = Desired(c, c.seg);
@@ -910,10 +954,14 @@ public partial class TrafficSystem : MonoBehaviour
             acc = Mathf.Min(acc, Probe(c, v0, o.pos, o.fwd, o.speed, o.halfLen, o.halfW));
         }
         bool creep = sg.connection && (c.stillTime > 6f || Time.time - c.enterTime > 12f);   // stuck in the junction a while: edge on out
-        // people out on a crosswalk, unless they're already waiting for a vehicle stopped in their way (then it goes first)
-        foreach (var p in peds)
-            if (!creep && p.active && p.state == PedState.Walk && p.blockedTime < .3f && network.pedEdges[p.edge].crosswalk >= 0)
+        // people out on a crosswalk, unless they're already waiting for a vehicle stopped in their way (then it goes first);
+        // listed once this frame by UpdateCrosswalks, in order (nobody walks while the vehicles move)
+        if (!creep)
+            for (int k = 0; k < crossingCount; k++)
+            {
+                var p = crossingPeds[k];
                 acc = Mathf.Min(acc, Probe(c, v0, p.pos, p.fwd, 0f, .3f, .3f));
+            }
         if (playerTr)
         {
             float pa = Probe(c, v0, playerPos, playerFwd, Vector3.Dot(playerVel, playerFwd), 1f, .4f, .1f);
@@ -971,7 +1019,7 @@ public partial class TrafficSystem : MonoBehaviour
         // stop line, junction rules
         if (!sg.connection)
         {
-            bool go = MayEnter(c, sg, remain, seen, distPlayer);
+            bool go = MayEnter(c, sg, remain, c.next < 0 && Seen(ref seenState, seenAt), distPlayer);   // MayEnter only looks at it then
             c.mayGo = go;
             if (!go) acc = Mathf.Min(acc, Idm(c, v0, remain - c.halfLen - .3f, 0f));
             if (!go && c.speed < .5f && remain - c.halfLen < 4f) { if (c.waitSince < 0f) c.waitSince = Time.time; }
@@ -1008,7 +1056,7 @@ public partial class TrafficSystem : MonoBehaviour
             {
                 // leave the map out of sight; or, if the player is watching, after waiting a while (a queue would
                 // otherwise back up behind it, out over the crosswalk and the junction)
-                if (cur.sink && (!seen || distPlayer > 60f || c.stillTime > 8f)) { Despawn(c); return; }
+                if (cur.sink && (!Seen(ref seenState, seenAt) || distPlayer > 60f || c.stillTime > 8f)) { Despawn(c); return; }
                 c.s = cur.length; c.speed = 0f;
                 break;
             }
@@ -1246,9 +1294,11 @@ public partial class TrafficSystem : MonoBehaviour
     {
         var sp = network.parkSpots[c.spot];
         float dist = FlatDist(c.pos, playerPos);
-        bool seen = Visible(c.pos, 3f);
+        // in view (where it is now, before riding on): tested only when needed — a parked bicycle near the player never is
+        Vector3 seenAt = c.pos;
+        int seenState = -1;
         // far off: gone (the bicycle starts again nearer the player)
-        if (c.walker < 0 && ((dist > vehicleRadius + 30f && !seen) || dist > vehicleRadius + 120f)) { Despawn(c); return; }
+        if (c.walker < 0 && ((dist > vehicleRadius + 30f && !Seen(ref seenState, seenAt)) || dist > vehicleRadius + 120f)) { Despawn(c); return; }
         switch (c.lunch)
         {
             case Lunch.RideIn:
@@ -1259,7 +1309,7 @@ public partial class TrafficSystem : MonoBehaviour
             case Lunch.Parked:
                 if (c.walker >= 0) { if (Walk(c, dt)) EndWalker(c); break; }   // going in
                 if ((c.lunchTimer -= dt) > 0f) break;
-                if (dist > 90f && !seen) { Despawn(c); return; }   // eats on, out of the way: free for another
+                if (dist > 90f && !Seen(ref seenState, seenAt)) { Despawn(c); return; }   // eats on, out of the way: free for another
                 SetLunch(c, Lunch.Return);
                 if (dist < WalkerRange) StartWalker(c, false);
                 break;
@@ -1298,7 +1348,7 @@ public partial class TrafficSystem : MonoBehaviour
                 if (RidePath(c, dt, 3f)) { EnterLane(c, sp); break; }
                 // waiting at the kerb a long while out of sight: gone (starts again somewhere)
                 c.lunchTimer = c.speed > 0f ? 0f : c.lunchTimer + dt;
-                if (c.lunchTimer > 30f && !seen) Despawn(c);
+                if (c.lunchTimer > 30f && !Seen(ref seenState, seenAt)) Despawn(c);
                 break;
         }
     }
@@ -1412,17 +1462,21 @@ public partial class TrafficSystem : MonoBehaviour
         c.walker = w; walkerBusy[w] = true;
         var view = lunchWalkers[w];
         Material outfit = null;
+        var mats = materialScratch;   // reused (the sharedMaterials getter makes a new array every call)
         foreach (var slot in c.view.colorSlots)
-            if (slot.palette == TrafficPalette.Outfit && slot.renderer && slot.index < slot.renderer.sharedMaterials.Length)
-            { outfit = slot.renderer.sharedMaterials[slot.index]; break; }
+        {
+            if (slot.palette != TrafficPalette.Outfit || !slot.renderer) continue;
+            slot.renderer.GetSharedMaterials(mats);
+            if (slot.index < mats.Count) { outfit = mats[slot.index]; break; }
+        }
         if (outfit)
             foreach (var slot in view.colorSlots)
             {
                 if (!slot.renderer) continue;
-                var mats = slot.renderer.sharedMaterials;
-                if (slot.index < 0 || slot.index >= mats.Length) continue;
+                slot.renderer.GetSharedMaterials(mats);
+                if (slot.index < 0 || slot.index >= mats.Count) continue;
                 mats[slot.index] = outfit;
-                slot.renderer.sharedMaterials = mats;
+                slot.renderer.SetSharedMaterials(mats);
             }
         Vector3 dir = c.walkB - c.walkA; dir.y = 0f;
         view.transform.SetPositionAndRotation(c.walkA, Quaternion.LookRotation(dir.sqrMagnitude > 1e-4f ? dir : sp.face));
@@ -1717,13 +1771,14 @@ public partial class TrafficSystem : MonoBehaviour
 
         // don't drive into the junction if there's no room on the far side
         int to = conn.next != null && conn.next.Length > 0 ? conn.next[0] : -1;
-        foreach (var o in cars)
-        {
-            if (!o.active || o == c) continue;
-            if (to >= 0 && o.seg == to && o.s < o.halfLen + c.halfLen * 2f + 1.5f && o.speed < 1.5f
-                && !(c.view.bicycle && o.view.bicycle && Mathf.Abs(o.lateral - c.lateral) > c.halfW + o.halfW + .2f))   // bicycles: room beside it
-            { c.why = "box"; return false; }
-        }
+        if (to >= 0)
+            foreach (var o in cars)
+            {
+                if (!o.active || o == c) continue;
+                if (o.seg == to && o.s < o.halfLen + c.halfLen * 2f + 1.5f && o.speed < 1.5f
+                    && !(c.view.bicycle && o.view.bicycle && Mathf.Abs(o.lateral - c.lateral) > c.halfW + o.halfW + .2f))   // bicycles: room beside it
+                { c.why = "box"; return false; }
+            }
         return true;
     }
 
@@ -1748,7 +1803,7 @@ public partial class TrafficSystem : MonoBehaviour
                 if (waited > 15f && behind > 0f) continue;
                 return true;
             }
-            if (System.Array.IndexOf(lane.next, o.seg) >= 0 && segs[o.seg].turn != TrafficNetwork.Turn.Right && o.s < o.halfLen + 6f)
+            if (o.s < o.halfLen + 6f && Contains(lane.next, o.seg) && segs[o.seg].turn != TrafficNetwork.Turn.Right)
                 return true;   // just gone into the junction from our lane, across where we'd turn
         }
         return false;
@@ -1761,11 +1816,21 @@ public partial class TrafficSystem : MonoBehaviour
         var segs = network.segments;
         foreach (var o in cars)
         {
-            if (!o.active || o.view.scooter || o.view.bicycle || o.seg < 0) continue;
+            // the cheap tests on its place first (the vehicle kind is on another object)
+            if (!o.active || o.seg < 0) continue;
             var os = segs[o.seg];
-            if (os.connection && os.turn == TrafficNetwork.Turn.Right && o.s < o.halfLen * 2f + 4f && System.Array.IndexOf(lane.next, o.seg) >= 0)
-                return true;
+            if (!os.connection || os.turn != TrafficNetwork.Turn.Right || !(o.s < o.halfLen * 2f + 4f)) continue;
+            if (o.view.scooter || o.view.bicycle) continue;
+            if (Contains(lane.next, o.seg)) return true;
         }
+        return false;
+    }
+
+    // value is in list (System.Array.IndexOf without the generic equality comparer)
+    static bool Contains(int[] list, int value)
+    {
+        if (list == null) return false;
+        for (int i = 0; i < list.Length; i++) if (list[i] == value) return true;
         return false;
     }
 
@@ -1786,6 +1851,7 @@ public partial class TrafficSystem : MonoBehaviour
             foreach (var o in cars)
             {
                 if (!o.active || o == c) continue;
+                if (o.seg != cs && o.next != cs) continue;   // neither on that way nor about to take it (as below, sooner)
                 if (bikeMerge && o.view.bicycle) continue;
                 if (o.seg == cs)
                 {
@@ -1835,9 +1901,12 @@ public partial class TrafficSystem : MonoBehaviour
 
     // ───────────────────────── pedestrians ─────────────────────────
 
+    // also lists, in order, the people walking on a crosswalk that the vehicles stop for this frame (UpdateCar): not
+    // already held up by a stopped vehicle. Nobody on foot moves until the vehicles have, so the list holds till then.
     void UpdateCrosswalks()
     {
         for (int i = 0; i < crosswalkWaiting.Length; i++) crosswalkWaiting[i] = false;
+        crossingCount = 0;
         var edges = network.pedEdges;
         foreach (var p in peds)
         {
@@ -1845,6 +1914,7 @@ public partial class TrafficSystem : MonoBehaviour
             int cw = edges[p.edge].crosswalk;
             if (cw < 0) continue;
             if (p.state == PedState.Wait && p.waited > 7f && network.crosswalks[cw].signalNode < 0) crosswalkWaiting[cw] = true;
+            if (p.state == PedState.Walk && p.blockedTime < .3f) crossingPeds[crossingCount++] = p;
         }
     }
 
@@ -1946,8 +2016,8 @@ public partial class TrafficSystem : MonoBehaviour
     void UpdatePed(Ped p, int index, float dt)
     {
         float dist = FlatDist(p.pos, playerPos);
-        bool seen = Visible(p.pos, 2f);
-        if ((dist > pedestrianRadius + 20f && !seen) || dist > pedestrianRadius + 80f) { p.active = false; p.view.gameObject.SetActive(false); SpawnPed(p, false); return; }
+        // in view: tested only when far enough off for it to matter
+        if ((dist > pedestrianRadius + 20f && !Visible(p.pos, 2f)) || dist > pedestrianRadius + 80f) { p.active = false; p.view.gameObject.SetActive(false); SpawnPed(p, false); return; }
 
         var edges = network.pedEdges;
         var ed = edges[p.edge];
@@ -2081,10 +2151,14 @@ public partial class TrafficSystem : MonoBehaviour
             // someone standing (looking at a shop, waiting to cross): step round them
             if (o.state != PedState.Walk || o.speed < .1f) { dodge = true; p.dodgeSide = side > 0f ? 1 : -1; }
         }
-        foreach (var c in cars)
+        for (int k = 0; k < roadCount; k++)   // the vehicles on the road (Update), in order
         {
-            if (!c.active) continue;
+            var c = roadCars[k];
             float rx = p.pos.x - c.pos.x, rz = p.pos.z - c.pos.z;
+            // out of reach: where this person will be (1.2 m on) can't be in the box below (its corner is under
+            // halfLen + halfW + .5 + .5 from the middle; fwd vectors are flat unit ones), with a metre to spare
+            float reach = c.halfLen + c.halfW + 3.2f;
+            if (rx * rx + rz * rz > reach * reach) continue;
             float along = rx * c.fwd.x + rz * c.fwd.z, side = rx * c.fwd.z - rz * c.fwd.x;
             // where this person will be in a moment, in the car's frame
             float nx = rx + p.fwd.x * 1.2f, nz = rz + p.fwd.z * 1.2f;
@@ -2135,9 +2209,9 @@ public partial class TrafficSystem : MonoBehaviour
         }
         // no signal: wait until nothing is coming (after a while, cars that can still stop will stop)
         Vector3 a = ed.p[0], b = ed.p[ed.p.Length - 1];
-        foreach (var c in cars)
+        for (int k = 0; k < roadCount; k++)   // the vehicles on the road (Update), in order
         {
-            if (!c.active) continue;
+            var c = roadCars[k];
             float d = DistToSegment(c.pos, a, b);
             if (d < c.halfLen + 1.5f) return false;   // on it
             // a vehicle has been held up here a while: let it go first (unless we've been waiting even longer)

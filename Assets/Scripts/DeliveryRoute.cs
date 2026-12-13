@@ -20,9 +20,8 @@ public static class DeliveryRoute
     };
     public static Vector3[] Points => Routes[GameProgress.Level - 1];
     public static Vector3 Goal => Points[Points.Length - 1];
-    // The finish circle spans one road there: the roundabout's ring road (5.25 m), the avenue's northbound
-    // carriageway (7.5 m), the 9 m road between the planted strips at 資工館.
-    public static float Radius => GameProgress.Level == 1 ? 2.6f : GameProgress.Level == 2 ? 3.75f : 4.5f;
+    // finish circle of the current stage (sizes and why: DeliveryRules)
+    public static float Radius => DeliveryRules.ForStage(GameProgress.Level).FinishRadius;
 
     // Project onto the current leg so a drop on a nearby cross street doesn't outrank one on the route.
     public static float Project(Vector3 position, out float distance)

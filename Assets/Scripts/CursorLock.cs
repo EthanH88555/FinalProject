@@ -9,6 +9,16 @@ using UnityEngine.InputSystem;
 /// </summary>
 public static class CursorLock
 {
+    static void ApplyLock(bool locked)
+    {
+        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+        Cursor.visible = !locked;
+    }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    // Browsers restore the pointer automatically when pointer lock ends.
+    public static void Set(bool locked) => ApplyLock(locked);
+#else
     static Vector2 savedPosition;
     static bool hasSaved;
     static int restoreUntilFrame = -1;
@@ -24,8 +34,7 @@ public static class CursorLock
             restoreUntilFrame = -1;
         }
 
-        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !locked;
+        ApplyLock(locked);
 
         if (!locked && wasLocked && hasSaved)
         {
@@ -51,11 +60,10 @@ public static class CursorLock
 
     static void Restore()
     {
-#if !(UNITY_WEBGL && !UNITY_EDITOR) // browsers put the cursor back themselves when pointer lock ends
         var mouse = Mouse.current;
         if (mouse == null || Cursor.lockState == CursorLockMode.Locked || lastWarpFrame == Time.frameCount) return;
         lastWarpFrame = Time.frameCount;
         mouse.WarpCursorPosition(savedPosition);
-#endif
     }
+#endif
 }

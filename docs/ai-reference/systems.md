@@ -26,6 +26,7 @@
   - `RiderArms.cs`：騎士的手臂（雙骨 IK）：肩膀跟著上身移動（壓車、加減速），手握在把手上（跟著轉向），手肘自動彎曲；轉向轉到底時騎士會往前傾，手不會離開把手；催油門時右手會轉
   - `Minimap.cs`：右上角的圓形小地圖（行進方向永遠朝上，外圈的 N 指向北方）。地圖是事先從正上方拍好的一張圖，遊戲中只移動、旋轉這張圖，幾乎不耗效能
   - `CursorLock.cs`：鎖定／放開滑鼠一律用 `CursorLock.Set(true/false)`，不要直接寫 `Cursor.lockState`：鎖定時游標會被移到畫面中央，它會在放開時把游標放回鎖定前的位置
+    WebGL 由瀏覽器在解除鎖定時還原游標，只有 Editor 和非 WebGL 版本會註冊 `InputSystem.onAfterUpdate` 回呼。
   - `TrafficLightController.cs`：紅綠燈週期（綠 30 → 黃 3 → 全紅 2 → 橫向綠 15 → 黃 3 → 全紅 2 秒；大學路口 綠 25、橫向綠 22）；行人號誌 `pedWithMain`／`pedWithCross`（綠燈最後 6 秒閃爍）
   - `Treasure/`：寶物（`TreasureData`、`TreasureDatabase`、`TreasureInventory`、`PlayerStats`、`GameProgress`、`TreasureDrops`、`TreasurePickup`、`TreasureHUD`），見 [關卡與寶物](gameplay.md)
   - `Traffic/`：NPC 車流與行人（`TrafficSystem`、`TrafficNetwork`、`TrafficVehicle`、`Pedestrian`），見 [車流與行人 NPC](traffic.md)。`DeliveryTrafficEvents` 在各關路線的固定位置抽選臨時遭遇，依玩家速度和事件類型動態決定出現距離，事件間至少冷卻 3 秒；`DeliveryEventActor` 負責移動、碰撞與清除。

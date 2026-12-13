@@ -35,6 +35,19 @@ public class TrafficVehicle : MonoBehaviour
 
     [NonSerialized] public float wheelSpin, crankSpin;
 
+    internal HitKind CollisionKind
+    {
+        get
+        {
+            string vehicleName = gameObject.name;
+            if (vehicleName.IndexOf("bus", StringComparison.OrdinalIgnoreCase) >= 0) return HitKind.Bus;
+            if (vehicleName.IndexOf("truck", StringComparison.OrdinalIgnoreCase) >= 0) return HitKind.Truck;
+            if (bicycle) return electric ? HitKind.EBike : HitKind.Bicycle;
+            if (scooter) return HitKind.Scooter;
+            return HitKind.Car;
+        }
+    }
+
     public void SetLights(bool braking, int blink, bool blinkOn)
     {
         if (brakeLights && brakeLights.activeSelf != braking) brakeLights.SetActive(braking);

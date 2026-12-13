@@ -52,7 +52,9 @@ public sealed class DeliveryHUD : MonoBehaviour
         public bool boosting;
     }
     readonly Queue<TreasureData> arrivals = new();
-    string phase;
+    // null until the first Transition: the run starts at Order (the enum's default), so a plain DeliveryPhase would
+    // look already shown and the order card would never be filled in
+    DeliveryPhase? phase;
     int lastMeals = -1, second = -1, lastFrame = -1;
     float toastLeft, hitLeft;
     bool refresh = true;
@@ -385,8 +387,8 @@ public sealed class DeliveryHUD : MonoBehaviour
     {
         if (!run || PauseMenu.IsPaused || lastFrame == Time.frameCount || !modal.gameObject.activeSelf) return;
         lastFrame = Time.frameCount;
-        if (phase == "Failed") BackToTitle();
-        else if (phase == "Won") BackToTitle();   // 回遊戲大廳 (user, 2026/12/13; was 再送一趟 = restart)
+        // 回到首頁 / 回遊戲大廳 (Won: user, 2026/12/13; was 再送一趟 = restart)
+        if (phase is DeliveryPhase.Failed or DeliveryPhase.Won) BackToTitle();
         else run.Advance();
     }
 
@@ -400,9 +402,10 @@ public sealed class DeliveryHUD : MonoBehaviour
 
     void Transition()
     {
-        phase = run.Phase;
+        var current = run.Phase;
+        phase = current;
         int stage = run.Stage;
-        bool playing = phase == "Playing", starting = phase == "Countdown";
+        bool playing = current == DeliveryPhase.Playing, starting = current == DeliveryPhase.Countdown;
         ride.gameObject.SetActive(playing);
         countdown.gameObject.SetActive(starting);
         modal.gameObject.SetActive(!playing && !starting);
@@ -412,7 +415,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         refresh = true;
         destination.text = Stops[stage];
         if (playing || starting) return;
-        bool fail = phase == "Failed";
+        bool fail = current == DeliveryPhase.Failed;
         card.gameObject.SetActive(!fail);
         fired.gameObject.SetActive(fail);
         dim.color = fail ? FiredDim : Dim;
@@ -420,30 +423,36 @@ public sealed class DeliveryHUD : MonoBehaviour
         timeUp.SetActive(fail && run.Remaining <= 0);
         mealsShort.SetActive(fail && run.Remaining > 0);
         title.color = Green;
-        switch (phase)
+        switch (current)
         {
-            case "Order":
+            case DeliveryPhase.Order:
                 title.text = "萊爾富  >  資工館";
-                body.text = "帶上 10 份餐點，沿紅線前往圓環。\n再經活動中心，送到資工館。\n<color=" + Accent + ">後兩站抵達時都要保有至少 6 份。</color>";
+                body.text = "帶上 " + PlayerStats.BaseMaxDeliveries + " 份餐點，沿紅線前往圓環。\n再經活動中心，送到資工館。\n<color=" + Accent +
+                    ">後兩站抵達時都要保有至少 " + DeliveryRules.MinMealsOnArrival + " 份。</color>";
                 action.text = "接受訂單";
                 break;
-            case "Tutorial":
+            case DeliveryPhase.Tutorial:
                 title.text = "準備上路";
                 body.text = "W / S   加速與煞車      A / D   轉向\n滑鼠轉頭      C 回正      空白鍵 喇叭      Esc 暫停\n閃避人車，撿起禮物盒，騎進光圈即可抵達。";
                 action.text = "出發";
                 break;
-            case "Cleared":
+            case DeliveryPhase.Cleared:
                 title.text = "抵達" + Stops[stage];
                 var reward = run.Reward;
                 body.text = $"用時 {run.Duration-run.Remaining:0.0} 秒     剩餘 {PlayerStats.Deliveries} 份" +
                     (reward ? $"\n<color={Accent}>過關獎勵   {reward.displayName}</color>\n{reward.description}" : "");
                 action.text = "前往" + Stops[stage+1];
                 break;
-            case "Won":
+            case DeliveryPhase.Won:
                 title.text = "外送完成！";
                 body.text = $"已將 <color={Accent}>{PlayerStats.Deliveries} 份</color> 餐點送達資工館。\n辛苦了，準時送達！";
                 action.text = "回遊戲大廳";
                 break;
+            case DeliveryPhase.Failed:
+                break;   // the fired card's text is fixed (BuildFired); only its sign is picked above
+            case DeliveryPhase.Countdown:
+            case DeliveryPhase.Playing:
+                break;   // no card (returned above)
         }
         MenuInput.SelectFirst(selected);
     }
@@ -478,7 +487,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         while (boxes.Count < count)
         {
             int i = boxes.Count;
-            boxes.Add(Lunchbox(meals,i%5*47,28-i/5*42,i>=10 ? Gold : Food));
+            boxes.Add(Lunchbox(meals,i%5*47,28-i/5*42,i>=PlayerStats.BaseMaxDeliveries ? Gold : Food));
         }
         for (int i=0;i<boxes.Count;i++) boxes[i].gameObject.SetActive(i<count);
     }
@@ -620,7 +629,7 @@ public sealed class DeliveryHUD : MonoBehaviour
                 Gamepad.current?.buttonSouth.wasPressedThisFrame == true) Advance();
             return;
         }
-        if (phase == "Countdown") { countdown.text = run.CountdownText; return; }
+        if (phase == DeliveryPhase.Countdown) { countdown.text = run.CountdownText; return; }
         int now = Mathf.CeilToInt(run.Remaining);
         if (second != now)
         {
@@ -633,7 +642,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         if (edges.enabled) edges.color = new Color(1,1,1,.49f+.27f*Mathf.Sin(Time.time*7));
         int count = PlayerStats.Deliveries;
         if (count != lastMeals) DrawMeals(count);
-        meals.anchoredPosition = new Vector2(49+(count<6 ? 4*Mathf.Sin(Time.time*30) : 0),-145);
+        meals.anchoredPosition = new Vector2(49+(count<DeliveryRules.MinMealsOnArrival ? 4*Mathf.Sin(Time.time*30) : 0),-145);
         if (refresh) DrawEffects();
         DrawTimers();
         DrawSpeed();
