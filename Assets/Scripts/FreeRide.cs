@@ -31,9 +31,8 @@ public sealed class FreeRide : MonoBehaviour
 
     void Start()
     {
-        // The challenge's delivery HUD hides the old on-screen speedometer too: the scooter's dashboard shows the speed.
-        var old = FindAnyObjectByType<MotorcycleHUD>();
-        if (old && old.transform.Find("Speedometer") is Transform dial) dial.gameObject.SetActive(false);
+        // The same overlay as the challenge, with only the riding dial enabled.
+        new GameObject("FreeRideHUD", typeof(RectTransform), typeof(DeliveryHUD));
         // on its own object: a second AudioSource on the bike would clash with EngineAudio's filter callback
         if (!GetComponentInChildren<DeliveryHorn>())
         {

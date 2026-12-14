@@ -210,6 +210,7 @@ public static partial class CampusAvenueBuilder
     {
         public Vector2 a, b, inward;
         public (float lo, float hi)[] doors;
+        public (float lo, float hi)? loading;
         public float bays0, bays1, bayWidth;
         public bool AlongX => Mathf.Abs(b.x - a.x) > Mathf.Abs(b.y - a.y);
         public Vector2 At(float c) => AlongX ? new Vector2(c, a.y) : new Vector2(a.x, c);
@@ -217,11 +218,11 @@ public static partial class CampusAvenueBuilder
     static readonly CsieWalk[] CsieWalks =
     {
         // the east road's west pavement (kerb x 112, to x 108.5) along the short wing (z 309–378.5), its door z 328–352;
-        // the bays 2 m wide in the 2.6 m between the kerb and the strips, from the junction's zebra to the gap's
-        new() { a = new(112f, 308f), b = new(112f, 378f), inward = new(-1f, 0f), doors = new[] { (328f, 352f) }, bays0 = 307f, bays1 = 367.5f, bayWidth = 2f },
-        // the north road's north pavement (kerb z 302, to z 305.5) along the long wing (x 12–104), its steps x 36–40 and
-        // 56–60; the bays 2.5 m wide from the east road's zebra to short of the car park's drive (x −4..3)
-        new() { a = new(104f, 302f), b = new(8f, 302f), inward = new(0f, 1f), doors = new[] { (34f, 42f), (54f, 62f) }, bays0 = 101f, bays1 = 7f, bayWidth = 2.5f },
+        // only the northern pair remains, leaving the entire approach from the junction to the front steps open
+        new() { a = new(112f, 308f), b = new(112f, 378f), inward = new(-1f, 0f), doors = new[] { (328f, 352f) }, bays0 = 355f, bays1 = 367f, bayWidth = 2f },
+        // the north road's north pavement (kerb z 302, to z 305.5) along the long wing (x 12–104), keep the stairs, crossing and
+        // loading area clear. The bays 2.5 m wide from the east road's zebra to short of the car park's drive (x −4..3)
+        new() { a = new(104f, 302f), b = new(8f, 302f), inward = new(0f, 1f), doors = new[] { (25f, 47f) }, loading = (DeliveryRules.LoadingStart, DeliveryRules.LoadingEnd), bays0 = 101f, bays1 = 7f, bayWidth = DeliveryRules.LoadingWidth },
     };
     const float WalkTop = .17f;                                          // the model's pavement height
     const float WalkTreeStep = 8f, WalkTreeIn = 1f, WalkPit = 1.2f;      // tree spacing; pit centre from the kerb; pit size
@@ -240,7 +241,10 @@ public static partial class CampusAvenueBuilder
             for (int i = 0; i <= n; i++)
             {
                 float c0 = w.bays0 + i * step, c1 = c0 + step;
-                bool ok = i < n && !w.doors.Any(d => Mathf.Max(c0, c1) > d.lo && Mathf.Min(c0, c1) < d.hi);
+                bool Overlap((float lo, float hi) d) => Mathf.Max(c0,c1) > d.lo && Mathf.Min(c0,c1) < d.hi;
+                // Keep one car length clear on both sides of the yellow box.
+                bool nearLoading = w.loading is { } zone && Overlap((zone.lo - CarBayLength, zone.hi + CarBayLength));
+                bool ok = i < n && !w.doors.Any(Overlap) && !nearLoading;
                 if (ok && run < 0) run = i;
                 if (!ok && run >= 0)
                 {
@@ -297,6 +301,8 @@ public static partial class CampusAvenueBuilder
                 tree.transform.localScale = Vector3.one * R(rng, .85f, 1.1f);
             }
         }
+
+        BuildingWalks(root, eng);
 
         var mesh = pm.ToMesh("CsieSidewalkMarks", out var materials);
         SetMesh(group, "樹穴", "CsieSidewalkMarks", mesh, materials, collider: false)

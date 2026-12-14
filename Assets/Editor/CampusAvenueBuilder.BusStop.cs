@@ -18,9 +18,8 @@ public static partial class CampusAvenueBuilder
         const string entrance = "Assets/CCU_Gate_Additions/EntranceRefit/Materials/";
         var shelter = Child(root, "校園公車候車亭");
         shelter.gameObject.SetActive(true);
-        // This group contains only generated shelter parts, including those from its previous placement.
-        foreach (var part in shelter.Cast<Transform>().ToArray())
-            Object.DestroyImmediate(part.gameObject);
+        // The longer shelter retains all original spans. Reuse named children, including
+        // the two TMP signs, so rebuilding does not invalidate their instance references.
         var ivory = LoadMaterial(entrance + "Warm_White.mat");
         var metal = LoadMaterial(entrance + "Lamp_Silver.mat");
         var wood = LoadMaterial("Assets/CCU_Gate_Additions/ActivityCenter/Materials/Bus_Stop_Bench_Wood.mat");
@@ -29,7 +28,9 @@ public static partial class CampusAvenueBuilder
         var glass = ShelterMaterial("BusStop_Glass", new Color(.73f, .83f, .79f, .29f));
         var signFont = BusStopFont();
 
-        var posts = new[] { BusA0 + .60f, (BusA0 + BusTaperEnd) / 2f, BusTaperEnd - .60f };
+        // Repeat the existing roof and bench modules along the island. The cycle lane stays behind the glass.
+        const int spans = 9;
+        var posts = Enumerable.Range(0,spans+1).Select(i => Mathf.Lerp(BusA0+3f,BusA1-3f,i/(float)spans)).ToArray();
         float length = posts[^1] - posts[0] + .72f;
         float middle = (posts[0] + posts[^1]) / 2f;
         float roofDepth = ShelterFront - ShelterBack + .55f;
@@ -59,7 +60,7 @@ public static partial class CampusAvenueBuilder
         }
 
         BusOperatorSign(shelter, posts[0], "日統客運", ivory, orange, "#994139", signFont);
-        BusOperatorSign(shelter, posts[2], "嘉義縣公車", green, orange, "#18392B", signFont);
+        BusOperatorSign(shelter, posts[^1], "嘉義縣公車", green, orange, "#18392B", signFont);
     }
 
     static void BusOperatorSign(Transform shelter, float a, string label, Material face, Material trim, string textColor, TMP_FontAsset typeface)

@@ -223,8 +223,40 @@ public static partial class ShennongShopsBuilder
         for (int i = 0; i < 4; i++) rng.NextDouble();
     }
 
+    // 神農路校門路口. The real car park is deeper than this one. Keep the
+    // trunks on grass, either side of the existing east-west access lane.
+    const string GateGrove = "校門路口東側樹群";
+
+    static void BuildGateGrove(Transform east)
+    {
+        if (!treePf) return;
+        var trees = Group(GateGrove, east);
+        var points = new (float x, float z, float scale)[]
+        {
+            // South of the parking spaces, on the narrow verge.
+            (20,66,1.02f), (25,67,1.18f), (30,65.7f,1.1f), (35,67.4f,1.12f),
+            (40,65.6f,1.21f), (45,67,1.05f), (53,66,1.23f), (58,67.2f,1.2f),
+            (63,65.8f,1.08f), (68.5f,67,1.12f), (74,66,1.04f),
+            // A broken canopy behind the shop row, clear of the alley.
+            (51,52,1.27f), (57,53,1.4f), (62,51,1.21f), (68,53.2f,1.08f),
+            (54,46.8f,1.32f), (60,45,1.16f), (66,47,1.3f), (71.5f,48,1.04f),
+            (55.6f,41,1.03f), (61,39,1.31f), (67,40.8f,1.32f), (73,41,1.04f),
+            (58,34,1.12f), (64,34.5f,1.17f), (70,35,1.14f),
+            // Infill on the north lawn, between the existing trees.
+            (48,98,1.08f), (57.8f,97,1.21f), (63,95.8f,1.19f), (69.7f,95.6f,1.22f),
+            (76,97,1.15f), (82.5f,96.2f,1.2f), (67.5f,105.5f,1.13f),
+            (76,103.6f,1.16f), (56.3f,110,1.07f), (51,107.9f,1.23f)
+        };
+        for (int i=0; i<points.Length; i++)
+        {
+            var (x,z,scale) = points[i];
+            Place(treePf, trees, new Vector3(x,0,z), i*137.5f, scale);
+        }
+    }
+
     static void BuildE2(Transform g)
     {
+        BuildGateGrove(g);
         const int E = 1;
         Forecourt(g, E, 7.6f, 56.7f, 32f);
 

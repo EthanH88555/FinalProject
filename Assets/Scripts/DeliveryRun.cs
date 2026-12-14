@@ -306,12 +306,7 @@ public sealed class DeliveryRun : MonoBehaviour
         if (motorcycle == null) motorcycle = FindAnyObjectByType<MotorcycleController>();
         if (motorcycle == null) return false;
 
-        Vector3 player = motorcycle.transform.position;
-        Vector3 goal = DeliveryRoute.Goal;
-        player.y = 0f;
-        goal.y = 0f;
-        float radius = Mathf.Max(0f, DeliveryRoute.Radius);
-        return (player - goal).sqrMagnitude <= radius * radius;
+        return DeliveryRoute.Contains(motorcycle.transform.position);
     }
 
 #if UNITY_EDITOR

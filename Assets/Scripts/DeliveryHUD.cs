@@ -5,7 +5,7 @@ using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-/// <summary>One overlay per TreasureSystem. Menus use unscaled UI events while simulation is stopped.
+/// <summary>One overlay per ride. Free rides create only the speedometer. Menus use unscaled UI events while simulation is stopped.
 /// Same look as the title screen and the pause menu (MainMenuBuilder): white rounded cards, deep green text, the red of
 /// the CCU letters for accents, a red main button that turns green on hover (MenuButtonFx).</summary>
 public sealed class DeliveryHUD : MonoBehaviour
@@ -35,6 +35,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     DeliveryRun run;
     readonly List<RectTransform> boxes = new();
     readonly List<EffectRow> effects = new();
+    bool speedOnly;
     MotorcycleController bike;
     Image speedFill;
     TMP_Text speedText;
@@ -143,8 +144,24 @@ public sealed class DeliveryHUD : MonoBehaviour
 
     void Awake()
     {
+        speedOnly = GameMode.IsFree;
+        int atlasSize = speedOnly ? 512 : 2048;
         font = TMP_FontAsset.CreateFontAsset(Resources.Load<Font>("DeliveryTC"), 54, 6,
-            UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 2048, 2048);
+            UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, atlasSize, atlasSize);
+        disc = Circle(256,0,out discTexture);
+        thinRing = Circle(256,18,out thinTexture);
+        overlay = Full(transform, speedOnly ? "FreeRide" : "Delivery");
+        var canvas = overlay.gameObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 30;
+        var scaler = overlay.gameObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1600,900);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+        ride = Full(overlay,"Ride");
+        BuildSpeedometer();
+        if (speedOnly) return;
+
         emoji = Resources.Load<TMP_SpriteAsset>("DeliveryEmoji");
         // A single nine-slice for panels and the lunchbox silhouettes.
         corners = new Texture2D(32,32,TextureFormat.RGBA32,false) { wrapMode = TextureWrapMode.Clamp };
@@ -156,19 +173,8 @@ public sealed class DeliveryHUD : MonoBehaviour
         }
         corners.Apply(false,true);
         round = Sprite.Create(corners,new Rect(0,0,32,32),Mid,100,0,SpriteMeshType.FullRect,Vector4.one*15);
-        disc = Circle(256,0,out discTexture);
-        thinRing = Circle(256,18,out thinTexture);
         thickRing = Circle(128,15,out thickTexture);
-        overlay = Full(transform,"Delivery");
-        var canvas = overlay.gameObject.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 30;
-        var scaler = overlay.gameObject.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1600,900);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         overlay.gameObject.AddComponent<GraphicRaycaster>();
-        ride = Full(overlay,"Ride");
         BuildRide();
         BuildMenu();
         MenuInput.EnsureEventSystem();
@@ -184,8 +190,11 @@ public sealed class DeliveryHUD : MonoBehaviour
 
     void OnDestroy()
     {
-        TreasureInventory.Added -= Added;
-        TreasureInventory.Changed -= Refresh;
+        if (!speedOnly)
+        {
+            TreasureInventory.Added -= Added;
+            TreasureInventory.Changed -= Refresh;
+        }
         if (run) run.Damaged -= OnDamage;
         Destroy(round);
         Destroy(corners);
@@ -233,7 +242,10 @@ public sealed class DeliveryHUD : MonoBehaviour
         countdown = Label(overlay,"Countdown",Mid,0,0,700,260,150,Red);
         countdown.outlineWidth = .18f;
         countdown.outlineColor = White;
+    }
 
+    void BuildSpeedometer()
+    {
         // speedometer, bottom right: a white dial like the minimap's, the speed on a 270° arc from 7:30 round to
         // 4:30 (0–80 km/h, ticks every 20), red, gold while a treasure takes the bike past its normal 60 km/h
         var gauge = Rect(ride,"Speedometer",new Vector2(1,0),-124,124,200,200);
@@ -413,7 +425,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         arrivals.Clear();
         second = -1;
         refresh = true;
-        destination.text = Stops[stage];
+        destination.text = DeliveryRoute.LoadingBay ? "資工館側門" : Stops[stage];
         if (playing || starting) return;
         bool fail = current == DeliveryPhase.Failed;
         card.gameObject.SetActive(!fail);
@@ -614,6 +626,11 @@ public sealed class DeliveryHUD : MonoBehaviour
 
     void LateUpdate()
     {
+        if (speedOnly)
+        {
+            if (!PauseMenu.IsPaused) DrawSpeed();
+            return;
+        }
         if (!run)
         {
             run = DeliveryRun.Instance;

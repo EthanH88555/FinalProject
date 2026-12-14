@@ -103,7 +103,10 @@ public static partial class CampusAvenueBuilder
             y = 0;
             var from = eng.TransformPoint(p.x, 40, p.y);
             var hit = Physics.RaycastAll(from, Vector3.down, 41, ~0, QueryTriggerInteraction.Ignore)
-                .Where(h => h.collider.name != "Trunk_Collider").OrderBy(h => h.distance).FirstOrDefault();
+                // Sample the original soil under the new paving so existing rows survive a planting rebuild.
+                .Where(h => h.collider.name != "Trunk_Collider" &&
+                    !(h.collider is MeshCollider m && m.sharedMesh &&
+                      m.sharedMesh.name is "CsieEntrancePaths" or "Engineering2Walk" or "CampusWingWalk" or "ActivityWalk")).OrderBy(h => h.distance).FirstOrDefault();
             if (!hit.collider) return false;
             string name = hit.collider.name;
             y = hit.point.y - eng.position.y;

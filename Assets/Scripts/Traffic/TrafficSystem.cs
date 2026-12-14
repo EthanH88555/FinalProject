@@ -38,6 +38,13 @@ public partial class TrafficSystem : MonoBehaviour
     [SerializeField, Range(0, 150)] int pedestrianCount = 70;
     [SerializeField] float pedestrianRadius = 130f;
 
+    // Free riding spreads the same 260 slots over through traffic, student
+    // bicycles and pedestrians. Leave the scene's lunch rush settings intact.
+    bool freeRide;
+    int StudentCount => freeRide ? 80 : campusBikeCount;
+    float OutboundShare => freeRide ? .5f : campusBikeOutShare;
+    float ParkedShare => freeRide ? .4f : lunchParkedShare;
+
     [Header("Colours")]
     [SerializeField] Material[] carPaints = new Material[0];
     [SerializeField] Material[] scooterPaints = new Material[0];
@@ -135,6 +142,9 @@ public partial class TrafficSystem : MonoBehaviour
     const int LunchWalkerCount = 10;
     const float WalkerRange = 70f, WalkSpeed = 1.25f;
     int campusInSeg = -1;
+    // Engineering bends have a divider and kerb on either side of the 2.5 m cycle lane.
+    const float EngBikeMin = -.1f, EngBikeMax = .95f;
+    bool EngineeringLane(int seg, float s) => seg == campusInSeg && network.engineeringStart > 0f && s >= network.engineeringStart;
     const string CampusInLane = "圓環_進校園", CampusOutLane = "圓環_出校園";
     const float DachiNorth = 74f, DachiSouth = -250f, DachiHalfWidth = 12f;   // 大吃 = 神農路 楊家豆漿 → 萊爾富
     System.Random rng;
@@ -183,6 +193,7 @@ public partial class TrafficSystem : MonoBehaviour
     void Start()
     {
         if (!network || network.segments.Length == 0) { enabled = false; return; }
+        freeRide = GameMode.IsFree;
         FindPlayer();
         BindLights();
         BuildSpawnTables();
@@ -192,10 +203,10 @@ public partial class TrafficSystem : MonoBehaviour
         BuildParkTables();
         crosswalkWaiting = new bool[network.crosswalks.Length];
 
-        int general = vehiclePrefabs.Length > 0 ? vehicleCount : 0;
+        int general = vehiclePrefabs.Length > 0 ? (freeRide ? 90 : vehicleCount) : 0;
         bool anyBike = false;
         foreach (var v in vehiclePrefabs) if (v && v.bicycle) anyBike = true;
-        int campusBikes = anyBike && campusInIds.Length + campusOutIds.Length > 0 ? campusBikeCount : 0;
+        int campusBikes = anyBike && campusInIds.Length + campusOutIds.Length > 0 ? StudentCount : 0;
         cars = new Car[general + campusBikes];
         var kinds = AllotKinds(general, false);
         var bikeKinds = AllotKinds(campusBikes, true);
@@ -226,7 +237,7 @@ public partial class TrafficSystem : MonoBehaviour
                 lunchWalkers[i] = w;
             }
         }
-        peds = new Ped[pedestrianPrefab ? pedestrianCount : 0];
+        peds = new Ped[pedestrianPrefab ? (freeRide ? 90 : pedestrianCount) : 0];
         for (int i = 0; i < peds.Length; i++)
         {
             var view = Instantiate(pedestrianPrefab, transform);
@@ -282,17 +293,22 @@ public partial class TrafficSystem : MonoBehaviour
         for (int i = 0; i < segs.Length; i++)
         {
             if (segs[i].connection || segs[i].length <= 10f) continue;
-            acc += segs[i].length * RankWeight(segs[i].rank) * Mathf.Pow(segs[i].busy, .6f); laneIds[k] = i; laneCum[k++] = acc;   // busy 4 → ×2.3: more would jam
+            var lane = segs[i];
+            acc += freeRide ? lane.length * FreeLaneWeight(lane.rank)
+                : lane.length * RankWeight(lane.rank) * Mathf.Pow(lane.busy, .6f);
+            laneIds[k] = i; laneCum[k++] = acc;
         }
         var edges = network.pedEdges;
         int pe = 0;
-        foreach (var e in edges) if (e.crosswalk < 0 && e.length > 2f) pe++;
+        bool Spawnable(TrafficNetwork.PedEdge edge) =>
+            edge.crosswalk < 0 && edge.length > 2f && (freeRide || !edge.freeOnly);
+        foreach (var e in edges) if (Spawnable(e)) pe++;
         pedEdgeIds = new int[pe]; pedEdgeCum = new float[pe];
         acc = 0f; k = 0;
         for (int i = 0; i < edges.Length; i++)
         {
-            if (edges[i].crosswalk >= 0 || edges[i].length <= 2f) continue;
-            acc += edges[i].length * edges[i].busy; pedEdgeIds[k] = i; pedEdgeCum[k++] = acc;
+            if (!Spawnable(edges[i])) continue;
+            acc += edges[i].length * WalkWeight(edges[i].busy); pedEdgeIds[k] = i; pedEdgeCum[k++] = acc;
         }
     }
 
@@ -361,7 +377,7 @@ public partial class TrafficSystem : MonoBehaviour
         }
         campusInIds = inIds.ToArray(); campusInCum = Cumulate(inW);
         campusOutIds = outIds.ToArray(); campusOutCum = Cumulate(outW);
-        if (campusBikeCount > 0 && (campusIn < 0 || campusOut < 0))
+        if (StudentCount > 0 && (campusIn < 0 || campusOut < 0))
             Debug.LogWarning($"TrafficSystem: 路網裡找不到 {CampusInLane}／{CampusOutLane}，校園腳踏車只會用找得到的那一邊");
     }
 
@@ -412,6 +428,10 @@ public partial class TrafficSystem : MonoBehaviour
     }
 
     // more traffic on the bigger roads (神農路 most: it's where the game happens)
+    // A small preference for main roads and shops, even after the initial spawn.
+    static float FreeLaneWeight(int rank) => rank >= 4 ? 1.2f : 1f;
+    float WalkWeight(float busy) => freeRide ? 1f + .12f * (busy - 1f) : busy;
+
     static float RankWeight(int rank) => rank switch { >= 5 => 2.5f, 4 => 3.5f, 3 => 1.5f, 2 => .7f, _ => .5f };
 
     float Rand() => (float)rng.NextDouble();
@@ -636,6 +656,7 @@ public partial class TrafficSystem : MonoBehaviour
         if (to < 0) return TurnWeight(c.turn);
         var t = network.segments[to];
         if (scooter && !scooterOk[to]) return 0f;   // 機車不能進校園 (nor into a lane that only goes there)
+        if (freeRide) return TurnWeight(c.turn) * FreeLaneWeight(t.rank);
         return TurnWeight(c.turn) * RankWeight(t.rank) * Mathf.Sqrt(t.busy);   // drawn towards the shop street
     }
 
@@ -669,13 +690,13 @@ public partial class TrafficSystem : MonoBehaviour
         bool wantOut = false;
         // some students turn up already parked at a shop (none at all at first otherwise, and none where the player
         // goes back to after the ones there have gone)
-        if (c.campus && spotCar.Length > 0 && lunchCount < campusBikeCount * lunchParkedShare
+        if (c.campus && spotCar.Length > 0 && lunchCount < StudentCount * ParkedShare
             && Rand() < (initial ? .84f : .7f) && SpawnParked(c, initial)) return true;
         if (c.campus)
         {
             int around = 0, goingOut = 0;
             foreach (var o in cars) if (o.active && o.campus) { around++; if (o.outbound) goingOut++; }
-            wantOut = goingOut < campusBikeOutShare * (around + 1);
+            wantOut = goingOut < OutboundShare * (around + 1);
         }
         // campus bicycles try harder: their start lanes run the length of 大吃 and the campus avenue, mostly far from the player
         for (int attempt = 0; attempt < (initial ? 40 : c.campus ? 16 : 6); attempt++)
@@ -685,7 +706,7 @@ public partial class TrafficSystem : MonoBehaviour
             if (c.campus)
             {
                 // now and then the other way, in case there's nowhere near the player to start this way
-                outbound = campusInIds.Length == 0 || (campusOutIds.Length > 0 && (attempt % 3 == 2 ? Rand() < campusBikeOutShare : wantOut));
+                outbound = campusInIds.Length == 0 || (campusOutIds.Length > 0 && (attempt % 3 == 2 ? Rand() < OutboundShare : wantOut));
                 // Some students already approached the east-side shops from the south.
                 // Only use northbound lanes within 大吃, never turn across oncoming traffic.
                 bool eastShop = outbound && campusInIds.Length > 0 && Rand() < .4f;
@@ -710,9 +731,10 @@ public partial class TrafficSystem : MonoBehaviour
             bool outer = sg.laneIndex == sg.laneCount - 1;
             // students fill the lane, up to three abreast (it is their rush hour: cars just wait behind them), the inner
             // lane across its width; others ride along the right edge
-            float lat = c.campus ? (outer ? Rand(-.6f, 1.3f) : Rand(-1.1f, 1.1f)) : 0f;
+            bool narrow = c.view.bicycle && EngineeringLane(seg, s);
+            float lat = narrow ? Rand(EngBikeMin, EngBikeMax) : c.campus ? (outer ? Rand(-.6f, 1.3f) : Rand(-1.1f, 1.1f)) : 0f;
             // where it would really be: over to its side (and into the cycle lane, where there is one)
-            float latAll = c.campus ? lat + (sg.bikeShift == null ? 0f : TrafficNetwork.SampleValue(sg.bikeShift, sg.d, s, hint)) : 0f;
+            float latAll = c.campus || narrow ? lat + (sg.bikeShift == null ? 0f : TrafficNetwork.SampleValue(sg.bikeShift, sg.d, s, hint)) : 0f;
             Vector3 at = pos + new Vector3(dir.z, 0f, -dir.x).normalized * latAll;
             bool clear = true;
             foreach (var o in cars)
@@ -734,7 +756,7 @@ public partial class TrafficSystem : MonoBehaviour
             c.next = Choose(seg, c); c.after = Choose(c.next, c);
             c.factor = c.view.bicycle ? (c.view.electric ? Rand(.85f, 1.1f) : Rand(.8f, 1.2f)) : c.view.scooter ? Rand(.95f, 1.15f) : Rand(.85f, 1.05f);
             // bicycles ride along the right edge; scooters keep to the right of the outer lane, or anywhere in an inner one
-            c.lateral = c.campus ? lat : c.view.bicycle ? (outer ? Rand(.95f, 1.3f) : Rand(.6f, 1f))   // students: as picked above
+            c.lateral = c.campus || narrow ? lat : c.view.bicycle ? (outer ? Rand(.95f, 1.3f) : Rand(.6f, 1f))   // students: as picked above
                 : c.view.scooter ? (outer ? Rand(.5f, 1.1f) : Rand(-.6f, .6f)) : Rand(-.15f, .15f);
             c.baseLateral = c.lateral;
             c.bikeShift = 0f;
@@ -1005,6 +1027,8 @@ public partial class TrafficSystem : MonoBehaviour
         if (c.passing) wantLateral = c.passTarget;
         // a divider on its left (the campus arms' 分隔島): a bicycle passes and goes round things inside its cycle lane
         wantLateral = Mathf.Max(wantLateral, BikeLeftLimit(c, sg));
+        if (c.view.bicycle && EngineeringLane(c.seg, c.s))
+            wantLateral = Mathf.Clamp(wantLateral, c.bikeShift + EngBikeMin, c.bikeShift + EngBikeMax);
         // drift to where it likes to ride (or over, to pass a bicycle or the player) — quicker out than back; out into
         // (and back from) the lane beside as fast as it rolls on, as if steering
         float oldLateral = c.lateral;
@@ -1056,7 +1080,7 @@ public partial class TrafficSystem : MonoBehaviour
             {
                 // leave the map out of sight; or, if the player is watching, after waiting a while (a queue would
                 // otherwise back up behind it, out over the crosswalk and the junction)
-                if (cur.sink && (!Seen(ref seenState, seenAt) || distPlayer > 60f || c.stillTime > 8f)) { Despawn(c); return; }
+                if (cur.sink && (c.seg == campusInSeg || !Seen(ref seenState, seenAt) || distPlayer > 60f || c.stillTime > 8f)) { Despawn(c); return; }
                 c.s = cur.length; c.speed = 0f;
                 break;
             }
@@ -1574,6 +1598,11 @@ public partial class TrafficSystem : MonoBehaviour
         float bikeLeft = BikeLeftLimit(c, sg);
         bool divider = bikeLeft > TrafficNetwork.NoBikeLeft;
         float leftLim = divider ? bikeLeft - c.halfW : -2.05f, rightLim = divider ? 2.2f + c.bikeShift - .1f : 2.2f;
+        if (c.view.bicycle && EngineeringLane(c.seg, c.s))
+        {
+            leftLim = c.bikeShift + EngBikeMin - c.halfW;
+            rightLim = c.bikeShift + EngBikeMax + c.halfW;
+        }
         if (tl - c.halfW > leftLim && Go(c, tl, passUntil, around)) return;
         if (tr + c.halfW < rightLim && Go(c, tr, passUntil, around)) return;
         if (divider) return;
@@ -1737,7 +1766,9 @@ public partial class TrafficSystem : MonoBehaviour
 
     bool MayEnter(Car c, TrafficNetwork.Segment lane, float remain, bool seen, float distPlayer)
     {
-        if (c.next < 0) return lane.sink && (!seen || distPlayer > 60f);
+        // The campus lane now runs to the map boundary. Keep moving through
+        // the exit even when the player is following, without forming a queue.
+        if (c.next < 0) return lane.sink && (c.seg == campusInSeg || !seen || distPlayer > 60f);
         float toLine = remain - c.halfLen;
         if (toLine > 60f) return true;
         float stopNeed = c.speed * c.speed / (2f * 4.5f);
@@ -1931,10 +1962,10 @@ public partial class TrafficSystem : MonoBehaviour
 
     // Use distance along the sidewalk, since people approaching from opposite
     // directions will move to the same side when they stop to order.
-    bool PedSpace(int edge, float t, Ped self)
+    bool PedSpace(int edge, float t, Ped self, float spacing = .85f)
     {
         foreach (var other in peds)
-            if (other != self && other.active && other.edge == edge && Mathf.Abs(other.t - t) < .85f)
+            if (other != self && other.active && other.edge == edge && Mathf.Abs(other.t - t) < spacing)
                 return false;
         return true;
     }
@@ -1945,7 +1976,7 @@ public partial class TrafficSystem : MonoBehaviour
         var edges = network.pedEdges;
         int balance = 0;
         bool buying = Mathf.Abs(playerPos.x) < 75f && playerPos.z > DachiSouth - 30f
-            && playerPos.z < DachiNorth + 55f && Rand() < .75f;
+            && playerPos.z < DachiNorth + 55f && Rand() < (freeRide ? .2f : .75f);
         if (buying)
             foreach (var other in peds)
                 if (other.active && LunchFront(other.pos)) balance += other.pos.x > 0f ? 1 : -1;
@@ -1964,7 +1995,7 @@ public partial class TrafficSystem : MonoBehaviour
             float dist = FlatDist(pos, playerPos);
             if (dist > pedestrianRadius || dist < (initial ? 12f : 45f)) continue;
             if (!initial && dist < 110f && Visible(pos, 2f)) continue;
-            if (!PedSpace(e, t, p)) continue;
+            if (!PedSpace(e, t, p, freeRide ? 4f : .85f)) continue;
             p.edge = e; p.t = t; p.hint = hint;
             p.dir = Rand() < .5f ? 1 : -1;
             p.fromNode = p.dir > 0 ? ed.a : ed.b;
@@ -2126,9 +2157,10 @@ public partial class TrafficSystem : MonoBehaviour
     float PedWeight(Ped p, int e)
     {
         var ne = network.pedEdges[e];
+        if (ne.freeOnly && !freeRide) return 0f;
         if (e == p.edge) return network.pedNodes[p.dir > 0 ? network.pedEdges[p.edge].b : network.pedEdges[p.edge].a].edges.Length == 1 ? 1f : .02f;
-        if (ne.crosswalk >= 0) return (p.lastEdge >= 0 && network.pedEdges[p.lastEdge].crosswalk >= 0 ? .05f : .45f) * Mathf.Sqrt(ne.busy);
-        return ne.busy;
+        if (ne.crosswalk >= 0) return (p.lastEdge >= 0 && network.pedEdges[p.lastEdge].crosswalk >= 0 ? .05f : .45f) * Mathf.Sqrt(WalkWeight(ne.busy));
+        return WalkWeight(ne.busy);
     }
 
     // how fast can this person walk without bumping into someone or something

@@ -18,7 +18,7 @@ using UnityEngine.Rendering;
 ///    before the stop line, as in the photos (the white X first painted before the stop lines was taken out again,
 ///    2026/12/14);
 ///  - between 資工館 and 工學院二館 (the gap in the strips at z 368–386, EngParkingGaps) a zebra at each end of the gap
-///    and perpendicular parking bays on both sides between them, as in the photos of 2026/12/13 23:52;
+///    (as in the photos of 2026/12/13 23:52) and two car bays along each kerb between them (2026/12/14, as asked);
 ///  - car bays along the kerb by the 資工館 pavements (CsieWalks, in EngineeringParking).
 ///
 /// Everything is laid out in engBuilding's own frame (x across the east road, z along it; the model's kerbs read from
@@ -52,11 +52,16 @@ public static partial class CampusAvenueBuilder
     static readonly ERoad EngNorth = new() { o = new(0f, 294.5f), d = new(1f, 0f), half = 7.5f, laneC = 3.75f };
     // where the side roads meet the east road (its z): its gaps there are junctions, crossed on both sides
     static readonly float[] EngEastJunctions = { 179.5f, 294.5f };
+    // Mid-block crossing by the west flight of the electrical engineering entrance.
+    static readonly (ERoad road, float s0, float s1)[] EngMidCrossings = { (EngNorth, 31.5f, 34.5f) };
+
     // gaps in the east road's strips with parking (a z inside the gap): the one between 資工館's north end and
     // 工學院二館 (z 368–386). As in the Street View photos (2026/12/13 23:52) a zebra at each end of the gap, by the
-    // strips' tips, and between them perpendicular bays along both kerbs, where the strips and the slow lanes would be.
+    // strips' tips; between them EngGapBays car bays along each kerb, parallel to it, sharing the span (asked for
+    // 2026/12/14 in place of the 4 perpendicular bays a side painted first).
     static readonly float[] EngParkingGaps = { 377f };
-    const float EngGapBay = 2.5f, EngGapBayDepth = 5f;      // bay width along the road; depth from the kerb
+    const int EngGapBays = 2;
+    const float EngGapBayWidth = 2.5f, EngGapBayEnds = .2f;  // from the kerb; kept off the zebras
     // the side roads' crossings: zebra from s0 to s1, the stop line on the side the traffic comes from (fromLow = going +d)
     static readonly (ERoad road, float s0, float s1, bool fromLow)[] EngSideCrossings =
     {
@@ -156,6 +161,9 @@ public static partial class CampusAvenueBuilder
         foreach (var (road, s0, s1, fromLow) in EngSideCrossings)
             crossings.Add(new ECrossing { road = road, s0 = s0, s1 = s1, fromLow = fromLow, fromHigh = !fromLow });
 
+        foreach (var (road, s0, s1) in EngMidCrossings)
+            crossings.Add(new ECrossing { road = road, s0 = s0, s1 = s1, fromLow = true, fromHigh = true });
+
         var slowSpots = new List<(Vector2 p, Vector2 dir)>();
         foreach (var c in crossings)
         {
@@ -185,18 +193,17 @@ public static partial class CampusAvenueBuilder
             }
         }
 
-        // ── perpendicular bays along both kerbs between a parking gap's zebras: white dividers from the kerb out to a
-        // line along the road (as in the lot, 0.1 m lines), the bays centred in the span ──
+        // ── car bays along both kerbs between a parking gap's zebras, like the ones by the 資工館 pavements: a line
+        // along the road side, one across at every bay's end (0.1 m lines), the bays sharing the span ──
         foreach (var (r, s0, s1) in parkingSpans)
         {
-            int count = Mathf.FloorToInt((s1 - s0 - .6f) / EngGapBay);
-            float first = (s0 + s1) / 2f - count * EngGapBay / 2f, last = first + count * EngGapBay;
+            float first = s0 + EngGapBayEnds, last = s1 - EngGapBayEnds, bay = (last - first) / EngGapBays;
             foreach (float side in new[] { -1f, 1f })
             {
-                float kerb = side * (r.half - .15f), front = side * (r.half - EngGapBayDepth);
-                for (int i = 0; i <= count; i++)
+                float kerb = side * (r.half - .15f), front = side * (r.half - EngGapBayWidth);
+                for (int i = 0; i <= EngGapBays; i++)
                 {
-                    float s = first + i * EngGapBay;
+                    float s = first + i * bay;
                     Box(white, r, s - LotLine / 2f, s + LotLine / 2f, front, kerb);
                 }
                 Box(white, r, first - LotLine / 2f, last + LotLine / 2f, front - side * LotLine / 2f, front + side * LotLine / 2f);
@@ -224,6 +231,34 @@ public static partial class CampusAvenueBuilder
             }
             var ends = (q - p).normalized * .2f;
             edgeGaps.Add(new List<Vector2> { K(p - ends, -1f), K(q + ends, -1f), K(q + ends, width), K(p - ends, width) });
+        }
+        // Clip both families of 45-degree stripes to the loading rectangle in kerb coordinates.
+        foreach (var walk in CsieWalks)
+        {
+            if (walk.loading is not { } span) continue;
+            float length = span.hi - span.lo, width = walk.bayWidth;
+            Vector2 origin = walk.At(span.lo), axis = (walk.At(span.hi)-origin).normalized;
+            Vector2 At(float x, float y) => origin + axis*x - walk.inward*y;
+            edgeGaps.Add(new List<Vector2> { At(0,-1), At(length,-1), At(length,width), At(0,width) });
+            void Stripe(float x0, float y0, float x1, float y1) =>
+                Paint(yellow,At(x0,y0),At(x1,y0),At(x1,y1),At(x0,y1));
+            const float line = .1f;
+            Stripe(0,0,length,line);
+            Stripe(0,width-line,length,width);
+            Stripe(0,line,line,width-line);
+            Stripe(length-line,line,length,width-line);
+            const float pitch = 1.5f;
+            for (float x = -pitch; x < length; x += pitch)
+            {
+                float lo = Mathf.Max(0,-x), hi = Mathf.Min(width,length-x);
+                if (hi-lo < line) continue;
+                float inset = line * .707107f;
+                foreach (bool mirror in new[] { false, true })
+                {
+                    Vector2 P(float y, float dx) => At(Mathf.Clamp(x+y+dx,0,length),mirror ? width-y : y);
+                    Paint(yellow,P(lo,-inset),P(lo,inset),P(hi,inset),P(hi,-inset));
+                }
+            }
         }
         var centreGaps = crossings.Select(c => Quad(c.road, c.s0 - 1f, c.s1 + 1f, c.road.half + 2f)).ToList();
         centreGaps.Add(new List<Vector2>
@@ -387,6 +422,24 @@ public static partial class CampusAvenueBuilder
 
     // a path through points with round bends (radius r at a point), as points 0.5 m apart (straights: their two ends,
     // split every 0.5 m so the dashes can start anywhere) with the direction there and the distance from the start
+    // Follow the same centreline and tangents as the painted south and east roads.
+    // Leave space for the front of a vehicle at the north edge of the model.
+    internal static List<Vector3> EngineeringInboundLane()
+    {
+        var eng = EngRoot(EditorSceneManager.GetActiveScene());
+        if (!eng) throw new System.InvalidOperationException("找不到 engBuilding，無法建立工學院車道");
+        var points = new List<Vector3>();
+        foreach (var (p, tangent, _) in EngPath(EngMainLine))
+        {
+            if (p.y > EngMainLine[^1].p.y - 4f) break;
+            var lane = p + new Vector2(tangent.y, -tangent.x) * EngEast.laneC;
+            var point = eng.TransformPoint(lane.x, 0, lane.y);
+            if (points.Count == 0 || (point - points[^1]).sqrMagnitude >= 2.25f)
+                points.Add(point);
+        }
+        return points;
+    }
+
     static List<(Vector2 p, Vector2 t, float s)> EngPath((Vector2 p, float r)[] corners)
     {
         var pieces = new List<Vector2>();   // points along the path, bends sampled

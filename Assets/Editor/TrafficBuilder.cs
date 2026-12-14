@@ -133,8 +133,10 @@ public static partial class TrafficBuilder
     {
         new Road { Name = "神農路", A = new Vector2(0f, -240.5f), B = new Vector2(0f, DW(XpOnShennong, 11f).y), Lanes = new[] { 3.5f, 7f },
                    Rank = 4, Hw = 10.25f },
-        new Road { Name = "大學路", A = DW(-290f, 11f), B = DW(DaxueFunong, 11f), Lanes = new[] { 2.125f, 8.625f }, Speed = 13.9f, Rank = 5,
+        new Road { Name = "大學路", A = DW(-327f, 11f), B = DW(DaxueFunong, 11f), Lanes = new[] { 2.125f, 8.625f }, Speed = 13.9f, Rank = 5,
                    Hw = 11f, EndA = End.Sink },
+        new Road { Name = "升學路", A = DW(DistrictRoadsBuilder.ShengxueX, -70f), B = DW(DistrictRoadsBuilder.ShengxueX, 11f),
+                   Lanes = new[] { 2f }, Rank = 2, Speed = 7f, Hw = 4f, EndA = End.Sink, Crosswalks = true },
         new Road { Name = "裕農路", A = new Vector2(-173f, -240.5f), B = DW(DaxueYunong, 11f), Lanes = new[] { 1.875f, 5.625f }, Rank = 3,
                    Hw = 7.5f, Crosswalks = true },
         new Road { Name = "富農路", A = new Vector2(172.6f, -240.5f), B = DW(DaxueFunong, 11f), Lanes = new[] { 1.95f, 5.95f }, Rank = 3,
@@ -187,10 +189,12 @@ public static partial class TrafficBuilder
             case "校門路口橫向道路": if (j == "Gate") return 16.5f; break;
             case "大學路":
                 if (j == "Daxue") return side < 0 ? 20.2f + XpOnShennong : 20.2f - XpOnShennong;
-                if (j == "Yunong") return 21.9f;
+                if (j == "Yunong" || j == "Shengxue") return DistrictRoadsBuilder.WestStop(j, side, true);
                 if (j == "Funong") return 22.4f;
                 break;
-            case "裕農路": if (j == "Yunong") return 26.6f; break;
+            case "裕農路": case "升學路":
+                if (j == "Yunong" || j == "Shengxue") return DistrictRoadsBuilder.WestStop(j, side, false);
+                break;
             case "富農路": if (j == "Funong") return 26.8f; break;
         }
         if (n.UTurn) return 4f;
@@ -206,15 +210,17 @@ public static partial class TrafficBuilder
         if (Near(p, 0f, 0f)) return "Origin";
         if (Near(p, 0f, 81.5f)) return "Gate";
         if (Near(p, 0f, DW(XpOnShennong, 11f).y)) return "Daxue";
+        var west = DW(DistrictRoadsBuilder.ShengxueX, 11f);
+        if (Near(p, west.x, west.y)) return "Shengxue";
         if (Near(p, -173f, DW(DaxueYunong, 11f).y)) return "Yunong";
         if (Near(p, 172.6f, DW(DaxueFunong, 11f).y)) return "Funong";
         return $"({p.x:F0},{p.y:F0})";
     }
 
     static bool Near(Vector2 p, float x, float z) => Mathf.Abs(p.x - x) < 2f && Mathf.Abs(p.y - z) < 2f;
-    static bool Signalled(string key) => key == "B" || key == "C" || key == "S" || key == "Daxue";   // Daxue: lights since 2026/12/8
+    static bool Signalled(string key) => key == "B" || key == "C" || key == "S" || key == "Daxue" || key == "Yunong" || key == "Shengxue";
     // the road on the controller's mainRoad phase at a signalled junction (the other roads are its crossStreet)
-    static string MainRoadAt(string key) => key == "Daxue" ? "大學路" : "神農路";
+    static string MainRoadAt(string key) => key is "Daxue" or "Yunong" or "Shengxue" ? "大學路" : "神農路";
 
     // which turns lane `index` of `count` may take coming in on road r at junction n
     static bool Allowed(Node n, Road r, int index, int count, Turn t)

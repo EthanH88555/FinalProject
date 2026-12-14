@@ -43,13 +43,7 @@ public static partial class ShennongShopsBuilder
             new Seg { W = 6.5f, Front = Front.Shutter, Wall = wallWhite, Sign = "丫米  簡速餐", SignMat = signDarkTeal, SignCol = Color.white, RoofSign = true, RoofSignH = 1.3f });
     }
 
-    // The corner 7-ELEVEN at B (west side), after its street-view photo: a 7-storey block in light grey stone. The front
-    // above the store is two identical modules between stone piers, each: a window bay in stacked-stone cladding, a dark
-    // pilaster, two recessed balconies (coloured glass over the slab, pale blue glass railing) either side of a cluster of
-    // dark fins, a dark pilaster, another stone window bay; a dark band runs under each module. The store: frosted windows
-    // with a skyline decal on a stone plinth, the door on the right under a thin canopy, up steps with yellow nosings; the
-    // white fascia with orange / green / red stripes and the 7-ELEVEN mark in the middle; a square sign on arms out from
-    // the side wall and a tall box sign out from the front at the corner.
+    // B corner: 7-ELEVEN on 神農路, apartment entry and 蝦皮店到店 behind it on 公園路北.
     // Local frame (NewBuilding, west side): x along the street, 0 = the corner on the B side street (south), L = north end;
     // z into the building, front at z = 0. Draws no random numbers.
     const string SevenElevenName = "7-ELEVEN大樓";
@@ -73,10 +67,10 @@ public static partial class ShennongShopsBuilder
 
     static Bld BuildSevenEleven(Transform parent)
     {
-        var b = NewBuilding(parent, SevenElevenName, -1, 18f, -59.7f, -44.5f, 15f);
+        var b = NewBuilding(parent, SevenElevenName, -1, 18f, -59.7f, -44.5f, 22f);
         var mb = b.Mb;
         float L = b.L, D = b.D;
-        const int floors = 7;
+        const int floors = 5; // shop + four full residential floors, with a separate attic
         const float baseH = .45f, glassTop = 3.45f, bandB = 3.6f, bandT = 4.55f, g = 5f, fh = 3f;
         float top = g + (floors - 1) * fh, f0 = Walk + baseH;
         const float door0 = 9.8f, door1 = 12.4f;          // the door; a glass panel follows up to 13.9
@@ -142,16 +136,8 @@ public static partial class ShennongShopsBuilder
         mb.Box(steel, door0 - .8f, 3.34f, -1.32f, L + .2f, 3.38f, -1.25f);
         mb.Box(lightGranite, 0f, f0, D - .3f, L, g, D);                               // back wall
         mb.Box(lightGranite, L - .3f, f0, 0f, L, g, D);                               // north end
-        // corner side (face 1: facade x = 0 at the back, D at the front corner): pier, glass with a mural, wall, shutter
-        mb.Push(Face(1, L, D));
-        mb.Box(lightGranite, D - 1.3f, f0, -.06f, D, g, .3f);
-        Frosted(D - 7.5f, D - 1.3f, 4, false);
-        foreach (var (x0, x1, y1, m) in new[] { (D - 7.3f, D - 6f, 2.6f, panelGreen), (D - 6.1f, D - 4.9f, 3.2f, panelMint), (D - 4.3f, D - 2.9f, 2.2f, panelGreen), (D - 3f, D - 1.5f, 2.9f, leaf) })
-            mb.Quad(m, new(x0, f0 + .1f, .14f), new(x0, y1, .14f), new(x1, y1, .14f), new(x1, f0 + .1f, .14f));
-        mb.Box(lightGranite, D - 7.5f, glassTop, 0f, D - 1.3f, g, .3f);
-        mb.Box(lightGranite, 0f, f0, 0f, D - 7.5f, g, .3f);
-        ShutterDoor(mb, 1f, 3.6f, Walk, 3f, -.02f);
-        mb.Pop();
+        // The long face on 公園路北, left to right from across the road.
+        SevenSide(b, f0, g);
 
         // ── fascia: white, orange / green / red stripes, the mark on a raised panel in the middle; grey cap ──
         const float fx0 = -.05f, logo0 = 7.4f, logo1 = 9.2f, fz = -.3f;
@@ -222,22 +208,8 @@ public static partial class ShennongShopsBuilder
                 }
             }
         }
-        // corner side: a wide stone pier at the front corner, then window bays in stone between dark pilaster pairs
-        mb.Push(Face(1, L, D));
-        for (int i = 0; i < 4; i++)
-        {
-            float bx = .2f + i * 3.15f;
-            mb.Box(slateGrey, bx, g - .28f, -.1f, bx + .2f, top + .6f, 0f);
-            mb.Box(stoneVeneer, bx + .2f, g, -.05f, bx + 2.5f, top, 0f);
-            mb.Box(slateGrey, bx + 2.5f, g - .28f, -.1f, bx + 2.7f, top + .6f, 0f);
-            for (int fl = 1; fl < floors; fl++)
-            {
-                mb.Push(Matrix4x4.Translate(new Vector3(0f, 0f, -.05f)));
-                Window(mb, bx + .6f, g + (fl - 1) * fh + .85f, 1.5f, 1.55f, 2, railing, true, false, winTeal);
-                mb.Pop();
-            }
-        }
-        mb.Pop();
+        // The ridge runs into the block from the centre of the 公園路北 elevation.
+        SevenGable(b, g, fh, top);
         // north end (above the next shop) and back: plain windows
         foreach (int face in new[] { 2, 3 })
         {
@@ -250,51 +222,170 @@ public static partial class ShennongShopsBuilder
             mb.Pop();
         }
 
-        // ── signs: a square one on two arms out from the side wall, a tall box sign out from the front at the corner ──
+        // Upright blades at two heights, readable from both intersecting streets.
+        void Blade(Matrix4x4 face, float x, float y, float z, float size)
         {
-            var side = Face(1, L, D);
-            mb.Push(side);
-            float sx0 = D - .75f, sx1 = D - .45f;
-            const float sz0 = -1.05f, sz1 = -2.45f, sy0 = 5.8f, sy1 = 7.2f;
-            mb.Box(s711Green, sx0, sy0, sz1, sx1, sy1, sz0);
-            mb.Box(signWhite, sx0 - .01f, sy0 + .1f, sz1 + .1f, sx1 + .01f, sy1 - .1f, sz0 - .1f);
-            foreach (float by in new[] { sy0 + .35f, sy1 - .35f })
-                mb.Box(awnBlack, sx0 + .1f, by - .05f, sz0, sx1 - .1f, by + .05f, 0f);
+            float half = size*.5f;
+            mb.Push(face);
+            foreach(float h in new[]{ y-size*.32f, y+size*.32f })
+                mb.Box(steel,x-.052f,h-.05f,z+half,x+.052f,h+.05f,0);
+            mb.Box(s711Green,x-.14f,y-half,z-half,x+.14f,y+half,z+half);
+            mb.Box(signWhite,x-.15f,y-half+.09f,z-half+.09f,x+.15f,y+half-.09f,z+half-.09f);
             mb.Pop();
-            float yc = (sy0 + sy1) * .5f, zc = (sz0 + sz1) * .5f;
-            SevenMark(b, side * Matrix4x4.TRS(new Vector3(sx0 - .011f, yc, zc), Quaternion.Euler(0f, 90f, 0f), Vector3.one), 1.05f);
-            SevenMark(b, side * Matrix4x4.TRS(new Vector3(sx1 + .011f, yc, zc), Quaternion.Euler(0f, -90f, 0f), Vector3.one), 1.05f);
+            foreach(int dir in new[]{-1,1})
+                SevenMark(b,face*Matrix4x4.TRS(new(x+dir*.151f,y,z),Quaternion.Euler(0,-90*dir,0),Vector3.one),size*.71f);
         }
-        {
-            const float tx0 = .15f, tx1 = .45f, tz0 = -.35f, tz1 = -1.55f, ty0 = 7.8f, ty1 = 11.4f;
-            mb.Box(s711Green, tx0, ty0, tz1, tx1, ty1, tz0);
-            mb.Box(signWhite, tx0 - .01f, ty0 + .1f, tz1 + .1f, tx1 + .01f, ty1 - .1f, tz0 - .1f);
-            foreach (float by in new[] { ty0 + .4f, ty1 - .4f })
-                mb.Box(awnBlack, tx0 + .1f, by - .05f, tz0, tx1 - .1f, by + .05f, 0f);
-            float zc = (tz0 + tz1) * .5f;
-            // the mark turned on its side, as on the photo; a green stripe under it
-            SevenMark(b, Matrix4x4.TRS(new Vector3(tx0 - .011f, ty1 - 1.05f, zc), Quaternion.Euler(0f, 90f, 90f), Vector3.one), .95f);
-            SevenMark(b, Matrix4x4.TRS(new Vector3(tx1 + .011f, ty1 - 1.05f, zc), Quaternion.Euler(0f, -90f, -90f), Vector3.one), .95f);
-            mb.Box(s711Green, tx0 - .015f, ty0 + .9f, tz1 + .1f, tx1 + .015f, ty0 + 1.02f, tz0 - .1f);
-        }
-
-        // ── roof: parapet with a rail, stair house, water tank ──
-        mb.Box(lightGranite, 0f, top, 0f, L, top + .9f, .25f);
-        mb.Box(lightGranite, 0f, top, D - .25f, L, top + .9f, D);
-        mb.Box(lightGranite, 0f, top, 0f, .25f, top + .9f, D);
-        mb.Box(lightGranite, L - .25f, top, 0f, L, top + .9f, D);
-        mb.Box(concrete, 0f, top - .05f, 0f, L, top + .05f, D);
-        Railing(mb, .1f, L - .1f, top + .9f, .12f, .8f, .1f, 1.2f);
-        mb.Box(lightGranite, L * .55f, top, D * .45f, L * .55f + 3.2f, top + 2.8f, D * .45f + 4f);
-        mb.Box(trim, L * .55f - .2f, top + 2.8f, D * .45f - .2f, L * .55f + 3.4f, top + 3f, D * .45f + 4.2f);
-        mb.Box(steel, L * .25f, top, D * .6f, L * .25f + 1.2f, top + 1.6f, D * .6f + 1.2f);
-        mb.Box(railing, L * .25f + .1f, top + 1.6f, D * .6f + .1f, L * .25f + 1.1f, top + 2.5f, D * .6f + 1.1f);
-
+        Blade(Face(1,L,D),D-.65f,6.1f,-1.62f,1.24f);
+        Blade(Matrix4x4.identity,.68f,8.65f,-1.96f,1.92f);
         Finish(b, Vector3.zero, new Vector3(L, top, D));
         var steps = b.Go.AddComponent<BoxCollider>();
         steps.center = new Vector3((door0 - .3f + L) * .5f, f0 * .5f, -.6f);
         steps.size = new Vector3(L - door0 + .3f, f0, 1.2f);
+        var sideSteps = b.Go.AddComponent<BoxCollider>();
+        sideSteps.center = new(-.32f, Walk+.15f, D-5.4f);
+        sideSteps.size = new(.64f, .30f, 8.6f);
         return b;
+    }
+
+    // 公園路北. All glazing is recessed behind the piers. The small projecting
+    // sign has a separate face for each direction of approach.
+    static void SevenSide(Bld b, float floor, float ceiling)
+    {
+        var mb = b.Mb;
+        var side = Face(1,b.L,b.D);
+        mb.Push(side);
+        mb.Box(lightGranite,0,3.56f,0,b.D,ceiling,.35f);
+        // Two shallow treads contained within the 70 cm paved apron.
+        mb.Box(granite,1.1f,Walk,-.64f,9.7f,Walk+.15f,0);
+        mb.Box(lightGranite,1.1f,Walk+.15f,-.32f,9.7f,Walk+.30f,0);
+        foreach (var (left,right) in new[] { (0f,1.3f),(6.8f,7.24f),(9.5f,9.88f),(12.6f,13f),(17.4f,18.7f),(21.36f,22f) })
+            mb.Box(lightGranite,left,floor,-.06f,right,3.56f,.4f);
+        // 蝦皮店到店, glazed doors with a waist stripe, orange lower panels and overhead lights.
+        GlassFront(mb,1.3f,6.8f,floor,3.56f,.18f,1.35f,frosted);
+        mb.Box(signVermilion,1.34f,1.52f,.102f,6.76f,1.59f,.118f);
+        for (int i=0;i<4;i++)
+        {
+            float x=1.38f+1.375f*i;
+            mb.Box(signVermilion,x,.79f,.15f,x+1.2f,1.08f,.17f);
+            mb.Box(signWhite,x+.17f,.89f,.14f,x+1.03f,.94f,.15f);
+        }
+        foreach (float x in new[]{3.94f,4.16f})
+            mb.Box(steel,x-.023f,1.25f,.02f,x+.023f,1.93f,.12f);
+
+        void Bag(Matrix4x4 frame, float x, float y, float z, float scale)
+        {
+            mb.Push(frame*Matrix4x4.TRS(new Vector3(x,y,z),Quaternion.identity,Vector3.one*scale));
+            mb.Box(signWhite,-.34f,-.35f,-.01f,.34f,.18f,0);
+            mb.ArchRing(signWhite,0,.18f,.17f,.04f,-.01f,.015f);
+            mb.Pop();
+        }
+        mb.Box(steel,1.17f,3.39f,-.32f,6.93f,4.48f,0);
+        mb.Box(signVermilion,1.21f,3.43f,-.35f,6.89f,4.44f,-.31f);
+        Bag(Matrix4x4.identity,2.15f,3.94f,-.36f,.93f);
+        Text(b,"蝦皮店到店",new(4.25f,3.94f,-.37f),new(3.64f,.91f),Color.white,side);
+        foreach (float x in new[]{1.85f,4.04f,6.15f})
+        {
+            mb.Box(steel,x-.03f,4.51f,-.68f,x+.03f,4.56f,0);
+            mb.Box(signWhite,x-.18f,4.43f,-.73f,x+.18f,4.53f,-.55f);
+        }
+        foreach (float y in new[]{4.28f,5.26f})
+            mb.Box(steel,6.54f,y,-.85f,6.62f,y+.07f,0);
+        mb.Box(steel,6.43f,4.07f,-1.92f,6.73f,5.56f,-.65f);
+        foreach (int dir in new[]{-1,1})
+        {
+            var frame=Matrix4x4.TRS(new(6.58f+dir*.16f,4.815f,-1.285f),Quaternion.Euler(0,-90*dir,0),Vector3.one);
+            mb.Push(frame);
+            mb.Box(signVermilion,-.59f,-.7f,-.02f,.59f,.7f,0);
+            mb.Pop();
+            Bag(frame,-.36f,.21f,-.032f,.49f);
+            Text(b,"蝦皮",new(.19f,.22f,-.04f),new(.69f,.52f),Color.white,side*frame);
+            Text(b,"店到店",new(0,-.22f,-.04f),new(1.08f,.54f),Color.white,side*frame);
+        }
+
+        // Apartment entry, bronze double doors, transom, canopy and mail slots.
+        mb.Box(steel,7.24f,floor,.14f,9.5f,3.56f,.32f);
+        foreach (float x in new[]{7.36f,8.39f})
+        {
+            mb.Box(brownTrim,x,floor,.08f,x+.98f,3.46f,.14f);
+            mb.Box(interior,x+.085f,.92f,.05f,x+.895f,3.25f,.08f);
+            for (int i=0;i<6;i++)
+                mb.Box(signYellow,x+.13f+i*.14f,1f,.034f,x+.15f+i*.14f,3.17f,.05f);
+            mb.Box(wood,x+.06f,2.68f,.02f,x+.92f,2.77f,.07f);
+        }
+        mb.Box(steel,7,3.52f,-.85f,9.75f,3.62f,.02f);
+        for (int i=0;i<5;i++) mb.Box(steel,6.87f,1.16f+.14f*i,-.1f,7.17f,1.27f+.14f*i,-.06f);
+        GlassFront(mb,9.88f,12.6f,floor,3.56f,.16f,1.35f,storeGlass);
+        GlassFront(mb,13f,17.4f,floor,3.56f,.16f,1.47f,storeGlass);
+        GlassFront(mb,18.7f,21.36f,floor,3.56f,.16f,1.33f,frosted);
+        mb.Box(granite,9.88f,floor,.03f,21.36f,.89f,.13f);
+        for (float x=10.05f;x<21.32f;x+=.35f)
+            if (x<17.4f || x>18.7f) mb.Box(steel,x,1.58f,.06f,x+.055f,1.63f,.09f);
+        mb.Box(signWhite,17.44f,.9f,-.08f,18.66f,3.5f,-.06f);
+        Text(b,"CITY PRIMA",new(18.05f,2.92f,-.1f),new(1.11f,.26f),C(0x292622),side);
+        Text(b,"精品咖啡",new(18.05f,2.63f,-.1f),new(1.02f,.35f),C(0x292622),side);
+        mb.Box(panelGreen,17.45f,.9f,-.09f,18.65f,1.83f,-.08f);
+        foreach(float x in new[]{10.1f,12.8f,17.48f,18.58f,21.65f})
+            mb.Box(steel,x-.095f,3.66f,-.19f,x+.095f,3.8f,0);
+        mb.Pop();
+    }
+
+    static void SevenGable(Bld b, float baseY, float storey, float top)
+    {
+        var mb=b.Mb;
+        float width=b.D, mid=width/2, depth=b.L;
+        mb.Push(Face(1,b.L,b.D));
+        // Stone spandrels between paired window bays and deep fins.
+        for (int i=0;i<7;i++)
+        {
+            float x=.65f+i*2.45f;
+            if(i!=2 && i!=5)
+            {
+                mb.Box(stoneVeneer,x,baseY,-.08f,x+2.13f,top,0);
+                for (int j=0;j<4;j++)
+                {
+                    float y=baseY+j*storey;
+                    mb.Push(Matrix4x4.Translate(new Vector3(0,0,-.08f)));
+                    Window(mb,x+.13f,y+.66f,1.87f,1.65f,2,trim,false,false,(i+j*3)%6==0 ? storeGlass : glass);
+                    mb.Pop();
+                    for(int k=0;k<4;k++) mb.Box(granite,x,y+.04f+k*.13f,-.1f,x+2.13f,y+.074f+k*.13f,-.08f);
+                }
+                continue;
+            }
+            mb.Box(slateGrey,x-.1f,baseY,-.22f,x+2.24f,top,-.11f);
+            for(int j=0;j<4;j++)
+            {
+                float y=baseY+j*storey;
+                mb.Box(glass,x,y+.24f,-.24f,x+2.12f,y+storey-.06f,-.22f);
+                mb.Box(teal,x,y+.24f,-.26f,x+2.12f,y+.96f,-.24f);
+            }
+            foreach(float dx in new[]{-.13f,.82f,1.06f,1.3f,2.12f})
+                mb.Box(steel,x+dx,baseY,-.51f,x+dx+.1f,top,0);
+        }
+        mb.Box(slateGrey,.44f,baseY-.2f,-.32f,17.6f,baseY,.01f);
+        mb.Box(slateGrey,17.96f,baseY,-.24f,18.87f,top,0);
+        for(int i=0;i<8;i++) mb.Box(steel,18.03f+i*.1f,baseY+.18f,-.29f,18.07f+i*.1f,top-.08f,-.24f);
+        for(int j=0;j<4;j++)
+            Window(mb,19.35f,baseY+.67f+j*storey,2.19f,1.58f,2,trim,false,false,glass);
+
+        float eave=top+1.53f, ridge=eave+2.93f;
+        mb.Box(lightGranite,0,top,0,width,eave,depth);
+        mb.Box(slateGrey,0,top,-.18f,width,top+.15f,0);
+        for(int i=0;i<7;i++)
+            Window(mb,2.2f+i*2.54f,top+.47f,i%2==0 ? 1.14f : 1.94f,i%2==0 ? .73f : 1.26f,2,trim,false,false,glass);
+        foreach(float z in new[]{0f,depth})
+            mb.TriFacing(lightGranite,new(0,eave,z),new(mid,ridge,z),new(width,eave,z),z==0 ? Vector3.back : Vector3.forward);
+        foreach(float edge in new[]{0f,width})
+        {
+            var outer=new Vector3(edge,eave,0);
+            var peak=new Vector3(mid,ridge,0);
+            var back=Vector3.forward*depth;
+            var lip=Vector3.up*.18f;
+            mb.QuadFacing(trim,outer,peak,peak+lip,outer+lip,Vector3.back);
+            mb.QuadFacing(roofGrey,outer+lip,peak+lip,peak+lip+back,outer+lip+back,Vector3.up);
+            mb.QuadFacing(trim,outer+back,peak+back,peak+lip+back,outer+lip+back,Vector3.forward);
+            mb.QuadFacing(trim,outer,outer+lip,outer+lip+back,outer+back,edge==0 ? Vector3.left : Vector3.right);
+        }
+        mb.Pop();
     }
 
     // ───────────────────────── W2: west, origin → gate junction ─────────────────────────

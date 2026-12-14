@@ -69,7 +69,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             Reroute(forward);
             Locate();
         }
-        if (zone) zone.transform.localScale = new Vector3(DeliveryRoute.Radius,
+        if (zone) zone.transform.localScale = new Vector3(DeliveryRoute.HalfLength,
             1f + .2f * Mathf.Sin(Time.time * 3f), DeliveryRoute.Radius);
         SetVerticesDirty();
     }
@@ -106,9 +106,8 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             cost = new float[lanes.Length];
             successor = new int[lanes.Length];
         }
-        // Where the route leaves the network: the stop itself, or for 資工館 (past the end of the crossroad's east
-        // arm, on Ting's engineering roads) the last route point the NPC lanes still reach. A reroute follows the
-        // lanes to there and then the route's own points.
+        // For the delivery bay, follow the through lane to the turn at the north road,
+        // then keep the route's own points on the westbound approach.
         int exit = path.Count - 1;
         while (exit > 0 && NearestLane(path[exit]) > OnNetwork * OnNetwork) exit--;
         tail = Mathf.Min(exit + 1, path.Count - 1);
@@ -189,8 +188,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
 
     void Reroute(Vector3 forward)
     {
-        // Among the engineering buildings there are no lanes to follow: the line keeps showing the route there
-        // (the rider sees where it runs) instead of sending them back to the end of the east arm.
+        // Once on the final approach, don't route back to the through lane.
         if (OffNetworkLeg() < NearestLane(player)) return;
         int start = -1, point = 0;
         float best = float.PositiveInfinity;
@@ -306,14 +304,23 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             renderer.sharedMaterial = zoneMaterial;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            const int slices = 80;
+            zoneMesh = new Mesh { name = "Finish halo" };
+            zone.GetComponent<MeshFilter>().sharedMesh = zoneMesh;
+        }
+        // Refresh the outline when changing stages, including a restart.
+        bool box = DeliveryRoute.LoadingBay;
+        int slices = box ? 4 : 80;
+        if (zoneMesh.vertexCount != slices * 5)
+        {
             var vertices = new Vector3[slices * 5];
             var colors = new Color32[vertices.Length];
             var triangles = new int[slices * 4 * 6];
             for (int i = 0; i < slices; i++)
             {
                 int n = i * 5;
-                Vector3 radial = Quaternion.Euler(0f, i * 360f / slices, 0f) * Vector3.forward;
+                Vector3 radial = box
+                    ? new Vector3(i < 2 ? 1 : -1, 0, i == 0 || i == 3 ? 1 : -1)
+                    : Quaternion.Euler(0f, i * 360f / slices, 0f) * Vector3.forward;
                 vertices[n] = radial * .65f;
                 vertices[n + 1] = radial * .96f;
                 vertices[n + 2] = radial;
@@ -330,10 +337,12 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
                     triangles[t + 3] = a + 1; triangles[t + 4] = b; triangles[t + 5] = b + 1;
                 }
             }
-            zoneMesh = new Mesh { name = "Finish halo", vertices = vertices, colors32 = colors, triangles = triangles };
-            zone.GetComponent<MeshFilter>().sharedMesh = zoneMesh;
+            zoneMesh.Clear();
+            zoneMesh.vertices = vertices;
+            zoneMesh.colors32 = colors;
+            zoneMesh.triangles = triangles;
         }
-        zone.transform.position = goal + Vector3.up * .12f;
+        zone.transform.SetPositionAndRotation(goal + Vector3.up * (box ? .04f : .12f), DeliveryRoute.FinishRotation);
         zone.SetActive(true);
     }
 

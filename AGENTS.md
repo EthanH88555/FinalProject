@@ -71,7 +71,7 @@
 | 任務 | 參考文件 | 主要程式／入口 |
 |---|---|---|
 | 神農路、大學路、周邊道路、號誌、圓角、邊界 | [道路與地圖](docs/ai-reference/roads.md) | `ShennongRoadBuilder`、`DistrictRoadsBuilder`、`SignalKit`、`CornerKit`、`MapBoundaryBuilder` |
-| 校園大道標線、貼地、校園側人行道與圍牆 | [校園設施](docs/ai-reference/campus.md) | `CampusAvenueBuilder`、`CampusGroundingBuilder`、`CampusFrontageBuilder` |
+| 校園大道標線、貼地、校園側人行道與圍牆、資工館外牆 | [校園設施](docs/ai-reference/campus.md) | `CampusAvenueBuilder`、`CampusGroundingBuilder`、`CampusFrontageBuilder`、`CsieFacadeBuilder` |
 | 店家、招牌、店名字型 | [路邊店家](docs/ai-reference/shops.md) | `ShennongShopsBuilder` 與其分檔 |
 | 樹木、材質、光影與後處理 | [樹木與畫面](docs/ai-reference/visuals.md) | `TreeBuilder`、`LookBuilder` |
 | 場景、音訊、首頁、暫停、小地圖、操作 | [系統與操作](docs/ai-reference/systems.md) | `Assets/Scripts/`、相關 Editor Builder |

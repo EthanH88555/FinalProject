@@ -89,6 +89,23 @@ public static class StreetCollidersBuilder
             s.parts.Add((mf.sharedMesh, r.transform.localToWorldMatrix));
             sources.Add(s);
         }
+        // These tall piers and plaza lamps are drawn in meshes larger than the street-furniture
+        // size limit. Match each disabled source against the visible bake, never box the whole facade.
+        var campusVertices = new HashSet<Vector3Int>();
+        foreach (var r in shown.Where(r => r.name is "Campus_Building_Complex_Baked_3" or "Revised_Entry_Plaza_Baked_3"))
+        {
+            if (!r.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
+            var matrix = r.localToWorldMatrix;
+            foreach (var point in filter.sharedMesh.vertices) campusVertices.Add(Cell(matrix.MultiplyPoint3x4(point)));
+        }
+        foreach (var r in all.Where(r => !r.enabled && r.gameObject.activeInHierarchy &&
+                     (r.name is "Front_White_Vertical_Pier" or "Plaza_Light_Post")))
+        {
+            if (!r.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
+            var post = new Source { name = Path(r.transform), frame = r.transform, world = r.bounds };
+            post.parts.Add((filter.sharedMesh, r.localToWorldMatrix));
+            if (Shown(post, campusVertices) >= .6f) sources.Add(post);
+        }
         // hidden parts lying inside a merged mesh: grouped by their parent (one bicycle)
         var groupsByParent = new Dictionary<Transform, Source>();
         foreach (var r in all)

@@ -18,10 +18,10 @@
     - **路面接縫不會再讓車突然減速**（2026/12/9 修正）：路面是很多塊碰撞體拼起來的（各產生器的路面網格邊緣有 2 cm 高的側面、2 cm 厚的柏油 BoxCollider、`ShennongContinuousRoadSurface`），車子經過交界會被擋一下，有時還被彈起 8 cm；原本程式只要物理速度少 0.5 m/s 就把車速鎖成撞完的速度，所以在路口、路段交界會突然掉速甚至停住。現在用 Contact Modification（`ModifyContacts`）把車底 5 cm 以內（`stepHeight`）的接觸都改成往正上方推，車子直接滑過去；只有撞到更高的東西（路緣石 15 cm、牆、車、行人、減速丘）才會扣速度（`CheckHit`）。所以**新做的路面接縫不用特別對齊碰撞體**，但要擋住機車的東西要高於 5 cm
   - `EngineAudio.cs`：程式合成的引擎聲。`AudioListener.pause`／`volume` 管不到 `OnAudioFilterRead` 產生的聲音，所以它自己讀暫停狀態和主音量（暫停時淡出、跟著設定的主音量）。闖關模式顯示卡片（訂單、教學、過關、失敗、全部完成；`DeliveryRun.ShowingCard`）時也靜音，3-2-1 倒數時照常發聲（2026/12/13 使用者回報過關卡片時還聽得到引擎聲）
   - `ThrottleSound.cs`：按下油門（騎士右手開始轉）的那一刻播一次音效（`Assets/Audio/ThrottleHuss.wav`），放開再按才會再播；掛在 `PlayerMotorcycle` 的子物件 `ThrottleSound`（不能和 `EngineAudio` 放同一個物件，否則會被引擎聲蓋掉）。換音效：Project 點 `Assets/Prefabs/PlayerMotorcycle` → 打開 Prefab → 點 `ThrottleSound` → Inspector 的 Clip 換成別的音檔，Volume 調大小聲
-  - `MotorcycleHUD.cs`：原有畫面時速表，送餐時隱藏（闖關模式改用 `DeliveryHUD` 右下角的新時速表；自由模式目前沒有時速表）
-  - `Menu/GameMode.cs`／`FreeRide.cs`：首頁選的模式。直接在 Editor 開主場景按 Play 一律是闖關模式（和分模式前一樣）；自由模式時 `FreeRide` 掛到玩家機車（隱藏舊時速表、加喇叭），`DeliveryRun`、`TreasureSystem`（含送餐 HUD）、`DeliveryTrafficEvents` 都不產生。
+  - `MotorcycleHUD.cs`：兩種模式都隱藏舊錶盤，共用 `DeliveryHUD.BuildSpeedometer()` 的右下角時速表（0～80 km/h）
+  - `Menu/GameMode.cs`／`FreeRide.cs`：首頁選的模式。直接在 Editor 開主場景按 Play 一律是闖關模式（和分模式前一樣）；自由模式時 `FreeRide` 掛到玩家機車（建立只含時速表的 HUD、加喇叭），`DeliveryRun`、`TreasureSystem`（含送餐 HUD）、`DeliveryTrafficEvents` 都不產生。
   - `DeliveryRun.cs`／`DeliveryRoute.cs`：闖關模式進入有機車的遊戲場景時，`DeliveryRun` 自動掛到玩家機車，管理訂單、首次教學、倒數、三段路線、過關、失敗與完成；路線及到站半徑集中在 `DeliveryRoute`。目前送餐是純騎乘流程，尚無下車步行取餐。
-  - `DeliveryHUD.cs`／`DeliveryNavigation.cs`：送餐 HUD 在執行期建立，顯示目的地、計時、餐點、作用中的寶物、碰撞提示與過場按鈕，並隱藏舊時速表；小地圖只在騎乘中顯示路線與終點圈，偏離時會依車流路網重新導航。
+  - `DeliveryHUD.cs`／`DeliveryNavigation.cs`：送餐 HUD 在執行期建立，顯示目的地、計時、餐點、作用中的寶物、碰撞提示與過場按鈕，並隱藏舊時速表；小地圖只在騎乘中顯示路線與終點標記，偏離時會依車流路網重新導航。
   - `Menu/`：首頁與暫停選單（`MainMenu`、`PauseMenu`、`SettingsPanel`、`GameSettings`、`MenuInput`、`MenuButtonFx`）
   - `RiderArms.cs`：騎士的手臂（雙骨 IK）：肩膀跟著上身移動（壓車、加減速），手握在把手上（跟著轉向），手肘自動彎曲；轉向轉到底時騎士會往前傾，手不會離開把手；催油門時右手會轉
   - `Minimap.cs`：右上角的圓形小地圖（行進方向永遠朝上，外圈的 N 指向北方）。地圖是事先從正上方拍好的一張圖，遊戲中只移動、旋轉這張圖，幾乎不耗效能

@@ -66,6 +66,7 @@ public class TrafficNetwork : ScriptableObject
     [Serializable]
     public class PedEdge
     {
+        public bool freeOnly;        // extra sidewalks outside the delivery pedestrian plan
         public int a, b;             // nodes
         public Vector3[] p;          // polyline from a to b, heights from the ground
         public float[] d;
@@ -100,6 +101,7 @@ public class TrafficNetwork : ScriptableObject
         public Vector3[] outPts;     // from pos − face × ParkBackUp (pushed back off the spot) to the lane
     }
 
+    public float engineeringStart;  // distance along 圓環_進校園 where the narrower cycle lane begins
     public Segment[] segments = new Segment[0];
     public Node[] nodes = new Node[0];
     public Crosswalk[] crosswalks = new Crosswalk[0];

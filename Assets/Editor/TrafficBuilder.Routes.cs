@@ -13,9 +13,7 @@ public static partial class TrafficBuilder
     // ── the roundabout in front of the campus gate (north of 大學路 at 神農路) ──
     // One-way round the island (anticlockwise): in on the east half of the approach, round the east side, up the
     // campus avenue's east outer lane, over the 寧靜湖 bridge to the campus crossroad, right onto its east arm and
-    // along it to the arm's far end, where vehicles leave the map. They only vanish out of sight (or with the player
-    // 60 m away), so the lane has to end far from where the player stands: it used to end at the crossroad's stop line,
-    // and with the player at the crossroad the first one waited there for good and the queue backed up the avenue.
+    // on through the engineering area's south bend to the north edge of the map.
     // Out of the campus the same way round: from the far end of the west arm, right onto the avenue at the crossroad,
     // down it on the west inner lane (the outer one is the bus lane at a 218–248), moving out to the outer lane
     // (b -5.6) after the bridge, since the island, guard booth and bollards by the gate (a 20–31) are at |b| < 2.4;
@@ -65,12 +63,14 @@ public static partial class TrafficBuilder
 
     static Vector3 V3(Vector2 v) => new Vector3(v.x, 0f, v.y);
 
-    // 進出校園的腳踏車只騎自行車道 (小組決定 2026/12/10): along the avenue (the bridge too) bicycles and e-bikes ride in its
-    // cycle lanes, b 7.5–11.5 each side, not in the car lanes. They share the cars' campus lanes (so they still queue with
-    // them at the 大學路 junction and the crossroad), moved over by bikeShift: from the gate (a 24–34, past the gatehouses
-    // at a 19–23) to just short of the crossroad (a 318–308), at b ±BikeLaneB; past the bus stop on the west side
-    // (shelter and island out to b -9.75, a 218–227) a metre further out.
-    const float BikeLaneB = 9.6f, BikeBusStopB = 10.6f, BikeLat = 1.1f;   // BikeLat: where a bicycle rides in its lane (.95–1.3)
+    // Match the bridge cross section and both sides of the new stop. The base lateral
+    // offset of a student can range from -0.6 to +1.3; keep their bodies clear of the kerbs.
+    const float BikeLat = 1.1f;
+    static float CampusCycleTrack(float a)
+    {
+        return Mathf.Lerp(9.5f, 10.8f, Mathf.InverseLerp(232f, 251f, a));
+    }
+
     // On the crossroad's arms bicycles ride in the slow lanes (|c| 5.5–9, outside the planted dividers that start at
     // |b| 23.5): moved out by 4.9 m from the car lane (c ±2) between |b| 16 and 22, so the students' -0.6–1.3 m keeps them
     // at |c| 6.3–8.2.
@@ -79,6 +79,9 @@ public static partial class TrafficBuilder
     // divider's outer kerb, |c| 5.5, 3.5 m out from the car lane's middle (|c| 2) — moving in step with bikeShift, so
     // from |b| 22 on, and the whole arm (the gap at the mid-block crosswalk too)
     const float ArmDividerLat = 3.5f;
+    // The engineering slow lane spans 6.5–9 m from the centreline, beside a
+    // 2.27 m car-lane offset. Blend across the open approach before the first island.
+    static float EngineeringBlend(float b) => Mathf.InverseLerp(ArmEndB, 137.5f, b);
 
     static float[] CampusBikeLeft(TrafficNetwork.Segment sg, float[] shift)
     {
@@ -89,7 +92,14 @@ public static partial class TrafficBuilder
             var q = sg.p[i];
             float b = q.x * Cos - (q.z - 150f) * Sin, a = q.x * Sin + (q.z - 150f) * Cos - RingZ;
             bool arm = a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f;
-            left[i] = arm ? shift[i] - (ArmBikeShift - ArmDividerLat) : TrafficNetwork.NoBikeLeft;
+            left[i] = arm ? Mathf.Lerp(shift[i] - (ArmBikeShift - ArmDividerLat), 6.5f - 2.27f, EngineeringBlend(b))
+                          : TrafficNetwork.NoBikeLeft;
+            if (a>=229f && a<=TurnA+.1f)
+            {
+                float limit = Mathf.Lerp(7.6f,9.24f,Mathf.InverseLerp(232f,253f,a));
+                left[i]=limit-Mathf.Abs(b);
+                any=true;
+            }
             any |= arm;
         }
         return any ? left : null;
@@ -104,13 +114,12 @@ public static partial class TrafficBuilder
             float b = q.x * Cos - (q.z - 150f) * Sin, a = q.x * Sin + (q.z - 150f) * Cos - RingZ;
             if (a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f)
             {
-                sh[i] = ArmBikeShift * Mathf.InverseLerp(ArmBikeB0, ArmBikeB1, Mathf.Abs(b));
+                sh[i] = Mathf.Lerp(ArmBikeShift, 5f, EngineeringBlend(b)) * Mathf.InverseLerp(ArmBikeB0, ArmBikeB1, Mathf.Abs(b));
                 continue;
             }
-            float w = Mathf.Min(Mathf.InverseLerp(24f, 34f, a), Mathf.InverseLerp(318f, 308f, a));
+            float w = Mathf.Min(Mathf.InverseLerp(24f,34f,a), Mathf.InverseLerp(333f,TurnA,a));
             if (w <= 0f) continue;
-            float target = b > 0f ? BikeLaneB   // the bus stop is on the west side only
-                : Mathf.Lerp(BikeLaneB, BikeBusStopB, Mathf.Min(Mathf.InverseLerp(206f, 213f, a), Mathf.InverseLerp(239f, 232f, a)));
+            float target=CampusCycleTrack(a);
             sh[i] = w * Mathf.Max(0f, target - Mathf.Abs(b) - BikeLat);
         }
         return sh;
@@ -122,7 +131,11 @@ public static partial class TrafficBuilder
         Curve(V3(DW(3f, 23f)), V3(DaxueNorth), V3(RingPoint(-55f)), V3(RingTangent(-55f)), Turn.Right),
         RingArc(-55f, 40f),
         Curve(V3(RingPoint(40f)), V3(RingTangent(40f)), V3(DW(AvenueB, RingZ + 20f)), V3(DaxueNorth), Turn.Right),
-        AvenueLine(AvenueB, 20f, AvenueB, TurnA),
+        AvenueLine(AvenueB, 20f, AvenueB, 66f),
+        AvenueLine(AvenueB, 66f, 3.75f, 104f),
+        AvenueLine(3.75f, 104f, 3.75f, 200f),
+        AvenueLine(3.75f, 200f, 5.25f, 232f),
+        AvenueLine(5.25f, 232f, AvenueB, TurnA),
         Curve(V3(DW(AvenueB, RingZ + TurnA)), V3(DaxueNorth), V3(DW(TurnB, RingZ + ArmLaneA)), V3(DaxueEast), Turn.Right),
         Line(DW(TurnB, RingZ + ArmLaneA), DW(ArmEndB, RingZ + ArmLaneA), 4f));
 
@@ -130,9 +143,11 @@ public static partial class TrafficBuilder
     // round the west side, out to the junction (x' -3, z' 23)
     static List<Vector3> CampusOutPath() => Join(
         Line(DW(-ArmEndB, RingZ + ArmLaneA), DW(-TurnB, RingZ + ArmLaneA), 4f),
-        Curve(V3(DW(-TurnB, RingZ + ArmLaneA)), V3(DaxueEast), V3(DW(-AvenueB, RingZ + TurnA)), V3(-DaxueNorth), Turn.Right),
-        AvenueLine(-AvenueB, TurnA, -AvenueInnerB, TurnA - 20f),
-        AvenueLine(-AvenueInnerB, TurnA - 20f, -AvenueInnerB, AvenueEnd),
+        Curve(V3(DW(-TurnB, RingZ + ArmLaneA)), V3(DaxueEast), V3(DW(-AvenueInnerB, RingZ + TurnA)), V3(-DaxueNorth), Turn.Right),
+        AvenueLine(-AvenueInnerB, TurnA, -AvenueInnerB, 232f),
+        AvenueLine(-AvenueInnerB, 232f, -3.75f, 200f),
+        AvenueLine(-3.75f, 200f, -3.75f, 104f),
+        AvenueLine(-3.75f, 104f, -AvenueInnerB, AvenueEnd),
         AvenueLine(-AvenueInnerB, AvenueEnd, -AvenueB, 40f),
         AvenueLine(-AvenueB, 40f, -AvenueB, 20f),
         Curve(V3(DW(-AvenueB, RingZ + 20f)), V3(-DaxueNorth), V3(RingPoint(140f)), V3(RingTangent(140f)), Turn.Right),
@@ -176,6 +191,7 @@ public static partial class TrafficBuilder
         public float HalfWidth = .9f;
         public int Crosswalk = -1;
         public Vector2 Shops;
+        public bool FreeOnly;
     }
 
     sealed class CwDef
@@ -269,5 +285,28 @@ public static partial class TrafficBuilder
         var lCorner = DW((YunongWalkX - SouthWalk * Sin) / Cos, SouthWalk);
         lines.Add(new PedLine { A = DW(-281f, SouthWalk), B = lCorner, HalfWidth = .55f, Shops = new Vector2(-Sin, -Cos) });
         lines.Add(new PedLine { A = lCorner, B = new Vector2(YunongWalkX, 86.5f), HalfWidth = .55f, Shops = new Vector2(-1f, 0f) });
+
+        // Free rides also populate the quieter sidewalks. Keep each run on one side
+        // of the street, ending before the junction rather than crossing live traffic.
+        void Walk(Vector2 a, Vector2 b, float width = .4f) =>
+            lines.Add(new PedLine { A = a, B = b, HalfWidth = width, FreeOnly = true });
+        Walk(DW(-153, SouthWalk), DW(-70, SouthWalk));
+        Walk(DW(-269, NorthWalk), DW(-70, NorthWalk));
+        Walk(DW(70, SouthWalk), DW(163, SouthWalk));
+        Walk(DW(70, NorthWalk), DW(190, NorthWalk));
+
+        Vector2 Campus(float b, float a) => DW(b, RingZ + a);
+        foreach (int side in new[] { -1, 1 })
+        {
+            // Bridge pavement, activity centre, east/west arms and the brick promenade.
+            Walk(Campus(side*12.26f, 79), Campus(side*12.26f, 323), .28f);
+            Walk(Campus(side*23, 329), Campus(side*105, 329));
+            Walk(Campus(side*23, 353), Campus(side*105, 353));
+            Walk(Campus(side*4, 365), Campus(side*4, 450), .8f);
+        }
+        // engBuilding local origin is b=137.5, a=341. Walk behind the tree pits.
+        Vector2 Eng(float x, float z) => Campus(137.5f + x, 341 + z);
+        Walk(Eng(8.5f,304.5f), Eng(101.5f,304.5f));
+        Walk(Eng(109.4f,310), Eng(109.4f,374));
     }
 }

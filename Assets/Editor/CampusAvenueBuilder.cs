@@ -18,7 +18,7 @@ using Object = UnityEngine.Object;
 ///
 /// The avenue was built by the CCU_Gate_Additions / CCU_CampusBridge generators (and several layers of fixes on top).
 /// Nothing of theirs is rebuilt. The superseded painted lines, bike symbols and shelter are switched off while
-/// the bicycle direction arrows, speed humps and gate hardware stay. The new markings and shelter are in
+/// the gate bicycle direction arrows, speed humps and gate hardware stay. The new markings and shelter are in
 /// Assets/Prefabs/CampusAvenueMarkings.prefab (meshes in Assets/Road/Meshes/CampusAvenueMarkings_Meshes.asset), one instance
 /// in the scene; running it again rebuilds the prefab.
 ///
@@ -33,9 +33,9 @@ public static partial class CampusAvenueBuilder
     const string PrefabPath = "Assets/Prefabs/CampusAvenueMarkings.prefab";
     const string MeshPath = "Assets/Road/Meshes/CampusAvenueMarkings_Meshes.asset";
     const string InstanceName = "CampusAvenueMarkings";
-    const string FontFile = "Assets/Fonts/NotoSansTC-Bold-Road.otf";          // subset: 公車專用慢停自行
+    const string FontFile = "Assets/Fonts/NotoSansTC-Bold-Road.otf";          // subset: 公車專用慢停自行道
     const string FontAssetPath = "Assets/Fonts/NotoSansTC-Bold-Road SDF.asset";
-    const string RoadTextChars = "公車專用自行慢";                             // what the road text writes
+    const string RoadTextChars = "公車專用自行慢停道";                             // what the road text writes
     const string RedLinePath = "Assets/Materials/LineRed.mat";                 // made from LineWhite when missing
 
     static readonly Vector2 Origin = new Vector2(14.5f, 189.9f);
@@ -49,9 +49,6 @@ public static partial class CampusAvenueBuilder
     const float BridgeCw0 = 73.5f, BridgeCw1 = 76.5f;                    // crosswalk at the foot of the bridge
     const float XC = 341f, XHw = 9f, XArmEnd = 120f;                     // campus crossroad, arms out to |b| 120
     const float XCwS0 = 326.2f, XCwS1 = 329.2f, XArmCw0 = 16f, XArmCw1 = 19f;
-    const float BusA0 = 219f, BusA1 = 258f;                              // southbound bus lane and boarding island
-    const float BusSplit = -3.75f, BusTaperStart = 208f, BusTaperEnd = 227f;
-    const float BusPlatformNear = -7.62f, BusPlatformFar = -9.50f, BusPlatformHeight = .15f;
     const float PavingStart = XC + XHw + .05f, PavingCenter = .02f;       // match the existing avenue mesh's frame
     const float BrickBollardA = 360.6f;
 
@@ -96,7 +93,7 @@ public static partial class CampusAvenueBuilder
         Undo.IncrementCurrentGroup();
         Undo.SetCurrentGroupName("重畫校園大道標線");
         int group = Undo.GetCurrentGroup();
-        int off = SwitchOffOld(scene) + SwitchOffLegacyShelterAndBikeSymbols(scene) + SwitchOffEngineeringStrips(scene);
+        int off = SwitchOffBridgePaint(scene) + SwitchOffOld(scene) + SwitchOffLegacyShelterAndBikeSymbols(scene) + SwitchOffEngineeringStrips(scene);
         var old = scene.GetRootGameObjects().FirstOrDefault(g => g.name == InstanceName);
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
         bool needsInstance = !old || PrefabUtility.GetCorrespondingObjectFromSource(old) != prefab;
@@ -115,7 +112,12 @@ public static partial class CampusAvenueBuilder
         return $"校園大道配置完成（{PrefabPath}）；舊標線與工學院原本的分隔島停用 {off} 個物件。之後請重新產生小地圖。";
     }
 
-    static void UpdatePrefab()
+    static void UpdatePrefab() => RebuildAvenue(false);
+
+    [MenuItem("Tools/校園/只重建寧靜湖橋與候車亭")]
+    public static void UpdateBridge() => RebuildAvenue(true);
+
+    static void RebuildAvenue(bool bridgeOnly)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
         white = LoadMaterial("Assets/Materials/LineWhite.mat");
@@ -135,32 +137,37 @@ public static partial class CampusAvenueBuilder
             LoadFont();
             font.TryAddCharacters(keep.Concat(RoadTextChars.Select(c => (uint)c)).Distinct().ToArray(), out uint[] missing);
             if (missing != null && missing.Length > 0)
-                Debug.LogWarning("路面字型子集缺字：" + string.Concat(missing.Select(u => char.ConvertFromUtf32((int)u))) + "（重新擷取 " + FontFile + "）");
+                throw new Exception("路面字型子集缺字：" + string.Concat(missing.Select(u => char.ConvertFromUtf32((int)u))) + "（重新擷取 " + FontFile + "）");
         }
 
         bool existing = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
         var root = existing ? PrefabUtility.LoadPrefabContents(PrefabPath) : new GameObject(InstanceName);
         try
         {
+            if (bridgeOnly && !existing) throw new Exception("需要先建立校園大道 Prefab");
             var markings = new MB();
             Avenue(markings);
             Crossroad(markings);
+            RoundedCrossroad(root.transform);
             SideRoad(markings);
             SetMesh(root.transform, "標線", InstanceName, markings);
             BusLaneText(root.transform);
             GateBikeText(root.transform);
             BusIsland(root.transform);
-            ArmIslands(root.transform);
-            ArmHumps(root.transform);
-            ArmSlowText(root.transform);
-            EngineeringIslands(root.transform);
-            EngineeringMarkings(root.transform);
-            EngineeringParking(root.transform);
-            CsieSidewalks(root.transform);
-            BrickEntrance(root.transform);
-            BikeDirectionArrows(root.transform);
+            BridgeBikeMarkings(root.transform);
             BusShelter(root.transform);
-            AttachRoutePlanting(root.transform);
+            if (!bridgeOnly)
+            {
+                ArmIslands(root.transform);
+                ArmHumps(root.transform);
+                ArmSlowText(root.transform);
+                EngineeringIslands(root.transform);
+                EngineeringMarkings(root.transform);
+                EngineeringParking(root.transform);
+                CsieSidewalks(root.transform);
+                BrickEntrance(root.transform);
+                AttachRoutePlanting(root.transform);
+            }
             AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadMainAssetAtPath(MeshPath));
             if (prepareFont) FreezeFont();
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool saved);
@@ -185,20 +192,16 @@ public static partial class CampusAvenueBuilder
         // double yellow centre line
         foreach (int s in new[] { -1, 1 })
             foreach (var (lo, hi) in Subtract(Start, paintEnd, cutCentre)) Strip(mb, yellow, lo, hi, s * .08f, s * .23f);
-        // solid white line along each bike lane north of the bridge crosswalk; by the gate see GateBikeLanes
-        foreach (var (lo, hi) in Subtract(GateBikeA1, paintEnd, cutAll)) Strip(mb, white, lo, hi, HalfRoad - .15f, HalfRoad);
-        foreach (var (lo, hi) in Subtract(GateBikeA1, paintEnd, cutWest.Append((BusTaperStart, BusTaperEnd + 5f))))
-            Strip(mb, white, lo, hi, -HalfRoad, -HalfRoad + .15f);
         GateBikeLanes(mb);
 
-        // The bridge and the north approach have a single traffic lane in each direction.
+        // Two lanes per direction by the gate, one across the bridge.
         foreach (int s in new[] { -1, 1 })
         {
             foreach (var (lo, hi) in Subtract(Start, BridgeCw1, s < 0 ? cutWest : cutAll))
                 for (float d = lo + (s > 0 ? 1f : 3f); d + DashLen <= hi - 1f; d += DashStep)
                     Strip(mb, white, d, d + DashLen, s * LaneOff - .075f, s * LaneOff + .075f);
         }
-        BusMarkings(mb);
+        BridgeLines(mb);
 
         // crosswalk at the foot of the bridge (where the paths cross), stop lines 2 m before it
         Zebra(mb, BridgeCw0, BridgeCw1, -BikeOuter + .3f, BikeOuter - .3f);
@@ -212,34 +215,7 @@ public static partial class CampusAvenueBuilder
         BikeCrossing(mb, SideC - SideHw, SideC + SideHw, -HalfRoad - .25f, -BikeOuter + .25f, alongAvenue: true);
 
         // The main approach splits left and right at the campus crossroad.
-        Strip(mb, white, XCwS0 - 1.6f, XCwS0 - 1.2f, .3f, HalfRoad - .15f);
-        ArrowShape(mb, new Vector2(XCwS0 - 7.7f, HalfRoad / 2f), Vector2.right, false, true, true);
-        SlowLines(mb, XCwS0 - 24f, .35f, HalfRoad - .2f);
-    }
-
-    static void BusMarkings(MB mb)
-    {
-        foreach (float offset in new[] { -.08f, .08f })
-            Strip(mb, white, BusA0, BusA1, BusSplit + offset - .06f, BusSplit + offset + .06f);
-        foreach (float a in new[] { BusA0, BusA1 })
-            Strip(mb, white, a - .075f, a + .075f, -HalfRoad, BusSplit);
-        for (float a = BusA1 + 3f; a < BusA1 + 24f; a += DashStep)
-            Strip(mb, white, a, a + DashLen, BusSplit - .075f, BusSplit + .075f);
-
-        // The west bike lane bends around the south end of the bus bay, below the bridge landing.
-        const float tip = -7.425f, outer = BusPlatformFar - .15f, inner = -7.55f;
-        SlantedLine(mb, new Vector2(BusTaperStart, tip), new Vector2(BusA0, outer), .12f);
-        SlantedLine(mb, new Vector2(BusTaperStart, tip), new Vector2(BusA0, inner), .12f);
-        SlantedLine(mb, new Vector2(BusA0, outer), new Vector2(BusTaperEnd, outer), .12f);
-        SlantedLine(mb, new Vector2(BusTaperEnd, outer), new Vector2(BusTaperEnd + 5f, tip), .12f);
-        Strip(mb, white, BusA0, BusTaperEnd + 5f, -HalfRoad, -HalfRoad + .12f);
-        for (float a = BusTaperStart + 2f; a + .9f < BusA0; a += 1.25f)
-        {
-            float flank = Mathf.Lerp(tip, outer, Mathf.InverseLerp(BusTaperStart, BusA0, a + .2f));
-            SlantedLine(mb, new Vector2(a + .2f, flank + .1f), new Vector2(a + .85f, inner + .06f), .1f);
-        }
-        SlowLines(mb, BusA1 + 8f, -HalfRoad + .2f, HalfRoad - .2f);
-        SlowLines(mb, BusA0 - 3.6f, BusSplit + .2f, HalfRoad - .2f);
+        Strip(mb, white, XCwS0 - 1.6f, XCwS0 - 1.2f, .3f, LandingLane);
     }
 
     // The crossroad's two arms (west b < 0, east b > 0; the arm's own centre line is at a = XC): crosswalks across the
@@ -250,6 +226,9 @@ public static partial class CampusAvenueBuilder
     static void Crossroad(MB mb)
     {
         Zebra(mb, XCwS0, XCwS1, -BikeOuter + .3f, BikeOuter - .3f);
+        // Fourth crossing across the red-brick promenade. The brick surface is 4 cm proud.
+        for (float b=-10.625f;b<11;b+=.85f)
+            mb.Flat(white,OBox(new(XC+XHw+4.2f,b),Vector2.right,1.55f,.225f),.055f);
         int bars = Mathf.FloorToInt((2f * XHw - 1.2f) / .85f) + 1;
         float first = XC - (bars - 1) * .85f / 2f;
         foreach (int s in new[] { -1, 1 })
@@ -360,7 +339,7 @@ public static partial class CampusAvenueBuilder
     static void BikeSymbol(MB mb, float a0, int dir) => BikeSymbol(mb, new Vector2(a0, dir * BikeLaneC), new Vector2(dir, 0f));
 
     // the same from `start` (a, b: the arrow's start, in the middle of the lane) in the direction `forward` (a, b)
-    static void BikeSymbol(MB mb, Vector2 start, Vector2 forward)
+    static void BikeSymbol(MB mb, Vector2 start, Vector2 forward, bool arrow = true)
     {
         var left = new Vector2(forward.y, -forward.x);
         Vector2 At(float along, float side) => start + forward * along + left * side;
@@ -370,12 +349,14 @@ public static partial class CampusAvenueBuilder
             mb.Flat(white, OBox((p + q) / 2f, d.normalized, d.magnitude / 2f + width / 2f, width / 2f));
         }
 
-        // arrow: 1.2 m stem, 0.75 m head (the same as the bridge's arrows)
-        mb.Flat(white, OBox(At(.6f, 0f), forward, .6f, .0625f));
-        mb.Flat(white, new List<Vector2> { At(1.05f, .43f), At(1.8f, 0f), At(1.05f, -.43f) });
+        if (arrow)
+        {
+            mb.Flat(white, OBox(At(.6f, 0f), forward, .6f, .0625f));
+            mb.Flat(white, new List<Vector2> { At(1.05f, .43f), At(1.8f, 0f), At(1.05f, -.43f) });
+        }
 
         // bicycle in side view: x forward from its middle, y up from the ground; 1.9 m long, 1.1 m high
-        Vector2 Q(float x, float y) => At(3.65f + x, y - .55f);
+        Vector2 Q(float x, float y) => At((arrow ? 3.65f : 0f) + x, y - .55f);
         foreach (float cx in new[] { -.58f, .58f })
         {
             const int n = 20;
@@ -410,55 +391,30 @@ public static partial class CampusAvenueBuilder
         for (int i = 0; i < text.Length; i++)
         {
             float a = GateBikeTextNear + 1.3f + (text.Length - 1 - i) * GateBikeTextStep;
-            string character = text[i].ToString();
-            var go = Child(group, character).gameObject;
-            if (!go.TryGetComponent<TextMeshPro>(out var t)) t = go.AddComponent<TextMeshPro>();
-            go.transform.SetPositionAndRotation(Point(a, BikeLaneC, .016f), Quaternion.Euler(90f, 20f, 0f));
-            go.transform.localScale = new Vector3(1f, 1.67f, 1f);
-            t.font = font;
-            t.text = character;
-            t.color = new Color(.95f, .95f, .93f);
-            t.alignment = TextAlignmentOptions.Center;
-            t.textWrappingMode = TextWrappingModes.NoWrap;
-            t.rectTransform.sizeDelta = new Vector2(2.2f, 1.55f);
-            t.enableAutoSizing = true;
-            t.fontSizeMin = 1f;
-            t.fontSizeMax = 60f;
-            t.ForceMeshUpdate();
-            go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            RoadLetter(group, text[i], a, BikeLaneC, 1, new Vector2(2.2f, 1.55f));
         }
     }
 
-    static void BikeDirectionArrows(Transform root)
+    static void RoadLetter(Transform group, char letter, float a, float b, int direction, Vector2 size)
     {
-        var arrows = new MB();
-        // Replace the bridge generator's fourteen east-side symbols at their original spacing.
-        for (float a = 86f; a <= 242f; a += 12f)
-        {
-            const float b = 9.5f;
-            Strip(arrows, white, a - .85f, a + .35f, b - .0625f, b + .0625f);
-            arrows.Flat(white, new List<Vector2>
-            {
-                new(a + .2f, b - .43f), new(a + .95f, b), new(a + .2f, b + .43f),
-            });
-        }
-        SetMesh(root, "東側自行車道方向箭頭", "CampusBikeDirectionArrows", arrows);
-        root.Find("東側自行車道方向箭頭").gameObject.SetActive(true);
-    }
-
-    // speed-reduction lines: five white lines across the lanes, 0.3 m wide, 0.9 m apart, starting at a
-    static void SlowLines(MB mb, float a, float b0, float b1)
-    {
-        for (int i = 0; i < 5; i++)
-        {
-            float c = a + i * .9f;
-            if (b0 < -.3f && b1 > .3f)
-            {
-                Strip(mb, white, c, c + .3f, b0, -.35f);
-                Strip(mb, white, c, c + .3f, .35f, b1);
-            }
-            else Strip(mb, white, c, c + .3f, b0, b1);
-        }
+        string character = letter.ToString();
+        var go = Child(group, character).gameObject;
+        if (!go.TryGetComponent<TextMeshPro>(out var t)) t = go.AddComponent<TextMeshPro>();
+        float rise = direction * (Surf(a + .5f) - Surf(a - .5f));
+        float pitch = 90f - Mathf.Atan(rise) * Mathf.Rad2Deg;
+        go.transform.SetPositionAndRotation(Point(a, b, .016f), Quaternion.Euler(pitch, direction > 0 ? 20f : 200f, 0f));
+        go.transform.localScale = new Vector3(1f, 1.67f, 1f);
+        t.font = font;
+        t.text = character;
+        t.color = new Color(.95f, .95f, .93f);
+        t.alignment = TextAlignmentOptions.Center;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.rectTransform.sizeDelta = size;
+        t.enableAutoSizing = true;
+        t.fontSizeMin = 1f;
+        t.fontSizeMax = 60f;
+        t.ForceMeshUpdate();
+        go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
     }
 
     // the road arrow used everywhere else: shaft 3 m × 0.22 m, head 1.1 m × 0.9 m, a 45° branch for a turn, or the
@@ -504,51 +460,16 @@ public static partial class CampusAvenueBuilder
     static void BusLaneText(Transform root)
     {
         const string text = "公車專用";
-        float b = (BusSplit - HalfRoad) / 2f;
-        foreach (var (name, start) in new[] { ("公車專用", BusA0 + 4.5f), ("公車專用_北", BusA1 - 15.5f) })
+        float b = (BusSplit - LandingLane) / 2f;
+        foreach (var (name, start) in new[] { ("公車專用", BusA0 + 4.5f), ("公車專用_北", BusA1 - 16.1f) })
         {
             var group = Child(root, name);
             for (int i = 0; i < text.Length; i++)
             {
                 float a = start + i * 3.8f;   // 用 nearest the drivers coming from the north
-                string character = text[i].ToString();
-                var go = Child(group, character).gameObject;
-                if (!go.TryGetComponent<TextMeshPro>(out var t)) t = go.AddComponent<TextMeshPro>();
-                float rise = Surf(a - .5f) - Surf(a + .5f);
-                float pitch = 90f - Mathf.Atan(rise) * Mathf.Rad2Deg;
-                go.transform.SetPositionAndRotation(Point(a, b, .016f), Quaternion.Euler(pitch, 200f, 0f));
-                go.transform.localScale = new Vector3(1f, 1.67f, 1f);
-                t.font = font;
-                t.text = character;
-                t.color = new Color(.95f, .95f, .93f);
-                t.alignment = TextAlignmentOptions.Center;
-                t.textWrappingMode = TextWrappingModes.NoWrap;
-                t.rectTransform.sizeDelta = new Vector2(2.4f, 1.8f);
-                t.enableAutoSizing = true;
-                t.fontSizeMin = 1f;
-                t.fontSizeMax = 60f;
-                t.ForceMeshUpdate();
-                go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                RoadLetter(group, text[i], a, b, -1, new Vector2(2.4f, 1.8f));
             }
         }
-    }
-
-    static void BusIsland(Transform root)
-    {
-        var kerb = LoadMaterial("Assets/Materials/Curb.mat");
-        var paving = LoadMaterial("Assets/CCU_Gate_Additions/EntranceRefit/Materials/Gray_Stone_Slabs.mat");
-        var island = new MB();
-        const float start = BusA0 + .16f, end = BusTaperEnd - .16f, chamfer = .20f;
-        var outline = new List<Vector2>
-        {
-            new(start, BusPlatformFar + chamfer), new(start, BusPlatformNear - chamfer),
-            new(start + chamfer, BusPlatformNear), new(end - chamfer, BusPlatformNear),
-            new(end, BusPlatformNear - chamfer), new(end, BusPlatformFar + chamfer),
-            new(end - chamfer, BusPlatformFar), new(start + chamfer, BusPlatformFar),
-        };
-        island.Flat(paving, outline, BusPlatformHeight);
-        island.Wall(kerb, outline, BusPlatformHeight);
-        SetMesh(root, "公車站導流島", "CampusBusIsland", island, collider: true);
     }
 
     static void BrickEntrance(Transform root)

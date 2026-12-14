@@ -97,7 +97,12 @@ public static partial class DistrictRoadsBuilder
 
     static CornerKit DaxueCorner(Road r, int side)
     {
-        if (!r.Daxue || r.Local || !r.IsMain) return null;
+        if (!r.Daxue || !r.IsMain) return null;
+        // Shengxue is perpendicular in the avenue frame. Follow the asphalt apron,
+        // ending the radius exactly at the back of the Daxue sidewalk.
+        if (r.Local)
+            return new CornerKit(new Vector2(r.C + side*r.AsphaltHw,0),
+                new Vector2(side,0), Vector2.down, DaxueKerb + DaxueWalk);
         // the west corner is obtuse: the right turn from Daxue sweeps in from the stop line, well before the corner, so
         // the kerb needs a much bigger radius to stay 1.5 m clear of it (fitted to the TrafficBuilder paths, 2026/12/9)
         float R = side < 0 && ObtuseR.TryGetValue(r.Name, out float big) ? big : Mathf.Clamp(r.Hw - 1f, CornerMin, CornerMax);

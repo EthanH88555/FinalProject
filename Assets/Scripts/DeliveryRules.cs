@@ -10,7 +10,7 @@ public static class DeliveryRules
 {
     // ---------------------------------------------------------------- stages
 
-    /// <summary>One delivery leg: its time limit and the radius of its finish circle.</summary>
+    /// <summary>One delivery leg: its time limit and the half-width of its finish zone.</summary>
     public readonly struct StageRule
     {
         public readonly float Seconds;
@@ -23,15 +23,14 @@ public static class DeliveryRules
         }
     }
 
-    // Time: 2026/12/13 group decision, 40 / 25 / 45 s (level 2 first 20 s; level 3 first 30 s, raised since its 629 m
-    // take about 40 s flat out).
-    // Finish circle: it spans one road there, the roundabout's ring road (5.25 m), the avenue's northbound carriageway
-    // (7.5 m), the 9 m road between the planted strips at 資工館.
+    // The first two finishes span a carriageway. At 資工館 the radius is
+    // the short half-extent of the marked rectangular loading bay.
+    public const float LoadingStart = 71f, LoadingEnd = 77f, LoadingWidth = 2.5f;
     static readonly StageRule[] Stages =
     {
         new StageRule(40f, 2.6f),
         new StageRule(25f, 3.75f),
-        new StageRule(45f, 4.5f),
+        new StageRule(45f, LoadingWidth * .5f),
     };
 
     /// <summary>Rules of stage 1..3; any other number gets the last stage's, as before.</summary>

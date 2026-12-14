@@ -163,7 +163,7 @@ public static class CampusGroundingBuilder
     // the sheet's outline (edges of one triangle only, vertices welded to 1 cm), each edge in pieces of up to 2 m: a face
     // from the edge (flat or sloped: the bridge approaches) down to below the ground just outside it, where that ground
     // is lower than the sheet
-    static Mesh Skirt(MeshFilter mf, out int faces)
+    internal static Mesh Skirt(MeshFilter mf, out int faces)
     {
         var src = mf.sharedMesh;
         var v = src.vertices.Select(p => mf.transform.TransformPoint(p)).ToArray();

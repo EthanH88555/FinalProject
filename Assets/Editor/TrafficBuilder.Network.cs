@@ -100,17 +100,19 @@ public static partial class TrafficBuilder
             }
         }
 
+        var approach = CampusInPath();
+        TrafficNetwork.Segment into;
         // the roundabout / campus gate: one lane in, one lane out, joined to the 大學路 junction
         {
             var daxue = nodes.First(n => n.Key == "Daxue");
             var arm = new Road { Name = "圓環", Rank = 1, Speed = 6f, Lanes = new[] { 0f }, Hw = 5f };
             daxue.Roads.Add((arm, 0f));
-            var into = new TrafficNetwork.Segment
+            into = new TrafficNetwork.Segment
             {
                 name = "圓環_進校園", speed = arm.Speed, laneIndex = 0, laneCount = 1, rank = 3, node = -1, sink = true, signalGroup = -1,
                 noScooter = true,   // 機車不能進校園 (小組決定): bicycles, e-bikes and cars only
             };
-            SetLine(into, CampusInPath());
+            SetLine(into, Join(approach, CampusAvenueBuilder.EngineeringInboundLane()));
             daxue.Out[(arm, 1)] = new[] { segs.Count }; segs.Add(into);
             var outOf = new TrafficNetwork.Segment
             {
@@ -169,7 +171,12 @@ public static partial class TrafficBuilder
                             level = major ? (turn == Turn.Left || turn == Turn.UTurn ? 1 : 2) : 0,
                             next = new[] { targets[ti] },
                         };
-                        SetLine(c, Curve(Last(lin), hin, lout.p[0], hout, turn));
+                        // The two tight right turns at Shengxue and the left to the outer
+                        // lane need straight approaches to clear the kerbs and refuge noses.
+                        bool tight = n.Key == "Shengxue" && (turn == Turn.Right ||
+                                     (turn == Turn.Left && r.Name == "升學路" && ti == 1));
+                        SetLine(c, tight ? ShengxueTurn(Last(lin), hin, lout.p[0], hout, turn)
+                                         : Curve(Last(lin), hin, lout.p[0], hout, turn));
                         float minR = MinRadius(c.p);
                         c.speed = Mathf.Clamp(Mathf.Sqrt(2.6f * minR), 2.5f, Mathf.Min(lin.speed, lout.speed));
                         outs.Add(segs.Count); segs.Add(c); connections++;
@@ -217,16 +224,19 @@ public static partial class TrafficBuilder
             var e = new TrafficNetwork.PedEdge
             {
                 a = PedNode(l.A), b = PedNode(l.B), crosswalk = l.Crosswalk, halfWidth = l.HalfWidth,
+                freeOnly = l.FreeOnly,
                 shopSide = new Vector3(l.Shops.x, 0f, l.Shops.y),
             };
             var pts = Line(l.A, l.B, 1f);
-            for (int i = 0; i < pts.Count; i++) pts[i] = Ground(pts[i], .4f, out _);
+            // The bridge pavement is up to 1.17 m above ground.
+            float maxY = l.FreeOnly ? 1.3f : .4f;
+            for (int i = 0; i < pts.Count; i++) pts[i] = Ground(pts[i], maxY, out _);
             e.p = pts.ToArray(); e.d = Cumulative(e.p); e.length = e.d[e.d.Length - 1];
             edges.Add(e);
         }
         var pnodes = pedNodes.Select((p, i) => new TrafficNetwork.PedNode
         {
-            pos = Ground(new Vector3(p.x, 0f, p.y), .4f, out _),
+            pos = Ground(new Vector3(p.x, 0f, p.y), edges.Any(e => e.freeOnly && (e.a == i || e.b == i)) ? 1.3f : .4f, out _),
             edges = Enumerable.Range(0, edges.Count).Where(k => edges[k].a == i || edges[k].b == i).ToArray(),
         }).ToArray();
         var cws = cwDefs.Select(c => new TrafficNetwork.Crosswalk
@@ -278,7 +288,8 @@ public static partial class TrafficBuilder
             sg.d = Cumulative(sg.p); sg.length = sg.d[sg.d.Length - 1];
         }
 
-        foreach (var sg in segs) sg.busy = Busy(sg.p[sg.p.Length / 2]);
+        // Keep campus density based on the avenue, independent of the length of its extension.
+        foreach (var sg in segs) sg.busy = Busy(sg.p[(sg == into ? approach.Count : sg.p.Length) / 2]);
         foreach (var sg in segs)
             if (sg.name == "圓環_進校園" || sg.name == "圓環_出校園") { sg.bikeShift = CampusBikeShift(sg); sg.bikeLeft = CampusBikeLeft(sg, sg.bikeShift); }
         foreach (var e in edges) e.busy = PedBusy(e.p[e.p.Length / 2]);
@@ -286,6 +297,7 @@ public static partial class TrafficBuilder
 
         var net = ScriptableObject.CreateInstance<TrafficNetwork>();
         net.segments = segs.ToArray();
+        net.engineeringStart = into.d[approach.Count - 1];
         net.nodes = nodes.Select(n => new TrafficNetwork.Node { name = n.Key, pos = new Vector3(n.Pos.x, 0f, n.Pos.y), signal = Signalled(n.Key) }).ToArray();
         net.crosswalks = cws;
         net.pedNodes = pnodes;
@@ -321,6 +333,23 @@ public static partial class TrafficBuilder
         var pts = new List<Vector3>();
         for (int i = 0; i <= n; i++) { var p = Vector2.Lerp(a, b, i / (float)n); pts.Add(new Vector3(p.x, .02f, p.y)); }
         return pts;
+    }
+
+    // Orthogonal approaches: insert a quarter turn between the two lane tangents.
+    static List<Vector3> ShengxueTurn(Vector3 start, Vector3 incoming, Vector3 end, Vector3 outgoing, Turn turn)
+    {
+        float radius = turn == Turn.Right ? 5.4f : 7.5f;
+        var corner = start + incoming * Vector3.Dot(end - start, incoming);
+        var centre = corner + (outgoing - incoming) * radius;
+        var points = new List<Vector3> { start };
+        const int steps = 16;
+        for (int i = 0; i <= steps; i++)
+        {
+            float angle = i * Mathf.PI / (2f * steps);
+            points.Add(centre + radius * (incoming * Mathf.Sin(angle) - outgoing * Mathf.Cos(angle)));
+        }
+        points.Add(end);
+        return points;
     }
 
     static List<Vector3> Curve(Vector3 p0, Vector3 h0, Vector3 p3, Vector3 h1, Turn turn)

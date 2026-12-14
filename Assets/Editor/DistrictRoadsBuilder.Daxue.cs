@@ -43,7 +43,7 @@ public static partial class DistrictRoadsBuilder
         // Crosswalks across Daxue on each side of a mouth, as at the built junction: 4 m wide, bars 0.45 m every 0.85 m
         // from z' 0.6, the stop line 1 m behind across the half coming in. Their near edges clear the side street's
         // sidewalk corner at every z'. A side that runs out of road before the map edge gets none (only a stub is left).
-        float Near(Road r, int side) => side > 0 ? MX(r, r.C + r.Outer, 0f) + .75f : MX(r, r.C - r.Outer, W) - .75f;
+        float Near(Road r, int side) => CrossingEdge(r, side);
         bool Fits(Road r, int side) => side > 0 ? Near(r, 1) + 5.4f < DaxueEndE - 1.5f : Near(r, -1) - 5.4f > -DaxueEndW + 1.5f;
         // where Daxue's lines stop at a mouth: the stop line, or just past the junction where there is none
         IEnumerable<(float, float)> LineCuts(float zp) => mouths.Select(r =>
@@ -205,6 +205,23 @@ public static partial class DistrictRoadsBuilder
                 CornerPieces(mb, c, r.Apron ? k : Mathf.Min(k, r.KerbW), k + w, Reach(r), sidewalk, .5f);   // Daxue's gutter goes round too
                 if (Fits(r, side))   // across Daxue: more bars below z' 0.6
                     CornerStripes(paint, c, z => new Vector2(Near(r, side), z), new Vector2(side, 0f), .6f + .225f - .85f, -.85f, c.R + 3f, .65f);
+                if (r.Local)
+                {
+                    // The original crossing covers the 8 m travel lanes. Continue
+                    // the same stripe grid over the apron to a landing at each end.
+                    float top = DaxueTop(r);
+                    float x = r.C + side*r.AsphaltHw;
+                    float outside = x + side*2.4f;
+                    float kerb = x + side*k;
+                    mb.Prism(curb, RectPoly(Mathf.Min(x,kerb),Mathf.Max(x,kerb),top-4.75f,c.T2.y),0,KerbH);
+                    mb.Prism(sidewalk, RectPoly(Mathf.Min(kerb,outside),Mathf.Max(kerb,outside),top-4.75f,c.T2.y),0,WalkH);
+                    int first = Mathf.FloorToInt((r.Hw-.6f)/.85f)+1;
+                    for (int i=first; i*.85f+.225f < r.AsphaltHw; i++)
+                    {
+                        float centre = r.C + side*i*.85f;
+                        paint.Prism(white,RectPoly(centre-.225f,centre+.225f,top-4,top),PaintY0,PaintY1);
+                    }
+                }
                 if (!r.Apron && r.Crosswalks)   // across the street, at its top: more bars past its kerb
                 {
                     int bars = Mathf.FloorToInt(2f * (r.Hw - .6f) / .85f) + 1;
@@ -215,6 +232,7 @@ public static partial class DistrictRoadsBuilder
             }
         Emit(g, "路面", mb, true);
         Emit(g, "標線與路障", paint, false);
+        BuildWestSignals(g, mouths);
     }
 
     static Vector2 ToDaxue(Vector2 w) => new Vector2(w.x * Cos - (w.y - DaxueSouth) * Sin, w.x * Sin + (w.y - DaxueSouth) * Cos);
