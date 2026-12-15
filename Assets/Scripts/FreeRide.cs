@@ -9,9 +9,21 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public sealed class FreeRide : MonoBehaviour
 {
+    static Pose? resumePose;
+
+    // Reload so traffic, colliders and HUD all start in free mode. Carry over only the bike's pose.
+    public static void ContinueFrom(Rigidbody bike)
+    {
+        resumePose = new Pose(bike.position, bike.rotation);
+        GameMode.Set(GameMode.Kind.Free);
+        GameProgress.NewGame();
+        SceneManager.LoadScene(bike.gameObject.scene.name);
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void InstallSpawner()
     {
+        resumePose = null;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
         SpawnIfNeeded();
@@ -26,7 +38,15 @@ public sealed class FreeRide : MonoBehaviour
     {
         if (!GameMode.IsFree || FindAnyObjectByType<MainMenu>() != null || FindAnyObjectByType<FreeRide>() != null) return;
         var bike = FindAnyObjectByType<MotorcycleController>();
-        if (bike != null) bike.gameObject.AddComponent<FreeRide>();
+        if (!bike) return;
+        if (resumePose is Pose pose)
+        {
+            resumePose = null;
+            var body = bike.GetComponent<Rigidbody>();
+            body.position = pose.position;
+            body.rotation = pose.rotation;
+        }
+        bike.gameObject.AddComponent<FreeRide>();
     }
 
     void Start()

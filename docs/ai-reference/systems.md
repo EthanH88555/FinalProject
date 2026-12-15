@@ -6,7 +6,7 @@
 ## 場景與資料夾
 
 - 主要場景（整張地圖只有這一個）：`Assets/Scenes/FirstPerson_CCU_Gate.unity`，包含十字路口與中正大學校門；`SampleScene` 是範本留下的，沒在用
-- 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲先進「選擇模式」頁（2026/12/13 小組決定分成兩種模式）：**闖關模式**連續進行三關外送、沒有選關；**自由模式**沒有任務和時間限制，自由騎遍整張地圖（細節見[關卡與寶物](gameplay.md#遊戲模式)）。選好後呼叫 `GameProgress.NewGame()`（清空寶物、重設 10 份餐點）、記下模式（`GameMode`），再載入主場景；載入畫面標題依模式顯示「出發送餐！／第 1 關」或「自由騎乘／自由模式」。遊戲中不能切換模式，要從暫停選單「回遊戲大廳」（2026/12/13 前叫「退出」）回首頁再選。首頁只留標題、英文副標與按鈕，選擇模式頁的兩個按鈕不加說明文字（2026/12/13 依使用者要求刪除）。另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
+- 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲先進「選擇模式」頁（2026/12/13 小組決定分成兩種模式）：**闖關模式**連續進行三關外送、沒有選關；**自由模式**沒有任務和時間限制，自由騎遍整張地圖（細節見[關卡與寶物](gameplay.md#遊戲模式)）。選好後呼叫 `GameProgress.NewGame()`（清空寶物、重設 10 份餐點）、記下模式（`GameMode`），再載入主場景；載入畫面標題依模式顯示「出發送餐！／第 1 關」或「自由騎乘／自由模式」。騎乘途中可從暫停選單「回遊戲大廳」重新選擇模式。闖關成功或失敗後也能直接選「隨便逛逛」。首頁只留標題、英文副標與按鈕，選擇模式頁的兩個按鈕不加說明文字（2026/12/13 依使用者要求刪除）。另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
   - 由 `Assets/Editor/MainMenuBuilder.cs`（選單 Tools → 首頁 → 建立首頁與暫停選單）產生首頁場景和暫停選單 Prefab；重新執行會蓋掉手動修改，標題、載入畫面文字、操作說明等都改在腳本最上面
   - 背景是 `Reference/homePage.jpg`（複製到 `Assets/UI/MainMenu/`）：這是首頁背景，不受「店家不貼照片」規則限制。版面刻意避開照片裡的 CCU 字母：白色漸層只蓋右上角天空，按鈕在 U 右邊的草地上
   - 暫停選單 `Assets/Resources/PauseMenu.prefab`：**不用放進場景**，載入任何沒有 `MainMenu` 的場景時自動產生（`PauseMenu.cs`）。暫停時 `Time.timeScale = 0`、`AudioListener.pause = true`，`PauseMenu.IsPaused` 為 true 時機車／走路控制不讀輸入；新的操控腳本也要檢查 `PauseMenu.IsPaused`，滑鼠靈敏度要乘上 `GameSettings.MouseSensitivity`
@@ -19,7 +19,7 @@
   - `EngineAudio.cs`：程式合成的引擎聲。`AudioListener.pause`／`volume` 管不到 `OnAudioFilterRead` 產生的聲音，所以它自己讀暫停狀態和主音量（暫停時淡出、跟著設定的主音量）。闖關模式顯示卡片（訂單、教學、過關、失敗、全部完成；`DeliveryRun.ShowingCard`）時也靜音，3-2-1 倒數時照常發聲（2026/12/13 使用者回報過關卡片時還聽得到引擎聲）
   - `ThrottleSound.cs`：按下油門（騎士右手開始轉）的那一刻播一次音效（`Assets/Audio/ThrottleHuss.wav`），放開再按才會再播；掛在 `PlayerMotorcycle` 的子物件 `ThrottleSound`（不能和 `EngineAudio` 放同一個物件，否則會被引擎聲蓋掉）。換音效：Project 點 `Assets/Prefabs/PlayerMotorcycle` → 打開 Prefab → 點 `ThrottleSound` → Inspector 的 Clip 換成別的音檔，Volume 調大小聲
   - `MotorcycleHUD.cs`：兩種模式都隱藏舊錶盤，共用 `DeliveryHUD.BuildSpeedometer()` 的右下角時速表（0～80 km/h）
-  - `Menu/GameMode.cs`／`FreeRide.cs`：首頁選的模式。直接在 Editor 開主場景按 Play 一律是闖關模式（和分模式前一樣）；自由模式時 `FreeRide` 掛到玩家機車（建立只含時速表的 HUD、加喇叭），`DeliveryRun`、`TreasureSystem`（含送餐 HUD）、`DeliveryTrafficEvents` 都不產生。
+  - `Menu/GameMode.cs`／`FreeRide.cs`：結算時選「隨便逛逛」會呼叫 `FreeRide.ContinueFrom`，記住機車位置與朝向、重設闖關進度並以自由模式重新載入主場景。機車從原地靜止起步，人車重新生成。位置只套用一次，從大廳進入仍使用原本的出生點。直接在 Editor 開主場景按 Play 一律是闖關模式（和分模式前一樣）；自由模式時 `FreeRide` 掛到玩家機車（建立只含時速表的 HUD、加喇叭），`DeliveryRun`、`TreasureSystem`（含送餐 HUD）、`DeliveryTrafficEvents` 都不產生。
   - `DeliveryRun.cs`／`DeliveryRoute.cs`：闖關模式進入有機車的遊戲場景時，`DeliveryRun` 自動掛到玩家機車，管理訂單、首次教學、倒數、三段路線、過關、失敗與完成；路線及到站半徑集中在 `DeliveryRoute`。目前送餐是純騎乘流程，尚無下車步行取餐。
   - `DeliveryHUD.cs`／`DeliveryNavigation.cs`：送餐 HUD 在執行期建立，顯示目的地、計時、餐點、作用中的寶物、碰撞提示與過場按鈕，並隱藏舊時速表；小地圖只在騎乘中顯示路線與終點標記，偏離時會依車流路網重新導航。
   - `Menu/`：首頁與暫停選單（`MainMenu`、`PauseMenu`、`SettingsPanel`、`GameSettings`、`MenuInput`、`MenuButtonFx`）

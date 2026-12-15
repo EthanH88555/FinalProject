@@ -156,7 +156,7 @@ public sealed class DeliveryRun : MonoBehaviour
             case DeliveryPhase.Playing:
             case DeliveryPhase.Failed:
             case DeliveryPhase.Won:
-                break;   // nothing to advance (the HUD takes Failed / Won back to the title screen)
+                break;   // final cards offer the lobby or free riding in DeliveryHUD
         }
     }
 

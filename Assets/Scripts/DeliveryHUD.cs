@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -27,7 +28,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     Sprite disc, thinRing, thickRing;
     RectTransform overlay, ride, meals, modal, toast;
     TMP_Text destination, clock, countdown, title, body, action, notice, damage, empty;
-    Button button, firedButton, selected;
+    Button button, firedButton, firstButton, wonRideButton;
     RectTransform card, fired;
     GameObject timeUp, mealsShort;
     Image dim;
@@ -280,12 +281,13 @@ public sealed class DeliveryHUD : MonoBehaviour
         Fill(body.rectTransform);
         Fixed(Rect(card,"Space",Mid,0,0,0,0),-1,6);
         button = MainButton(card,out action);
-        selected = button;
+        wonRideButton = RideButton(card);
+        wonRideButton.gameObject.SetActive(false);
         BuildFired();
     }
 
     // The fired card (2026/12/13: no extra text): no route or explanation, only a sign of what went wrong (a clock =
-    // out of time, a crossed-out lunchbox = fewer than 6 meals), the title and the way back to the title screen.
+    // out of time, a crossed-out lunchbox = fewer than 6 meals), the title and the two end-of-run choices.
     void BuildFired()
     {
         fired = MakeCard(modal,"Fired",560,TextAnchor.UpperCenter);
@@ -317,8 +319,9 @@ public sealed class DeliveryHUD : MonoBehaviour
         Rule(fired);
         Fixed(Rect(fired,"Space",Mid,0,0,0,0),-1,8);
         firedButton = MainButton(fired,out var label);
-        label.text = "回到首頁";
+        label.text = "回遊戲大廳";
         label.alignment = TextAlignmentOptions.Center;
+        RideButton(fired);
         fired.gameObject.SetActive(false);
     }
 
@@ -353,9 +356,9 @@ public sealed class DeliveryHUD : MonoBehaviour
     }
 
     // the main button across the card: red, deep green with the red bar on hover / select (as in the menus)
-    Button MainButton(RectTransform parent, out TMP_Text label)
+    Button MainButton(RectTransform parent, out TMP_Text label, bool freeRide = false)
     {
-        var cta = Tile(parent,"Continue",Mid,0,0,0,0,Red);
+        var cta = Tile(parent,freeRide ? "FreeRide" : "Continue",Mid,0,0,0,0,Red);
         Fill(cta);
         Fixed(cta,-1,74);
         var image = cta.GetComponent<Image>();
@@ -363,7 +366,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         var b = cta.gameObject.AddComponent<Button>();
         b.transition = Selectable.Transition.None;
         b.targetGraphic = image;
-        b.onClick.AddListener(Advance);
+        b.onClick.AddListener(freeRide ? ContinueRiding : Advance);
         var accent = Rect(cta,"Accent",Vector2.zero,0,0,8,-16);
         accent.anchorMax = new Vector2(0,1);
         accent.pivot = new Vector2(0,.5f);
@@ -379,6 +382,14 @@ public sealed class DeliveryHUD : MonoBehaviour
         a.sizeDelta = Vector2.zero;
         cta.gameObject.AddComponent<MenuButtonFx>().Configure(image,new[] {label},accent,content,Red,White);
         return b;
+    }
+
+    Button RideButton(RectTransform parent)
+    {
+        var rideButton = MainButton(parent,out var label,true);
+        label.text = "隨便逛逛";
+        if (parent == fired) label.alignment = TextAlignmentOptions.Center;
+        return rideButton;
     }
 
     // widen to the card's inner width
@@ -399,12 +410,19 @@ public sealed class DeliveryHUD : MonoBehaviour
     {
         if (!run || PauseMenu.IsPaused || lastFrame == Time.frameCount || !modal.gameObject.activeSelf) return;
         lastFrame = Time.frameCount;
-        // 回到首頁 / 回遊戲大廳 (Won: user, 2026/12/13; was 再送一趟 = restart)
         if (phase is DeliveryPhase.Failed or DeliveryPhase.Won) BackToTitle();
         else run.Advance();
     }
 
-    // 回到首頁 on the fired card: the same way out as the pause menu's 退出
+    void ContinueRiding()
+    {
+        if (!run || PauseMenu.IsPaused || lastFrame == Time.frameCount ||
+            run.Phase is not (DeliveryPhase.Won or DeliveryPhase.Failed)) return;
+        lastFrame = Time.frameCount;
+        FreeRide.ContinueFrom(run.GetComponent<Rigidbody>());
+    }
+
+    // 回遊戲大廳 uses the same path as the pause menu.
     static void BackToTitle()
     {
         var pause = FindAnyObjectByType<PauseMenu>();
@@ -431,7 +449,8 @@ public sealed class DeliveryHUD : MonoBehaviour
         card.gameObject.SetActive(!fail);
         fired.gameObject.SetActive(fail);
         dim.color = fail ? FiredDim : Dim;
-        selected = fail ? firedButton : button;
+        wonRideButton.gameObject.SetActive(current == DeliveryPhase.Won);
+        firstButton = fail ? firedButton : button;
         timeUp.SetActive(fail && run.Remaining <= 0);
         mealsShort.SetActive(fail && run.Remaining > 0);
         title.color = Green;
@@ -466,7 +485,7 @@ public sealed class DeliveryHUD : MonoBehaviour
             case DeliveryPhase.Playing:
                 break;   // no card (returned above)
         }
-        MenuInput.SelectFirst(selected);
+        MenuInput.SelectFirst(firstButton);
     }
 
     public static void Gift(RectTransform parent)
@@ -641,9 +660,11 @@ public sealed class DeliveryHUD : MonoBehaviour
         if (PauseMenu.IsPaused) return;
         if (modal.gameObject.activeSelf)
         {
-            MenuInput.KeepSelection(selected);
-            if (Keyboard.current?.enterKey.wasPressedThisFrame == true ||
-                Gamepad.current?.buttonSouth.wasPressedThisFrame == true) Advance();
+            MenuInput.KeepSelection(firstButton);
+            // The EventSystem submits the selected button. Only use the default when nothing is selected.
+            if (EventSystem.current?.currentSelectedGameObject == null &&
+                (Keyboard.current?.enterKey.wasPressedThisFrame == true ||
+                 Gamepad.current?.buttonSouth.wasPressedThisFrame == true)) Advance();
             return;
         }
         if (phase == DeliveryPhase.Countdown) { countdown.text = run.CountdownText; return; }
