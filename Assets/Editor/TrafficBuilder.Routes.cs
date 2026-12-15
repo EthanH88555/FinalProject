@@ -142,7 +142,7 @@ public static partial class TrafficBuilder
     // out of the campus: in along the crossroad's west arm, right onto the avenue, over to its inner lane, down it,
     // round the west side, out to the junction (x' -3, z' 23)
     static List<Vector3> CampusOutPath() => Join(
-        Line(DW(-ArmEndB, RingZ + ArmLaneA), DW(-TurnB, RingZ + ArmLaneA), 4f),
+        Line(DW(-151f, RingZ + ArmLaneA), DW(-TurnB, RingZ + ArmLaneA), 4f),
         Curve(V3(DW(-TurnB, RingZ + ArmLaneA)), V3(DaxueEast), V3(DW(-AvenueInnerB, RingZ + TurnA)), V3(-DaxueNorth), Turn.Right),
         AvenueLine(-AvenueInnerB, TurnA, -AvenueInnerB, 232f),
         AvenueLine(-AvenueInnerB, 232f, -3.75f, 200f),

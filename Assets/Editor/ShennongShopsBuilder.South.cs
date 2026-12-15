@@ -53,7 +53,7 @@ public static partial class ShennongShopsBuilder
                 }
             Finish(b, 3.4f);
         }
-        // west: six-storey apartment block with a glass sunroom on the ground floor, and a bare lot north of it
+        // West: matching six-storey apartments with glass sunrooms facing Shennong Rd.
         {
             var b = NewBuilding(g, "六樓公寓", -1, 21f, -231.8f, -217.8f, 13f);
             var mb = b.Mb; float L = b.L, D = b.D;
@@ -92,6 +92,7 @@ public static partial class ShennongShopsBuilder
             Finish(b, Vector3.zero, new Vector3(L, top, D));
         }
         Forecourt(g, -1, -232.2f, -217.4f, 25.6f, concrete, "Forecourt_公寓");
+        // Keep the original lot as a disabled template and preserve later shops' random sequence.
         var lot = NewBuilding(g, "空地_西", -1, WalkEdge, -217.4f, -200.2f, 22f);
         lot.Mb.Box(soilBrown, 0f, 0f, 0f, lot.L, .03f, lot.D);
         for (int i = 0; i < 14; i++)
@@ -103,6 +104,19 @@ public static partial class ShennongShopsBuilder
         }
         Finish(lot, Vector3.zero, Vector3.zero);
         Object.DestroyImmediate(lot.Go.GetComponent<BoxCollider>());
+        AddNorthApartment(g);
+    }
+
+    static void AddNorthApartment(Transform block)
+    {
+        foreach (string name in new[] { "六樓公寓", "Forecourt_公寓" })
+        {
+            var original = block.Find(name);
+            var copy = Object.Instantiate(original, block, false);
+            copy.name = name + "_北棟";
+            copy.localPosition = original.localPosition + Vector3.forward * 16.2f;
+        }
+        block.Find("空地_西").gameObject.SetActive(false);
     }
 
     // ───────────────────────── S: Sanxing Rd junction ─────────────────────────

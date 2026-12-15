@@ -157,8 +157,8 @@ public static partial class TrafficBuilder
                    Hw = 6f, Crosswalks = true },
         new Road { Name = "文學路", A = new Vector2(-300f, 77f), B = new Vector2(-173f, 77f), Lanes = new[] { 2f }, Speed = 8.3f, Hw = 4f,
                    Crosswalks = true, EndA = End.Sink },
-        new Road { Name = "校門路口橫向道路", A = new Vector2(-93f, 81.5f), B = new Vector2(0f, 81.5f), Lanes = new[] { 2.8f }, Speed = 8.3f,
-                   Hw = 7.6f, EndA = End.UTurn },
+        new Road { Name = "校門路口橫向道路", A = new Vector2(-173f, 77f), B = new Vector2(0f, 81.5f), Lanes = new[] { 2f }, Speed = 8.3f,
+                   Hw = 4f, Crosswalks = true },
         new Road { Name = "神農二街", A = new Vector2(-94f, 0f), B = new Vector2(0f, 0f), Lanes = new[] { 2f }, Speed = 6.9f, Hw = 4f, EndA = End.UTurn },
         new Road { Name = "神農一街", A = new Vector2(0f, 0f), B = new Vector2(94f, 0f), Lanes = new[] { 2f }, Speed = 6.9f, Hw = 4f, EndB = End.UTurn },
     };

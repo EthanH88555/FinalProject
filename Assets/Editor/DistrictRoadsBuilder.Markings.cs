@@ -121,7 +121,12 @@ public static partial class DistrictRoadsBuilder
         var edgeCuts = new Dictionary<int, List<(float, float)>> { { -1, new List<(float, float)>() }, { 1, new List<(float, float)>() } };
         foreach (var p in all.Where(p => Crosses(r, p)))
         {
-            if (p.IsMain)
+            if (r.C == FunongX && p.C == Lane186Z)
+            {
+                // 186巷 now crosses both carriageways. Keep the major road priority.
+                cuts.Add((p.C-p.Hw-.5f, p.C+p.Hw+.5f));
+            }
+            else if (p.IsMain)
             {
                 float half = StopDist(r, p) + .4f;   // lines end at the stop line
                 cuts.Add((p.C - half, p.C + half));

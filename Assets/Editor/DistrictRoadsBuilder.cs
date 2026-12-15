@@ -143,6 +143,7 @@ public static partial class DistrictRoadsBuilder
             rl.localRotation = Quaternion.Euler(0f, 20f, 0f);
             foreach (var r in roads) lights += BuildRoad(r.Local ? rl : rg, r, roads);
             BuildSpecialPieces(rg);
+            GateLinks(rg);
             BuildCorners(rg, roads);
             BuildBends(rg, roads);
             BuildDaxueExt(root.transform, roads, ref trees);
@@ -189,7 +190,7 @@ public static partial class DistrictRoadsBuilder
         // other streets
         new Road { Name = "瑞豐路", C = RuifengZ, Hw = 6f, A = BoundW, B = ParkWX, BarrierA = true, Lanes = new[] { 3f }, Crosswalks = true, Lights = true },
         new Road { Name = "正義路", C = ZhengyiZ, Hw = 6f, A = ParkEX, B = BoundE, BarrierB = true, Lanes = new[] { 3f }, Crosswalks = true, Lights = true },
-        new Road { Name = "文學路_路口段", C = WenxueZ, Hw = 4f, A = BoundW2, B = YunongX, BarrierA = true, Crosswalks = true },
+        new Road { Name = "文學路_路口段", C = WenxueZ, Hw = 4f, A = BoundW2, B = GateTaperX, BarrierA = true, JoinB = true, Crosswalks = true },
         // Shengxue Rd and Shengxue 1st St (west of Yunong Rd): the N–S legs here, the legs along / across Daxue Rd in
         // its frame; the bends between them are BuildBends
         new Road { Name = "升學路_南北段", NS = true, C = SxLuBend.x, Hw = 4f, A = WenxueZ - 4f, B = SxLuBend.y - 3f, JoinB = true, Crosswalks = true },
@@ -202,13 +203,13 @@ public static partial class DistrictRoadsBuilder
         new Road { Name = "神農二街_延伸", Kind = Kind.Lane, C = 0f, Hw = 7.6f, A = MidX, B = -100f, JoinB = true },
         new Road { Name = "校門路口橫向道路_西段延伸", C = GateZ, Hw = 7.6f, KerbW = .2f, WalkW = 4f, A = MidX, B = -97f, JoinB = true,
                    Centre = false, Edge = false },
-        new Road { Name = "校門路口橫向道路_東段延伸", C = GateZ, Hw = 7.6f, KerbW = .2f, WalkW = 4f, A = 65f, B = ParkEX, JoinA = true, CapB = true,
+        new Road { Name = "校門路口橫向道路_東段延伸", C = GateZ, Hw = 7.6f, KerbW = .2f, WalkW = 4f, A = 65f, B = ParkEX, JoinA = true, JoinB = true,
                    Centre = false, Edge = false, YellowDash = 68.5f },
 
         // narrow lanes: asphalt only
         new Road { Name = "巷道_裕農路與神農路之間", NS = true, Kind = Kind.Lane, C = MidX, Hw = 3f, A = BZ, B = 93.3f },
         new Road { Name = "公園一街_南北段", NS = true, Kind = Kind.Lane, C = Gy1X, Hw = 3.5f, A = BZ, B = Lane186Z },
-        new Road { Name = "神農路186巷_公園一街", Kind = Kind.Lane, C = Lane186Z, Hw = 3.5f, A = 16.5f, B = FunongX, JoinA = true },
+        new Road { Name = "神農路186巷_公園一街", Kind = Kind.Lane, C = Lane186Z, Hw = 3.5f, A = 16.5f, B = BoundE, JoinA = true },
         new Road { Name = "裕農一街", Kind = Kind.Lane, C = Yunong1Z, Hw = 3f, A = YunongX, B = -36f },
     };
 

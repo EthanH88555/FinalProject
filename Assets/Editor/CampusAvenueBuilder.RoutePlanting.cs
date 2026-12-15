@@ -331,6 +331,7 @@ public static partial class CampusAvenueBuilder
             Area("彎道林緣", 186488, 469, BendEdge);
             Area("資工館與工二館", 187087, 519, CsieAndEng2);
             Area("林下植被", 0, 576, Understory);   // Each strip sets its own offset.
+            Area("校內西支線", 0, 0, WestArm);
             Daisies(frame);
         }
 
@@ -350,15 +351,30 @@ public static partial class CampusAvenueBuilder
             }
         }
 
+        // Match the east arm's spacing on the longer west islands, leaving the tips clear.
+        void IslandRows(int arm, int side)
+        {
+            const float inset = 3.8f, spacing = 10f;
+            Vector2 Centre(float u) => new(arm*u - 137.5f, side*(ArmIsle0 + ArmIsle1)*.5f);
+            foreach (var (lo,hi) in IsleRuns(arm))
+            {
+                int trees = 1 + Mathf.RoundToInt((hi - lo - 2*inset)/spacing);
+                Row(Centre(lo + inset), Centre(hi - inset), trees, Form.Street, 1.02f, Site.Island);
+            }
+        }
+
+        void WestArm()
+        {
+            foreach (int side in new[]{-1,1}) IslandRows(-1, side);
+        }
+
         // Street views 01:25–01:26. Existing yellow flowers stay underneath small
         // island trees. Keep the central zebra crossing and all warning posts clear.
         void EastArm()
         {
             foreach (int side in new[]{-1,1})
             {
-                foreach (var (lo,hi) in IsleRuns())
-                    Row(new(lo+3.8f-137.5f,side*4.75f),new(hi-3.8f-137.5f,side*4.75f),
-                        4,Form.Street,1.02f,Site.Island);
+                IslandRows(1, side);
                 Row(new(-114,side*10.15f),new(-81,side*10.15f),5,Form.Street,1.18f,Site.Walk);
                 Row(new(-66,side*10.15f),new(-26,side*10.15f),6,Form.Street,1.16f,Site.Walk);
             }

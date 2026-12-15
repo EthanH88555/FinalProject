@@ -41,7 +41,7 @@ public static partial class CampusAvenueBuilder
     static readonly Vector2 Origin = new Vector2(14.5f, 189.9f);
     static readonly float Sin = Mathf.Sin(20f * Mathf.Deg2Rad), Cos = Mathf.Cos(20f * Mathf.Deg2Rad);
     const float HalfRoad = 7.5f, BikeOuter = 11.5f, LaneOff = 3.75f;
-    const float Start = 32f, End = 532.05f;              // guard booth island to the end of Main_Avenue_Extension
+    const float Start = 32f, End = 567.04f;              // north edge of Campus_Ground_Extension
     const float DashLen = 4f, DashStep = 10f;
 
     // junctions and other places along the avenue (a)
@@ -166,6 +166,7 @@ public static partial class CampusAvenueBuilder
                 EngineeringParking(root.transform);
                 CsieSidewalks(root.transform);
                 BrickEntrance(root.transform);
+                CampusRoadEnds(root.transform);
                 AttachRoutePlanting(root.transform);
             }
             AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadMainAssetAtPath(MeshPath));
@@ -238,7 +239,7 @@ public static partial class CampusAvenueBuilder
                 for (int i = 0; i < bars; i++)
                     Rect(mb, white, first + i * .85f - .225f, first + i * .85f + .225f, s * u0, s * u1);
 
-            float near = XArmCw1 + 1.2f, far = XArmEnd - 1f;
+            float near = XArmCw1 + 1.2f, far = (s < 0 ? WestLimit : XArmEnd) - 1f;
             float paint0 = ArmHumps0 + HumpDepth + .4f;                          // after the hump by the crossroad
             var humpZone = new[] { (MidCw - MidHumpOut - .4f, MidCw + MidHumpOut + .4f) };
             // centre line: double yellow by the crossroad and the crossing, a dashed yellow line between
@@ -470,6 +471,37 @@ public static partial class CampusAvenueBuilder
                 RoadLetter(group, text[i], a, b, -1, new Vector2(2.4f, 1.8f));
             }
         }
+    }
+
+    // Original mesh edges in the avenue frame. The two crossroad surfaces
+    // meet in plan but the engineering road is 2 cm lower, exposing the lawn.
+    const float WestLimit = 154.97f;
+    static void CampusRoadEnds(Transform root)
+    {
+        var surface = new MB();
+        var asphalt = LoadMaterial("Assets/Materials/Asphalt.mat");
+        var slab = LoadMaterial("Assets/CCU_Gate_Additions/EntranceRefit/Materials/Gray_Stone_Slabs.mat");
+        var curb = LoadMaterial("Assets/Materials/Curb.mat");
+        const float westJoin = -119.9789f, northJoin = 532.047f, eastJoin = 120.0211f;
+        const float axis = 341.047f, half = 9f;
+        List<Vector2> Box(float a, float b, float c, float d) =>
+            new() { new(a,c), new(b,c), new(b,d), new(a,d) };
+        surface.Flat(asphalt, Box(axis-half,axis+half,-WestLimit,westJoin), 0f);
+        // Short bevel covers the open face without raising the engineering markings.
+        surface.Flat(asphalt, Box(axis-half,axis+half,eastJoin-.01f,eastJoin+.35f),
+            p => Mathf.Lerp(.0005f,-.0195f,Mathf.InverseLerp(eastJoin,eastJoin+.35f,p.y)));
+        foreach (int side in new[] { -1, 1 })
+        {
+            float edge = axis + side*half;
+            var west = Box(edge,edge + side*3.5f,-WestLimit,westJoin);
+            var north = Box(northJoin,End,PavingCenter+side*BikeOuter,PavingCenter+side*(BikeOuter+5f));
+            foreach (var walk in new[] { west, north })
+            {
+                surface.Flat(slab,walk,.15f);
+                surface.Wall(curb,walk,.15f);
+            }
+        }
+        SetMesh(root,"校內道路延伸與接縫","CampusRoadEnds",surface,collider:true);
     }
 
     static void BrickEntrance(Transform root)

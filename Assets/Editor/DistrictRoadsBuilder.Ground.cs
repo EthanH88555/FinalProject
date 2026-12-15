@@ -20,7 +20,7 @@ public static partial class DistrictRoadsBuilder
         trees += Woods(g, "樹林_西北", -161.5f, -111.5f, 124f, 230f, 45, true);
         trees += PlantParkSideTrees(g.Find("樹林_西北"));
         Field(g, "農地_西北_1", -161.5f, -111.5f, 94.8f, 114.5f, true, crop, 1f, .55f, .35f);
-        Field(g, "農地_西北_2", -161.5f, -111.5f, 68f, 92.8f, true, crop, 1f, .55f, .3f);
+        Field(g, "農地_西北_2", -161.5f, GateTaperX, 85f, 92.8f, true, crop, 1f, .55f, .3f);
         Field(g, "農地_西_1", -161.5f, -111.5f, 30f, 57.5f, true, fieldSoilDark, .9f, .45f, .16f);
         Field(g, "農地_西_2", -161.5f, -111.5f, 0f, 28f, true, fieldSoilDark, .9f, .45f, .16f);
         Field(g, "農地_西_3", -161.5f, -111.5f, -28.5f, -2f, true, cropDry, 1f, .5f, .25f);
@@ -44,7 +44,7 @@ public static partial class DistrictRoadsBuilder
         Field(g, "農地_富農路西側_南", 139.5f, 161f, -232f, -170f, true, cropDry, 1f, .5f, .25f);
         // north-east: the woods between the gate street and Daxue Rd (around 興中村)
         trees += Woods(g, "樹林_東北_1", 20f, 96f, 94f, 160f, 34, true);
-        trees += Woods(g, "樹林_東北_2", 100f, 161f, 64.5f, 120f, 28, true);
+        trees += Scatter(Group("樹林_東北_2", g), 100f, 161f, 64.5f, 120f, 28, 4.5f, true, InGateLink);
         // outside the boundary streets: farmland out to the edge of the map (not reachable, it fills the view)
         foreach (var (z0, z1) in new[] { (-268f, -249f), (-232f, -138.6f), (-119.6f, 69.5f) })
             Field(g, "農地_裕農路外側", -199f, -184.5f, z0, z1, true, (z0 > 0 ? crop : cropDry), 1f, .55f, .3f);
@@ -59,7 +59,7 @@ public static partial class DistrictRoadsBuilder
         }
         WeedLot(g, "空地_升學路與升學一街之間", SxLuBend.x + 7.75f, Sx1X - 7.75f, WenxueZ + 7.75f, 168f, 90);
         Field(g, "農地_文學路外側", BoundW2 - 12f, BoundW - 1f, 44f, 68.5f, false, crop, 1f, .55f, .3f);
-        foreach (var (z0, z1) in new[] { (-268f, -249f), (-232f, -169.6f), (-150.6f, -16.9f), (-1.9f, 100f) })
+        foreach (var (z0, z1) in new[] { (-268f, -249f), (-232f, -169.6f), (-150.6f, -16.9f), (-1.9f, Lane186Z - 7.25f), (Lane186Z + 7.25f, 100f) })
             Field(g, "農地_富農路外側", 184.5f, 199f, z0, z1, true, (z0 < -150f ? cropDry : crop), 1f, .55f, .3f);
         Field(g, "農地_三興路外側_西", -161.9f, -40f, -268f, -249.5f, false, cropDry, 1f, .5f, .25f);
         Field(g, "農地_三興路外側_東", 45f, 161f, -268f, -249.5f, false, crop, 1f, .55f, .3f);

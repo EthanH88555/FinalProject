@@ -35,7 +35,7 @@ public static partial class CampusAvenueBuilder
     static readonly float[] ArmBikeIn = { 104f, 56f };          // and towards it
 
     // the divider pieces of one arm: (u0, u1) between the tips
-    static IEnumerable<(float u0, float u1)> IsleRuns() => new[] { (IsleNear, MidCw - MidIsleGap), (MidCw + MidIsleGap, IsleFar) };
+    static IEnumerable<(float u0, float u1)> IsleRuns(int side) => new[] { (IsleNear, MidCw - MidIsleGap), (MidCw + MidIsleGap, side < 0 ? WestLimit - 5f : IsleFar) };
 
     // a point on the arm s (-1 west, +1 east) in the avenue frame (a, b)
     static Vector2 Arm(int s, float u, float c) => new Vector2(XC + c, s * u);
@@ -64,7 +64,7 @@ public static partial class CampusAvenueBuilder
             var rng = new System.Random(s > 0 ? 7321 : 1913);
             var shrubs = new Solid(4);
             foreach (int side in new[] { -1, 1 })
-                foreach (var (u0, u1) in IsleRuns())
+                foreach (var (u0, u1) in IsleRuns(s))
                 {
                     float cm = side * (ArmIsle0 + ArmIsle1) / 2f, r = (ArmIsle1 - ArmIsle0) / 2f;
                     var outer = Stadium(u0, u1, cm, r, out var us);

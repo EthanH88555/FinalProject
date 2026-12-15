@@ -218,8 +218,8 @@ public static partial class CampusAvenueBuilder
     static readonly CsieWalk[] CsieWalks =
     {
         // the east road's west pavement (kerb x 112, to x 108.5) along the short wing (z 309–378.5), its door z 328–352;
-        // only the northern pair remains, leaving the entire approach from the junction to the front steps open
-        new() { a = new(112f, 308f), b = new(112f, 378f), inward = new(-1f, 0f), doors = new[] { (328f, 352f) }, bays0 = 355f, bays1 = 367f, bayWidth = 2f },
+        // keep the full slow lane beside the short wing clear
+        new() { a = new(112f, 308f), b = new(112f, 378f), inward = new(-1f, 0f), doors = new[] { (328f, 352f) } },
         // the north road's north pavement (kerb z 302, to z 305.5) along the long wing (x 12–104), keep the stairs, crossing and
         // loading area clear. The bays 2.5 m wide from the east road's zebra to short of the car park's drive (x −4..3)
         new() { a = new(104f, 302f), b = new(8f, 302f), inward = new(0f, 1f), doors = new[] { (25f, 47f) }, loading = (DeliveryRules.LoadingStart, DeliveryRules.LoadingEnd), bays0 = 101f, bays1 = 7f, bayWidth = DeliveryRules.LoadingWidth },
@@ -235,6 +235,7 @@ public static partial class CampusAvenueBuilder
         var rows = new List<(Vector2 p, Vector2 q, Vector2 road, float width, int count)>();
         foreach (var w in CsieWalks)
         {
+            if (w.bayWidth <= 0f) continue;
             float step = Mathf.Sign(w.bays1 - w.bays0) * CarBayLength;
             int n = Mathf.FloorToInt(Mathf.Abs(w.bays1 - w.bays0) / CarBayLength + .001f);
             int run = -1;
