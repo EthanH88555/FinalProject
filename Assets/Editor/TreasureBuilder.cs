@@ -106,8 +106,8 @@ public static class TreasureBuilder
             e => { e.steering = 10; e.dodge = 5; e.duration = TimeC; }),
 
         // level 3: 活動中心 → 工學院 (only one; drops only by a 60 % roll when the level starts, never a level reward)
-        Make("L3_S_ReportCard", 3, TreasureTier.S, "程式設計100分的成績單", "🛐⚡：附近的車輛和行人會往兩側退開，不會扣外送，持續 20 秒",
-            e => { e.abilities = TreasureAbility.MosesAura | TreasureAbility.LockHealth; e.duration = TimeS; }).LevelStartDrop(60f),
+        Make("L3_S_ReportCard", 3, TreasureTier.S, "⚡🛐", "移動速度 +30%，不扣外送，持續 20 秒\n附近的車輛和行人會往兩側退開",
+            e => { e.speed = 30; e.abilities = TreasureAbility.MosesAura | TreasureAbility.LockHealth; e.duration = TimeS; }).LevelStartDrop(60f),
     };
 
     static T Once(this T t) { t.oncePerRun = true; return t; }

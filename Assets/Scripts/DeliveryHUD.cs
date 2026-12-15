@@ -47,11 +47,23 @@ public sealed class DeliveryHUD : MonoBehaviour
     // (timed effects) or what is waiting to be used (shield, bounce...)
     sealed class EffectRow
     {
-        public GameObject root, timer;
+        public RectTransform root;
+        public GameObject gift, timer;
         public TMP_Text effect, status, seconds;
         public Image left;
         public int shown = -1;
         public bool boosting;
+
+        // Rows are reused when a treasure expires, so restore the full layout for other items.
+        public void SetCompact(bool compact)
+        {
+            root.sizeDelta = new Vector2(compact ? 124 : 414,45);
+            gift.SetActive(!compact);
+            effect.rectTransform.anchoredPosition = new Vector2(compact ? 37 : 193,0);
+            effect.rectTransform.sizeDelta = new Vector2(compact ? 74 : 300,42);
+            effect.alignment = compact ? TextAlignmentOptions.Center : TextAlignmentOptions.Left;
+            effect.fontSize = compact ? 24 : 19;
+        }
     }
     readonly Queue<TreasureData> arrivals = new();
     // null until the first Transition: the run starts at Order (the enum's default), so a plain DeliveryPhase would
@@ -59,6 +71,10 @@ public sealed class DeliveryHUD : MonoBehaviour
     DeliveryPhase? phase;
     int lastMeals = -1, second = -1, lastFrame = -1;
     float toastLeft, hitLeft;
+    RectTransform grace;
+    UnityEngine.UI.Image graceRing;
+    TMP_Text graceTime;
+    int graceTenths = -1;
     bool refresh = true;
 
     static RectTransform Rect(Transform parent, string name, Vector2 anchor, float x, float y, float w, float h)
@@ -240,9 +256,40 @@ public sealed class DeliveryHUD : MonoBehaviour
         damage = Label(ride,"Damage",Mid,0,110,430,85,42,Red);
         damage.outlineWidth = .22f;
         damage.outlineColor = White;
+        BuildHitGrace();
         countdown = Label(overlay,"Countdown",Mid,0,0,700,260,150,Red);
         countdown.outlineWidth = .18f;
         countdown.outlineColor = White;
+    }
+
+    void BuildHitGrace()
+    {
+        grace = Tile(ride,"HitGrace",Vector2.zero,143,55,236,55,Green);
+        var icon = Rect(grace,"Protection",Mid,-88,0,38,38);
+        Ring(icon,"Track",38,thickRing,new Color(1,1,1,.2f),1,0,2);
+        graceRing = Ring(icon,"Remaining",38,thickRing,Gold,1,0,2);
+        Paint(Rect(icon,"Tick",Mid,-5,-2,9,3),White).rectTransform.localRotation = Quaternion.Euler(0,0,-45);
+        Paint(Rect(icon,"Tick",Mid,3,0,15,3),White).rectTransform.localRotation = Quaternion.Euler(0,0,45);
+        Label(grace,"Title",Mid,-14,0,100,42,22,White,"碰撞無敵");
+        graceTime = Label(grace,"Seconds",Mid,68,0,74,42,23,Gold);
+        grace.gameObject.SetActive(false);
+    }
+
+    void DrawHitGrace()
+    {
+        // Use the same scaled clock as damage rejection. Round up until protection ends.
+        float left = run.HitGraceRemaining;
+        if (left <= 0)
+        {
+            if (grace.gameObject.activeSelf) grace.gameObject.SetActive(false);
+            return;
+        }
+        if (!grace.gameObject.activeSelf) grace.gameObject.SetActive(true);
+        graceRing.fillAmount = left / DeliveryRules.HitGraceSeconds;
+        int tenths = Mathf.CeilToInt(left * 10);
+        if (tenths == graceTenths) return;
+        graceTenths = tenths;
+        graceTime.SetText("{0}.{1} 秒",(float)(tenths / 10),tenths % 10);
     }
 
     void BuildSpeedometer()
@@ -525,12 +572,14 @@ public sealed class DeliveryHUD : MonoBehaviour
 
     EffectRow AddEffectRow(int index)
     {
-        var row = Tile(ride,"Effect",Vector2.zero,232,50+index*50,414,45,Card);
-        Gift(Tile(row,"Gift",Mid,-182,0,34,34,Green));
-        var e = new EffectRow { root = row.gameObject };
-        e.effect = Label(row,"Effect",Mid,-14,0,300,42,19,Ink,"",TextAlignmentOptions.Left);
+        var row = Tile(ride,"Effect",Vector2.zero,25,50+index*50,414,45,Card);
+        row.pivot = new Vector2(0,.5f);
+        var gift = Tile(row,"Gift",Mid,-182,0,34,34,Green);
+        Gift(gift);
+        var e = new EffectRow { root = row, gift = gift.gameObject };
+        e.effect = Label(row,"Effect",row.pivot,193,0,300,42,19,Ink,"",TextAlignmentOptions.Left);
         e.status = Label(row,"Status",Mid,124,0,140,42,18,Red,"",TextAlignmentOptions.Right);
-        var timer = Rect(row,"Timer",Mid,180,0,40,40);
+        var timer = Rect(row,"Timer",new Vector2(1,.5f),-27,0,40,40);
         e.timer = timer.gameObject;
         Ring(timer,"Track",40,thickRing,Track,1,0,2);
         e.left = Ring(timer,"Left",40,thickRing,Red,1,0,2);
@@ -556,7 +605,6 @@ public sealed class DeliveryHUD : MonoBehaviour
         "L2_B_ChickenRice" => "移動速度 -15%",
         "L2_C_SoupDumplings" => "速度 +5%   加速度 +10%",
         "L2_C_KimchiStew" => "轉向 +10%   閃避率 +5%",
-        "L3_S_ReportCard" => "🛐⚡",
         _ => item.Data.displayName
     };
 
@@ -588,13 +636,15 @@ public sealed class DeliveryHUD : MonoBehaviour
     void DrawEffects()
     {
         var owned = TreasureInventory.Owned;
+        grace.anchoredPosition = new Vector2(143,55 + owned.Count*50);
         while (effects.Count < owned.Count) effects.Add(AddEffectRow(effects.Count));
         for (int i=0;i<effects.Count;i++)
         {
             var row = effects[i];
-            row.root.SetActive(i<owned.Count);
+            row.root.gameObject.SetActive(i<owned.Count);
             if (i>=owned.Count) continue;
             var item = owned[i];
+            row.SetCompact(item.Data.id == "L3_S_ReportCard");
             bool timed = Countdown(item,out _,out _);
             row.timer.SetActive(timed);
             row.shown = -1;
@@ -683,6 +733,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         meals.anchoredPosition = new Vector2(49+(count<DeliveryRules.MinMealsOnArrival ? 4*Mathf.Sin(Time.time*30) : 0),-145);
         if (refresh) DrawEffects();
         DrawTimers();
+        DrawHitGrace();
         DrawSpeed();
         hitLeft -= Time.deltaTime;
         damage.alpha = Mathf.Clamp01(hitLeft*3);

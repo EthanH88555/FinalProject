@@ -5,7 +5,7 @@ using UnityEngine;
 /// bends the knees and elbows and lets the body dip as the legs spread, so the feet stay on the ground.
 /// The pivot is between the feet, facing +z.
 /// </summary>
-public class Pedestrian : MonoBehaviour
+public partial class Pedestrian : MonoBehaviour
 {
     public Transform legL, legR, armL, armR;
     public Transform shinL, shinR, foreL, foreR;   // knees and elbows (children of the legs / arms)
@@ -17,6 +17,27 @@ public class Pedestrian : MonoBehaviour
     const float Stance = .56f;
     float cycle, swing, rhythm, stride, idle, gaze, gazeTime;
     bool ready;
+
+    void Awake()
+    {
+        // Both modes use the actual bike capsule. A kinematic pedestrian must not stop it like a wall.
+        GetComponent<CapsuleCollider>().isTrigger = true;
+    }
+
+    void OnTriggerEnter(Collider other)
+    {
+        if (Reacting || PauseMenu.IsPaused || DeliveryRun.ShouldFreezeGameplay ||
+            !other.attachedRigidbody || !other.attachedRigidbody.TryGetComponent<MotorcycleController>(out var bike)) return;
+        // Scripted crossings own their one-shot hit and treasure yield state.
+        if (TryGetComponent<DeliveryEventActor>(out _)) return;
+        if (GameMode.IsFree)
+        {
+            if (!ReactToBike(bike)) return;
+            bike.ApplyDeliverySlow(DeliveryRules.Impact(HitKind.Pedestrian).SlowFraction);
+            bike.PlayDeliveryHitFeedback();
+        }
+        else if (DeliveryRun.Instance) DeliveryRun.Instance.ResolveHit(HitKind.Pedestrian, transform);
+    }
 
     // The planted foot travels backwards in local space at walking speed. During
     // swing, lift the heel and bring the ankle through before the next contact.

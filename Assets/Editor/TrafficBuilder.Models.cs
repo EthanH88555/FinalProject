@@ -152,7 +152,7 @@ public static partial class TrafficBuilder
         yield return new Car { Name = "Car_SUV", L = 4.65f, W = 1.86f, H = 1.72f, Weight = .06f };
         yield return new Car { Name = "Truck_Light", L = 4.8f, W = 1.72f, H = 2f, Weight = .04f };
         yield return new Car { Name = "Scooter_Rider", L = 1.85f, W = .72f, H = 1.75f, Weight = .35f, Scooter = true };
-        yield return new Car { Name = "Bicycle_Rider", L = 1.75f, W = .6f, H = 1.8f, Weight = .20f, Bicycle = true, MaxSpeed = 4.5f };   // ≈ 16 km/h
+        yield return new Car { Name = "Bicycle_Rider", L = 1.75f, W = .6f, H = 1.8f, Weight = .20f, Bicycle = true, MaxSpeed = TrafficVehicle.PedalSpeed };   // 20 km/h
         yield return new Car { Name = "EBike_Rider", L = 1.65f, W = .64f, H = 1.8f, Weight = .20f, Bicycle = true, Electric = true, MaxSpeed = 6.5f };   // ≈ 23 km/h (limit 25)
     }
 

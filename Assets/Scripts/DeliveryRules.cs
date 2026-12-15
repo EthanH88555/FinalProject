@@ -109,17 +109,22 @@ public static class DeliveryRules
     /// <summary>z of the junction whose signal the red-light runner reads (公園北).</summary>
     internal const float RedLightJunctionZ = -71f;
 
-    // Rolled in this order (keeps the random sequence of the original schedule).
+    // South crossing at the gate junction, by the 鍋序 sign.
+    internal const float ParkedCrosswalkZ = 71.9f;
+    internal const float RunnerChance = .60f;
+    internal const float EncounterRearmMetres = 70f;
+    internal const float EncounterRearmSeconds = 9f;
+
     static readonly Encounter[][] Encounters =
     {
         // stage 1 runs along Shennong: real junction centres for crossing traffic
         new[]
         {
-            ShennongZ(EventKind.PedestrianFromParkedVehicle, -189.5f, .60f),
+            ShennongZ(EventKind.UnsignalledTurn, -189.5f, .50f),
             ShennongZ(EventKind.OncomingEBike, -135f, .60f),
             ShennongZ(EventKind.RedLightRunner, RedLightJunctionZ, .50f),
             ShennongZ(EventKind.SuddenRightVehicle, 0f, .50f),
-            ShennongZ(EventKind.UnsignalledTurn, 81.5f, .50f),
+            ShennongZ(EventKind.PedestrianFromParkedVehicle, ParkedCrosswalkZ, 1f),
             ShennongZ(EventKind.PedestrianFromMedian, 128f, .50f),
         },
         // stage 2: roundabout to the activity centre
@@ -130,11 +135,13 @@ public static class DeliveryRules
             RouteMetres(EventKind.PedestrianGroup, 168f, .80f),
             RouteMetres(EventKind.HighSpeedEBike, 222f, .70f),
         },
-        // stage 3: both packs before the engineering area
+        // stage 3: two early packs and two on the long straight before the final turn
         new[]
         {
             RouteMetres(EventKind.SlowBicyclePack, 37f, .90f),
             RouteMetres(EventKind.SlowBicyclePack, 106f, .90f),
+            RouteMetres(EventKind.SlowBicyclePack, 385f, .65f),
+            RouteMetres(EventKind.SlowBicyclePack, 495f, .65f),
         },
     };
 

@@ -54,7 +54,7 @@ public sealed class DeliveryEventActor : MonoBehaviour
         }
 
         float dt = Time.deltaTime;
-        if (dt <= 0f) return;
+        if (dt <= 0f || (pedestrian && pedestrian.Reacting) || (vehicle && vehicle.Fallen)) return;
         if (stationary)
         {
             lingerElapsed += dt;
@@ -63,7 +63,7 @@ public sealed class DeliveryEventActor : MonoBehaviour
         }
 
         Vector3 start = transform.position;
-        float move = speed * dt;
+        float move = speed * dt * (vehicle && vehicle.ImpactBraking ? .6f : 1f);
         if (pedestrian && Vector3.Dot(run.transform.forward, start-run.transform.position)>0 &&
             (start-run.transform.position).sqrMagnitude < 900) move *= PlayerStats.PedestrianSpeedFactor;
         while (move > .0001f && nextPoint < path.Length)

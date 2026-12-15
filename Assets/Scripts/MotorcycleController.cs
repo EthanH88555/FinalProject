@@ -222,7 +222,29 @@ public class MotorcycleController : MonoBehaviour
     }
 
     // only a real obstacle (higher than a bump: kerb, wall, car, person, speed hump) may take speed away
-    void OnCollisionEnter(Collision c) => CheckHit(c);
+    // Only the bike receives ordinary vehicle hits. Scripted actors own their one-shot callback.
+    void OnTriggerEnter(Collider other)
+    {
+        if (PauseMenu.IsPaused || DeliveryRun.ShouldFreezeGameplay ||
+            !other.TryGetComponent<TrafficVehicle>(out var vehicle) || vehicle.Fallen ||
+            other.TryGetComponent<DeliveryEventActor>(out _)) return;
+        var kind = vehicle.CollisionKind;
+        if (GameMode.IsFree)
+        {
+            if (!vehicle.ReactToBike(this, kind)) return;
+            ApplyDeliverySlow(DeliveryRules.Impact(kind).SlowFraction);
+            PlayDeliveryHitFeedback();
+        }
+        else if (DeliveryRun.Instance) DeliveryRun.Instance.ResolveHit(kind, other.transform);
+    }
+
+    void OnCollisionEnter(Collision c)
+    {
+        // Solid cars in free ride already slow the bike via the contact solver.
+        if (GameMode.IsFree && c.collider.TryGetComponent<TrafficVehicle>(out var car))
+            car.ReactToBike(this, car.CollisionKind);
+        CheckHit(c);
+    }
     void OnCollisionStay(Collision c) => CheckHit(c);
 
     void CheckHit(Collision c)

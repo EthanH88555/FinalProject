@@ -2240,7 +2240,7 @@ MonoBehaviour:
   body: {fileID: 8074413217550154841}
   bicycle: 1
   electric: 0
-  maxSpeed: 4.5
+  maxSpeed: 5.555556
   crank: {fileID: 6731071211446926275}
   crankRadius: 0.17
   gearRatio: 2.4

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -23,6 +22,7 @@ public sealed class DeliveryRun : MonoBehaviour
     public static DeliveryRun Instance { get; private set; }
 
     public bool Running => Phase == DeliveryPhase.Playing;
+    public float HitGraceRemaining => Mathf.Max(0f, invulnerableUntil - Time.time);
     public DeliveryPhase Phase { get; private set; } = DeliveryPhase.Order;
     public float Remaining { get; private set; }
     public string CountdownText { get; private set; } = string.Empty;
@@ -31,19 +31,9 @@ public sealed class DeliveryRun : MonoBehaviour
     public event Action<int> Damaged;
 
     MotorcycleController motorcycle;
-    CapsuleCollider motorcycleCollider;
-    // ordinary traffic actors (ScanTrafficActors), their transforms, and the last frame each one touched the bike
-    TrafficVehicle[] trafficVehicles = Array.Empty<TrafficVehicle>();
-    Transform[] vehicleTransforms = Array.Empty<Transform>();
-    int[] vehicleContactFrame = Array.Empty<int>();
-    Pedestrian[] pedestrians = Array.Empty<Pedestrian>();
-    Transform[] pedestrianTransforms = Array.Empty<Transform>();
-    int[] pedestrianContactFrame = Array.Empty<int>();
-    const int NoContactFrame = int.MinValue;
     float countdownElapsed;
     float invulnerableUntil;
     bool initialized;
-    bool trafficActorsScanned;
 
     /// <summary>True while the delivery phase is not actively driving, or the pause menu is open.</summary>
     public static bool ShouldFreezeGameplay =>
@@ -89,7 +79,6 @@ public sealed class DeliveryRun : MonoBehaviour
         Instance = this;
         motorcycle = GetComponent<MotorcycleController>();
         if (motorcycle == null) motorcycle = FindAnyObjectByType<MotorcycleController>();
-        if (motorcycle != null) motorcycleCollider = motorcycle.GetComponent<CapsuleCollider>();
         Stage = Mathf.Clamp(GameProgress.Level, 1, GameProgress.LevelCount);
         Remaining = DurationFor(Stage);
         Reward = null;
@@ -118,8 +107,6 @@ public sealed class DeliveryRun : MonoBehaviour
         }
 
         if (Phase != DeliveryPhase.Playing || PauseMenu.IsPaused) return;
-
-        DetectTrafficContacts();
 
         if (AtGoal())
         {
@@ -164,8 +151,6 @@ public sealed class DeliveryRun : MonoBehaviour
     public void Restart()
     {
         GameProgress.NewGame();
-        Array.Fill(vehicleContactFrame, NoContactFrame);
-        Array.Fill(pedestrianContactFrame, NoContactFrame);
         Stage = 1;
         Remaining = DurationFor(Stage);
         Reward = null;
@@ -181,7 +166,18 @@ public sealed class DeliveryRun : MonoBehaviour
     public void ResolveHit(HitKind kind, Transform actor)
     {
         if (Phase != DeliveryPhase.Playing || PauseMenu.IsPaused || kind == HitKind.Obstacle) return;
-        if (Time.time < invulnerableUntil) return;
+        void React()
+        {
+            if (!actor) return;
+            if (actor.TryGetComponent<Pedestrian>(out var person)) person.ReactToBike(motorcycle);
+            else if (actor.TryGetComponent<TrafficVehicle>(out var vehicle)) vehicle.ReactToBike(motorcycle, kind);
+        }
+        if (HitGraceRemaining > 0f)
+        {
+            // The order stays protected, but a second NPC still reacts to the impact.
+            React();
+            return;
+        }
 
         DeliveryRules.ImpactRule impact = DeliveryRules.Impact(kind);
         if (impact.MealsLost <= 0) return;
@@ -197,6 +193,7 @@ public sealed class DeliveryRun : MonoBehaviour
             else if (TrafficSystem.Instance)
                 TrafficSystem.Instance.BounceFromPlayer(actor);
         }
+        if (result != HitResult.Dodged && result != HitResult.Bounced && result != HitResult.PassedThrough) React();
         if (result != HitResult.Damaged) return;
 
         int actualLoss = Mathf.Max(0, before - PlayerStats.Deliveries);
@@ -204,101 +201,6 @@ public sealed class DeliveryRun : MonoBehaviour
 
         motorcycle.ApplyDeliverySlow(impact.SlowFraction);
         motorcycle.PlayDeliveryHitFeedback();
-    }
-
-    /// <summary>
-    /// Normal traffic prefabs do not all have contact colliders, so use their authored local footprint. Event actors
-    /// are skipped here because DeliveryEventActor reports their collision through its own callback.
-    /// </summary>
-    void DetectTrafficContacts()
-    {
-        if (motorcycle == null) motorcycle = FindAnyObjectByType<MotorcycleController>();
-        if (motorcycle == null) return;
-
-        if (!trafficActorsScanned) ScanTrafficActors();
-
-        Transform bike = motorcycle.transform;
-        Vector3 bikePosition = bike.position;
-        float bikeRadius = .38f;
-        if (motorcycleCollider != null)
-        {
-            Vector3 bikeScale = bike.lossyScale;   // read once (was twice)
-            bikeRadius = motorcycleCollider.radius * Mathf.Max(bikeScale.x, bikeScale.z);
-        }
-        int frame = Time.frameCount;
-
-        // Pure per-actor tests, cheapest first: most of the pool is far away, so the distance test (one engine call
-        // through the cached transform) rejects it before isActiveAndEnabled and the rotation are read. Same order of
-        // contacts as before: vehicles, then people, each in scan order.
-        for (int i = 0; i < trafficVehicles.Length; i++)
-        {
-            var vehicle = trafficVehicles[i];
-            if (!vehicle) continue;
-            Transform vehicleTransform = vehicleTransforms[i];
-            Vector3 offset = bikePosition - vehicleTransform.position;
-            if (Mathf.Abs(offset.y) > 1.5f) continue;
-
-            if (offset.sqrMagnitude > 144f || !vehicle.isActiveAndEnabled) continue;
-            Vector3 local = Quaternion.Inverse(vehicleTransform.rotation) * new Vector3(offset.x, 0f, offset.z);
-            float xGap = Mathf.Max(0f, Mathf.Abs(local.x) - Mathf.Max(.2f, vehicle.width * .5f));
-            float zGap = Mathf.Max(0f, Mathf.Abs(local.z) - Mathf.Max(.3f, vehicle.length * .5f));
-            if (xGap * xGap + zGap * zGap > bikeRadius * bikeRadius) continue;
-
-            // CollisionKind reads the object's name (a new string): only for a new contact, not every overlapping frame
-            if (NewTrafficContact(vehicleContactFrame, i, frame)) ResolveHit(vehicle.CollisionKind, vehicleTransform);
-        }
-
-        const float pedestrianRadius = .28f;
-        float contactRadius = bikeRadius + pedestrianRadius;
-        float contactRadiusSqr = contactRadius * contactRadius;
-        for (int i = 0; i < pedestrians.Length; i++)
-        {
-            var pedestrian = pedestrians[i];
-            if (!pedestrian) continue;
-            Transform pedestrianTransform = pedestrianTransforms[i];
-            Vector3 offset = bikePosition - pedestrianTransform.position;
-            if (Mathf.Abs(offset.y) > 1.5f) continue;
-            if (offset.x * offset.x + offset.z * offset.z > contactRadiusSqr || !pedestrian.isActiveAndEnabled) continue;
-            if (NewTrafficContact(pedestrianContactFrame, i, frame)) ResolveHit(HitKind.Pedestrian, pedestrianTransform);
-        }
-    }
-
-    void ScanTrafficActors()
-    {
-        // TrafficSystem's pools are ready by the first gameplay frame. Filter event actors once so ordinary traffic
-        // cannot double-report their contacts through DeliveryEventActor.
-        var foundVehicles = FindObjectsByType<TrafficVehicle>(FindObjectsInactive.Include);
-        var foundPedestrians = FindObjectsByType<Pedestrian>(FindObjectsInactive.Include);
-        var vehicleList = new List<TrafficVehicle>(foundVehicles.Length);
-        var pedestrianList = new List<Pedestrian>(foundPedestrians.Length);
-        foreach (var vehicle in foundVehicles)
-            if (vehicle && vehicle.GetComponentInParent<DeliveryEventActor>() == null) vehicleList.Add(vehicle);
-        foreach (var pedestrian in foundPedestrians)
-            if (pedestrian && pedestrian.GetComponentInParent<DeliveryEventActor>() == null) pedestrianList.Add(pedestrian);
-        // Kinematic NPCs otherwise stop the player completely, even when a shield blocked the hit.
-        foreach (var vehicle in vehicleList)
-            if (vehicle.TryGetComponent<Collider>(out var shape)) shape.isTrigger = true;
-        foreach (var ped in pedestrianList)
-            if (ped.TryGetComponent<Collider>(out var shape)) shape.isTrigger = true;
-        trafficVehicles = vehicleList.ToArray();
-        pedestrians = pedestrianList.ToArray();
-        vehicleTransforms = new Transform[trafficVehicles.Length];
-        for (int i = 0; i < trafficVehicles.Length; i++) vehicleTransforms[i] = trafficVehicles[i].transform;
-        pedestrianTransforms = new Transform[pedestrians.Length];
-        for (int i = 0; i < pedestrians.Length; i++) pedestrianTransforms[i] = pedestrians[i].transform;
-        vehicleContactFrame = new int[trafficVehicles.Length];
-        pedestrianContactFrame = new int[pedestrians.Length];
-        Array.Fill(vehicleContactFrame, NoContactFrame);
-        Array.Fill(pedestrianContactFrame, NoContactFrame);
-        trafficActorsScanned = true;
-    }
-
-    /// <summary>Records this frame's overlap of actor <paramref name="index"/>; true unless it already overlapped last frame.</summary>
-    static bool NewTrafficContact(int[] contactFrames, int index, int frame)
-    {
-        bool wasOverlappingLastFrame = contactFrames[index] == frame - 1;
-        contactFrames[index] = frame;
-        return !wasOverlappingLastFrame;
     }
 
     bool AtGoal()

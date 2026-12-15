@@ -13,16 +13,16 @@ MonoBehaviour:
   m_Name: L3_S_ReportCard
   m_EditorClassIdentifier: Assembly-CSharp::TreasureData
   id: L3_S_ReportCard
-  displayName: "\u7A0B\u5F0F\u8A2D\u8A08100\u5206\u7684\u6210\u7E3E\u55AE"
+  displayName: "\u26A1\U0001F6D0"
   tier: 0
   level: 3
-  description: "\U0001F6D0\u26A1\uFF1A\u9644\u8FD1\u7684\u8ECA\u8F1B\u548C\u884C\u4EBA\u6703\u5F80\u5169\u5074\u9000\u958B\uFF0C\u4E0D\u6703\u6263\u5916\u9001\uFF0C\u6301\u7E8C 20 \u79D2"
+  description: "\u79FB\u52D5\u901F\u5EA6 +30%\uFF0C\u4E0D\u6263\u5916\u9001\uFF0C\u6301\u7E8C 20 \u79D2\n\u9644\u8FD1\u7684\u8ECA\u8F1B\u548C\u884C\u4EBA\u6703\u5F80\u5169\u5074\u9000\u958B"
   oncePerRun: 0
   levelStartDropChance: 60
   effect:
     deliveries: 0
     duration: 20
-    speed: 0
+    speed: 30
     topSpeed: 0
     acceleration: 0
     steering: 0

@@ -5,8 +5,9 @@ using UnityEngine;
 /// One NPC vehicle (made by Tools → 交通 → 建立車流與行人). TrafficSystem moves it; this animates its visual rig.
 /// The pivot is on the ground at the middle of the vehicle, facing +z.
 /// </summary>
-public class TrafficVehicle : MonoBehaviour
+public partial class TrafficVehicle : MonoBehaviour
 {
+    public const float PedalSpeed = 20f / 3.6f; // m/s
     public float length = 4.5f, width = 1.8f;
     public bool scooter;
     public TrafficColorSlot[] colorSlots = new TrafficColorSlot[0];
