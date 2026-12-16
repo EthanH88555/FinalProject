@@ -12,6 +12,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     int nextPoint;
     float retryAt;
     bool showing;
+    DeliveryPhase? displayedPhase;
 
     TrafficNetwork.Segment[] lanes;
     float[] cost;
@@ -41,7 +42,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     public void Refresh(Vector3 position, Vector3 forward)
     {
         var run = DeliveryRun.Instance;
-        if (run == null || !run.Running)
+        if (run == null || (run.Phase != DeliveryPhase.Playing && run.Phase != DeliveryPhase.Countdown && !run.RidingToStory))
         {
             if (showing)
             {
@@ -52,16 +53,24 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             return;
         }
         player = position;
-        if (!showing || goal != DeliveryRoute.Goal)
+        bool pickup = run.Phase == DeliveryPhase.PickupRide;
+        bool showZone = !pickup || DeliveryRoute.HasPickupParking;
+        var points = DeliveryRoute.PointsFor(run.Phase);
+        var currentGoal = points[^1];
+        if (!showing || displayedPhase != run.Phase || goal != currentGoal)
         {
             showing = true;
-            goal = DeliveryRoute.Goal;
+            displayedPhase = run.Phase;
+            goal = currentGoal;
             path.Clear();
-            path.AddRange(DeliveryRoute.Points);
+            path.AddRange(points);
             PrepareNetwork();
-            ShowZone();
+            if (showZone) ShowZone(pickup);
+            else if (zone) zone.SetActive(false);
             retryAt = 0;
         }
+        else if (showZone && (!zone || !zone.activeSelf)) ShowZone(pickup);
+        else if (!showZone && zone) zone.SetActive(false);
         float offset = Locate();
         if (offset > 11f && Time.time >= retryAt && lanes != null)
         {
@@ -69,8 +78,10 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             Reroute(forward);
             Locate();
         }
-        if (zone) zone.transform.localScale = new Vector3(DeliveryRoute.Radius,
-            1f + .2f * Mathf.Sin(Time.time * 3f), DeliveryRoute.Radius);
+        float radius = pickup ? .45f : DeliveryRoute.Radius;
+        float height = pickup ? 1.55f : 2.6f;
+        if (zone) zone.transform.localScale = new Vector3(radius,
+            height + .2f * Mathf.Sin(Time.time * 3f), radius);
         SetVerticesDirty();
     }
 
@@ -174,7 +185,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     // distance from the player to the route past the network's end (infinite when the stop is on the network)
     float OffNetworkLeg()
     {
-        var route = DeliveryRoute.Points;
+        var route = DeliveryRoute.PointsFor(displayedPhase ?? DeliveryPhase.Playing);
         if (tail >= route.Length - 1) return float.PositiveInfinity;
         float best = float.PositiveInfinity;
         for (int i = tail; i < route.Length; i++)
@@ -241,7 +252,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             }
             point = 0;
         }
-        var route = DeliveryRoute.Points;
+        var route = DeliveryRoute.PointsFor(displayedPhase ?? DeliveryPhase.Playing);
         for (int i = Mathf.Clamp(tail, 0, route.Length - 1); i < route.Length; i++) path.Add(route[i]);
     }
 
@@ -296,7 +307,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     }
 
     // One transparent mesh. The ground halo and bright rim fade into a gently pulsing curtain.
-    void ShowZone()
+    void ShowZone(bool pickup)
     {
         if (!zone)
         {
@@ -317,7 +328,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
                 vertices[n] = radial * .65f;
                 vertices[n + 1] = radial * .96f;
                 vertices[n + 2] = radial;
-                vertices[n + 3] = radial + Vector3.up * .18f;
+                vertices[n + 3] = radial + Vector3.up * .34f;
                 vertices[n + 4] = radial + Vector3.up * 2f;
                 colors[n] = colors[n + 4] = new Color32(255, 182, 35, 0);
                 colors[n + 1] = new Color32(255, 197, 59, 170);
@@ -326,14 +337,16 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
                 for (int j = 0; j < 4; j++)
                 {
                     int a = n + j, b = (a + 5) % vertices.Length, t = (i * 4 + j) * 6;
-                    triangles[t] = a; triangles[t + 1] = b; triangles[t + 2] = a + 1;
-                    triangles[t + 3] = a + 1; triangles[t + 4] = b; triangles[t + 5] = b + 1;
+                    triangles[t] = a; triangles[t + 1] = j < 2 ? a + 1 : b; triangles[t + 2] = j < 2 ? b : a + 1;
+                    triangles[t + 3] = a + 1; triangles[t + 4] = j < 2 ? b + 1 : b; triangles[t + 5] = j < 2 ? b : b + 1;
                 }
             }
             zoneMesh = new Mesh { name = "Finish halo", vertices = vertices, colors32 = colors, triangles = triangles };
             zone.GetComponent<MeshFilter>().sharedMesh = zoneMesh;
         }
-        zone.transform.position = goal + Vector3.up * .12f;
+        zoneMaterial.color = pickup ? new Color(.42f,1f,.53f) : Color.white;
+        Vector3 surface = pickup ? goal : DeliveryStory.Ground(goal);
+        zone.transform.position = surface + Vector3.up * .06f;
         zone.SetActive(true);
     }
 

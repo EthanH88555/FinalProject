@@ -19,14 +19,16 @@ public sealed class DeliveryHUD : MonoBehaviour
     const float GaugeKmh = 80f;   // the speedometer's arc: 0–80 km/h (60 is the bike's top speed without treasures)
     const string Accent = "#C4523F";
     static readonly Vector2 Mid = new(.5f,.5f), TL = new(0,1), Top = new(.5f,1);
-    static readonly string[] Stops = { "萊爾富", "圓環", "活動中心", "資工館" };
+    static readonly string[] Stops = { "a咖牛排", "校門口", "右轉路口", "資工館正門" };
     TMP_FontAsset font;
+    internal TMP_FontAsset StoryFont => font;
     TMP_SpriteAsset emoji;   // 🛐⚡ (DeliveryEmojiBuilder), for the characters the font doesn't have
     Sprite round;
     Texture2D corners, gradient, discTexture, thinTexture, thickTexture;
     Sprite disc, thinRing, thickRing;
-    RectTransform overlay, ride, meals, modal, toast;
-    TMP_Text destination, clock, countdown, title, body, action, notice, damage, empty;
+    RectTransform overlay, ride, destinationPanel, meals, modal, toast, laneWarning;
+    TMP_Text laneTitle, laneHelp;
+    TMP_Text destination, finishDistance, clock, countdown, title, body, action, notice, damage, empty;
     Button button, firedButton, selected;
     RectTransform card, fired;
     GameObject timeUp, mealsShort;
@@ -215,9 +217,11 @@ public sealed class DeliveryHUD : MonoBehaviour
         edges = Full(ride,"Urgency").gameObject.AddComponent<RawImage>();
         edges.texture = gradient;
         edges.raycastTarget = false;
-        var target = Tile(ride,"Stop",TL,147,-53,242,58,Card);
+        var target = destinationPanel = Tile(overlay,"Stop",TL,147,-53,242,58,Card);
         Label(target,"Label",Mid,-70,0,88,46,20,Red,"目的地");
         destination = Label(target,"Destination",Mid,38,0,146,46,27,Green);
+        finishDistance = Label(target,"FinishDistance",Mid,38,-16,146,20,17,Green);
+        finishDistance.gameObject.SetActive(false);
         meals = Rect(ride,"Lunchboxes",TL,49,-145,0,0);
         empty = Label(meals,"Empty",Mid,97,15,240,44,23,Red,"餐點已耗盡");
         var time = Tile(ride,"Timer",Top,0,-62,186,78,Card);
@@ -227,6 +231,10 @@ public sealed class DeliveryHUD : MonoBehaviour
         notice.enableAutoSizing = true;
         notice.fontSizeMin = 16;
         notice.fontSizeMax = 21;
+        laneWarning = Tile(ride,"TrafficRuleWarning",Top,0,-174,780,112,Red);
+        laneTitle = Label(laneWarning,"ViolationTitle",Mid,0,22,750,52,36,White,"違反交通規則");
+        laneHelp = Label(laneWarning,"ViolationHelp",Mid,0,-29,750,46,25,White,"");
+        laneWarning.gameObject.SetActive(false);
         damage = Label(ride,"Damage",Mid,0,110,430,85,42,Red);
         damage.outlineWidth = .22f;
         damage.outlineColor = White;
@@ -405,16 +413,22 @@ public sealed class DeliveryHUD : MonoBehaviour
         var current = run.Phase;
         phase = current;
         int stage = run.Stage;
-        bool playing = current == DeliveryPhase.Playing, starting = current == DeliveryPhase.Countdown;
-        ride.gameObject.SetActive(playing);
+        bool playing = run.Running, starting = current == DeliveryPhase.Countdown;
+        bool pickup = current == DeliveryPhase.PickupRide;
+        ride.gameObject.SetActive(playing || pickup);
         countdown.gameObject.SetActive(starting);
-        modal.gameObject.SetActive(!playing && !starting);
+        bool gate = current == DeliveryPhase.GateIntro || run.UsesStoryScreen;
+        modal.gameObject.SetActive(!playing && !starting && !gate);
         hitLeft = toastLeft = 0;
         arrivals.Clear();
         second = -1;
         refresh = true;
-        destination.text = Stops[stage];
-        if (playing || starting) return;
+        destinationPanel.gameObject.SetActive(pickup || playing || starting);
+        destination.text = pickup ? Stops[0] : current == DeliveryPhase.Boss ? "最終配送" : Stops[stage];
+        bool showFinishDistance = pickup || current == DeliveryPhase.Playing || starting;
+        destination.rectTransform.anchoredPosition = new Vector2(38,showFinishDistance ? 8 : 0);
+        finishDistance.gameObject.SetActive(showFinishDistance);
+        if (playing || starting || gate) return;
         bool fail = current == DeliveryPhase.Failed;
         card.gameObject.SetActive(!fail);
         fired.gameObject.SetActive(fail);
@@ -426,9 +440,9 @@ public sealed class DeliveryHUD : MonoBehaviour
         switch (current)
         {
             case DeliveryPhase.Order:
-                title.text = "萊爾富  >  資工館";
-                body.text = "帶上 " + PlayerStats.BaseMaxDeliveries + " 份餐點，沿紅線前往圓環。\n再經活動中心，送到資工館。\n<color=" + Accent +
-                    ">後兩站抵達時都要保有至少 " + DeliveryRules.MinMealsOnArrival + " 份。</color>";
+                title.text = "a咖牛排  >  資工館";
+                body.text = "新訂單：香煎豬排套餐\n顧客備註：請依導航準時送達，勿無故停留。\n<color=" + Accent +
+                    ">從萊爾富出發，在神農路旁停車，步行到 a咖 取餐。</color>";
                 action.text = "接受訂單";
                 break;
             case DeliveryPhase.Tutorial:
@@ -441,7 +455,7 @@ public sealed class DeliveryHUD : MonoBehaviour
                 var reward = run.Reward;
                 body.text = $"用時 {run.Duration-run.Remaining:0.0} 秒     剩餘 {PlayerStats.Deliveries} 份" +
                     (reward ? $"\n<color={Accent}>過關獎勵   {reward.displayName}</color>\n{reward.description}" : "");
-                action.text = "前往" + Stops[stage+1];
+                action.text = "進入校園";
                 break;
             case DeliveryPhase.Won:
                 title.text = "外送完成！";
@@ -622,6 +636,13 @@ public sealed class DeliveryHUD : MonoBehaviour
         }
         if (phase != run.Phase) Transition();
         if (PauseMenu.IsPaused) return;
+        if (finishDistance.isActiveAndEnabled)
+        {
+            Vector3 offset = DeliveryRoute.PointsFor(run.Phase)[^1] - run.transform.position;
+            offset.y = 0;
+            finishDistance.SetText(run.Phase == DeliveryPhase.PickupRide ? "先取餐  {0:0} m" : "距終點  {0:0} m",offset.magnitude);
+        }
+        if (phase == DeliveryPhase.GateIntro || (run.UsesStoryScreen && !run.RidingToStory)) return;
         if (modal.gameObject.activeSelf)
         {
             MenuInput.KeepSelection(selected);
@@ -646,6 +667,12 @@ public sealed class DeliveryHUD : MonoBehaviour
         if (refresh) DrawEffects();
         DrawTimers();
         DrawSpeed();
+        bool wrongLane = run.LaneViolation || run.TrafficFineNotice > 0;
+        laneWarning.gameObject.SetActive(wrongLane);
+        if (wrongLane) laneTitle.text = run.TrafficFineNotice > 0 ? "違反交通規則　外送 -1" : "違反交通規則";
+        if (run.LaneViolation) laneHelp.SetText("請回行進方向右側車道　{0:1} 秒後扣 1 份外送", run.LaneCorrectionRemaining);
+        else if (wrongLane) laneHelp.text = "已回到正確車道，停止扣除外送";
+        toast.anchoredPosition = new Vector2(0, wrongLane ? -306 : -175);
         hitLeft -= Time.deltaTime;
         damage.alpha = Mathf.Clamp01(hitLeft*3);
         toastLeft -= Time.deltaTime;

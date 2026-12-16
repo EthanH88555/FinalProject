@@ -56,7 +56,7 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
     void Update()
     {
         DeliveryRun run = DeliveryRun.Instance;
-        if (run == null || !run.Running)
+        if (run == null || run.Phase != DeliveryPhase.Playing)
         {
             if (wasRunning || schedule.Count > 0 || encounterRoots.Count > 0) ClearRun();
             wasRunning = false;

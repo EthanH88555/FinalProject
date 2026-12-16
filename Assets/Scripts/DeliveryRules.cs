@@ -23,15 +23,13 @@ public static class DeliveryRules
         }
     }
 
-    // Time: 2026/12/13 group decision, 40 / 25 / 45 s (level 2 first 20 s; level 3 first 30 s, raised since its 629 m
-    // take about 40 s flat out).
-    // Finish circle: it spans one road there, the roundabout's ring road (5.25 m), the avenue's northbound carriageway
-    // (7.5 m), the 9 m road between the planted strips at 資工館.
+    // Stage 2 includes the ride beyond the bridge to the east turn. Stage 3 ends on the northbound lane
+    // facing the CSIE portico, between the two planted strips.
     static readonly StageRule[] Stages =
     {
         new StageRule(40f, 2.6f),
-        new StageRule(25f, 3.75f),
-        new StageRule(45f, 4.5f),
+        new StageRule(35f, 4.2f),
+        new StageRule(55f, 2.15f),
     };
 
     /// <summary>Rules of stage 1..3; any other number gets the last stage's, as before.</summary>
@@ -47,6 +45,11 @@ public static class DeliveryRules
 
     public static bool HasEnoughMeals(int stage, int meals) =>
         stage < FirstStageWithMealCheck || meals >= MinMealsOnArrival;
+
+    // All roads: first fine after 0.5 s continuously outside the allowed lane, then every 3 s.
+    public const float LaneCorrectionSeconds = .5f;
+    public const float LaneFineInterval = 3f;
+    public const int LaneFineMeals = 1;
 
     // ---------------------------------------------------------------- collisions
 
@@ -123,7 +126,7 @@ public static class DeliveryRules
             ShennongZ(EventKind.UnsignalledTurn, 81.5f, .50f),
             ShennongZ(EventKind.PedestrianFromMedian, 128f, .50f),
         },
-        // stage 2: roundabout to the activity centre
+        // stage 2: roundabout toward the campus right turn
         new[]
         {
             RouteMetres(EventKind.PedestrianGroup, 56f, .80f),
