@@ -46,31 +46,40 @@ public static partial class CampusAvenueBuilder
 
     // junctions and other places along the avenue (a)
     const float SideC = 48f, SideHw = 5.5f, SideEnd = -56f;              // side road to the west by the gate
-    const float BridgeCw0 = 73.5f, BridgeCw1 = 76.5f;                    // crosswalk at the foot of the bridge
+    // Crosswalk south of the bridge ramp (a 70), off the ramp as in the 2025/8 Street View screenshots of 2026-12-18
+    // (until then it was at a 73.5–76.5). Going south: the stop line, the crosswalk, the yellow hatching, a bicycle
+    // crossing from kerb to kerb (see BikeXing), then the northbound stop line.
+    const float BridgeCw0 = 67f, BridgeCw1 = 70f;
+    const float BikeXingA1 = BridgeCw0 - 2.2f, BikeXingA0 = BikeXingA1 - 3.3f, NorthStopA = BikeXingA0 - 1f;
+    const float GateMedianHi = 41.55f;                                    // north end of the guard median's kerb
     const float XC = 341f, XHw = 9f, XArmEnd = 120f;                     // campus crossroad, arms out to |b| 120
     const float XCwS0 = 326.2f, XCwS1 = 329.2f, XArmCw0 = 16f, XArmCw1 = 19f;
     const float PavingStart = XC + XHw + .05f, PavingCenter = .02f;       // match the existing avenue mesh's frame
     const float BrickBollardA = 360.6f;
 
-    // The bike lanes by the gate, from the roundabout to the stop line before the bridge crosswalk, painted after the
-    // night photo Reference/BD1CE0B1-FCBA-48B4-A267-1E48C59D87DE_1_105_c.jpeg (2026-12-12): short white dashes
-    // towards the traffic lanes (1 m paint, 0.5 m gap, as in the photo), a red line along the kerb, bicycle symbols
-    // with an arrow, and 自行車專用 in the way in. North of it the solid line of the Street View photos stays.
-    const float GateBikeA0 = 18f, GateBikeA1 = BridgeCw0 - 2.4f, GateRedA0 = 33f;
+    // The bike lanes by the gate, from the roundabout to the bicycle crossing, painted after the night photo
+    // Reference/BD1CE0B1-FCBA-48B4-A267-1E48C59D87DE_1_105_c.jpeg (2026-12-12): short white dashes towards the traffic
+    // lanes (1 m paint, 0.5 m gap, as in the photo; the last one meets the crossing's south row), a red line along the
+    // kerb (on past the bicycle crossing and the hatching to the crosswalk), bicycle symbols with an arrow, and
+    // 自行車專用 in the way in. North of the crosswalk the solid line of the Street View photos stays.
+    const float GateBikeA0 = 18f, GateRedA0 = 33f;
     const float GateBikeDash = 1f, GateBikeGap = .5f;
     const float BikeLaneC = (HalfRoad + BikeOuter) / 2f;
-    static readonly float[] GateBikeSymbolsNorth = { 18f, 44f, 60f };            // where each arrow starts (a)
-    static readonly float[] GateBikeSymbolsSouth = { 66f, 38f, 23f };
+    static readonly float[] GateBikeSymbolsNorth = { 18f, 44f, 53f };            // where each arrow starts (a)
+    static readonly float[] GateBikeSymbolsSouth = { 59.5f, 38f, 23f };
     const float GateBikeTextNear = 23f, GateBikeTextStep = 3.3f;           // 用 begins at a 23, 自 farthest
 
-    // the old painted lines on the avenue (switched off, not deleted)
+    // the old painted lines on the avenue (switched off, not deleted), and the old black-and-yellow hump across the
+    // avenue south of the campus crossroad (a 315.7, by the bus stop; taken out on 2026/12/18 as asked): its 22 pieces
+    // still collided (6 cm, higher than the rider steps over) though they no longer drew, their black half is drawn by
+    // Campus_Avenue_Baked_4 (its yellow half was in Campus_Avenue_Baked_3, off with the old yellow lines)
     static readonly HashSet<string> OldMarkings = new HashSet<string>
     {
         "Double_Yellow_Bridge", "Double_Yellow_Continuation", "White_Edge_Bridge", "Bridge_Entrance_Zebra",
         "Left_Cycle_White_Boundary", "Entry_Cycle_Boundary", "Cycle_Lane_Painted_Divider",
         "Cycle_Lane_White_Edge", "Cycle_White_Edge", "Avenue_Double_Yellow", "Main_Zebra_Crossing", "Side_Zebra_Crossing",
         "South_Approach_Stop_Line", "North_Approach_Stop_Line", "Campus_Avenue_Baked_2", "Campus_Avenue_Baked_3",
-        "Two_Way_Centre_Line", "Road_Direction_Arrow",
+        "Two_Way_Centre_Line", "Road_Direction_Arrow", "Low_Black_Yellow_Speed_Hump", "Campus_Avenue_Baked_4",
     };
 
     static Material white, yellow, red;
@@ -187,13 +196,13 @@ public static partial class CampusAvenueBuilder
     static void Avenue(MB mb)
     {
         const float paintEnd = XCwS0 - 1.6f;
-        var cutAll = new List<(float, float)> { (BridgeCw0 - 2.4f, BridgeCw1 + 2.4f) };
+        var cutAll = new List<(float, float)> { (NorthStopA, BridgeCw1 + 2.4f) };
         var cutWest = new List<(float, float)>(cutAll) { (SideC - SideHw, SideC + SideHw) };
-        // The median and side road occupy the first part of the centre line.
 
-        // double yellow centre line
+        // double yellow centre line, from the guard median's yellow outline at its nose (asked for 2026/12/18: past
+        // the side road's mouth, no longer starting at its north edge)
         foreach (int s in new[] { -1, 1 })
-            foreach (var (lo, hi) in Subtract(SideC + SideHw, paintEnd, cutAll)) Strip(mb, yellow, lo, hi, s * .08f, s * .23f);
+            foreach (var (lo, hi) in Subtract(GateMedianHi + .2f, paintEnd, cutAll)) Strip(mb, yellow, lo, hi, s * .08f, s * .23f);
         GateBikeLanes(mb);
 
         // Two lanes per direction by the gate, one across the bridge.
@@ -205,16 +214,18 @@ public static partial class CampusAvenueBuilder
         }
         BridgeLines(mb);
 
-        // crosswalk at the foot of the bridge (where the paths cross), stop lines 2 m before it
+        // crosswalk south of the bridge ramp: southbound stop line 2 m before it; northbound the stop line is before
+        // the bicycle crossing
         Zebra(mb, BridgeCw0, BridgeCw1, -BikeOuter + .3f, BikeOuter - .3f);
-        Strip(mb, white, BridgeCw0 - 2.4f, BridgeCw0 - 2f, .3f, HalfRoad - .15f);
+        Strip(mb, white, NorthStopA, NorthStopA + .4f, .3f, HalfRoad - .15f);
         Strip(mb, white, BridgeCw1 + 2f, BridgeCw1 + 2.4f, -HalfRoad + .15f, -.3f);
+        BikeXing(mb);
 
         // the side road by the gate (to the west): northbound turns left from the inner lane, southbound right from the
         // outer one; the bike lane crosses its mouth
         ArrowShape(mb,new(Start+1,2.55f),Vector2.right,false,true,false);
         ArrowShape(mb,new(Start+1,5.55f),Vector2.right,true,false,false);
-        Arrows(mb, SideC + SideHw + 8.6f, -1, straightIn: true, leftIn: false, straightOut: true, rightOut: true);
+        Arrows(mb, NorthStopA, -1, straightIn: true, leftIn: false, straightOut: true, rightOut: true);
         BikeCrossing(mb, SideC - SideHw, SideC + SideHw, -HalfRoad - .25f, -BikeOuter + .25f, alongAvenue: true);
 
         // The main approach splits left and right at the campus crossroad.
@@ -317,19 +328,46 @@ public static partial class CampusAvenueBuilder
                 Rect(mb, white, a, a + .5f, b - .25f, b + .25f);
     }
 
+    // The bicycle crossing south of the hatching, after the 2025/8 Street View: two rows of squares (0.44 m, as far
+    // apart), so riders can turn back from one bike lane into the other. The bike lanes open into it (asked for
+    // 2026/12/18): the north row runs kerb to kerb, the south row only between the two bike lane lines (b ±7.5), where
+    // their dashes come in and turn the corner onto it. In each bike lane a bicycle, upright for riders setting off
+    // across from that side, and an arrow ahead of it pointing to the far side.
+    static void BikeXing(MB mb)
+    {
+        const float pitch = HalfRoad / 8.5f, size = pitch / 2f;
+        foreach (var (a, edge) in new[] { (BikeXingA0, HalfRoad + size / 2f), (BikeXingA1 - size, BikeOuter - .3f) })
+            for (float b = pitch / 2f; b + size / 2f <= edge + .01f; b += pitch)
+                foreach (int s in new[] { -1, 1 })
+                    Rect(mb, white, a, a + size, s * (b - size / 2f), s * (b + size / 2f));
+        float mid = (BikeXingA0 + BikeXingA1) / 2f;
+        foreach (int s in new[] { -1, 1 })
+        {
+            var across = new Vector2(0f, -s);
+            var side = new Vector2(across.y, -across.x);
+            var centre = new Vector2(mid, s * 10.9f);
+            // BikeSymbol draws the bicycle's top to the left of `forward`: this puts it towards the far side
+            BikeSymbol(mb, centre, new Vector2(-across.y, across.x), arrow: false);
+            var p = centre + across * .75f;
+            mb.Flat(white, OBox(p + across * .6f, across, .6f, .0625f));
+            mb.Flat(white, new List<Vector2> { p + across * 1.05f + side * .43f, p + across * 1.8f, p + across * 1.05f - side * .43f });
+        }
+    }
+
     // ───────────────────────── the bike lanes by the gate ─────────────────────────
 
     // short white dashes between the traffic lanes and each bike lane, a red line along the kerb on the far side (gaps
-    // at the side road's mouth, where the bike crossing is), and the bicycle symbols
+    // at the side road's mouth, where the bike crossing is; on to the bridge crosswalk), and the bicycle symbols
     static void GateBikeLanes(MB mb)
     {
         foreach (int s in new[] { -1, 1 })
         {
             var gaps = s < 0 ? new[] { (SideC - SideHw, SideC + SideHw) } : new (float, float)[0];
-            foreach (var (lo, hi) in Subtract(GateBikeA0, GateBikeA1, gaps))
-                for (float a = lo; a + GateBikeDash <= hi + .01f; a += GateBikeDash + GateBikeGap)
+            // laid out from the north end of each run, so the last dash meets the bicycle crossing
+            foreach (var (lo, hi) in Subtract(GateBikeA0, BikeXingA0, gaps))
+                for (float a = hi - GateBikeDash; a >= lo - .01f; a -= GateBikeDash + GateBikeGap)
                     SlantedLine(mb, new(a, s * GateDivider(a)), new(a+GateBikeDash, s * GateDivider(a+GateBikeDash)), .15f);
-            foreach (var (lo, hi) in Subtract(GateRedA0, GateBikeA1, gaps))
+            foreach (var (lo, hi) in Subtract(GateRedA0, BridgeCw0 - .3f, gaps))
                 Strip(mb, red, lo, hi, s * (BikeOuter - .12f), s * BikeOuter);
         }
         foreach (float a in GateBikeSymbolsNorth) BikeSymbol(mb, a, 1);

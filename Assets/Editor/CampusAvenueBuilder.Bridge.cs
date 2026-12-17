@@ -63,9 +63,11 @@ public static partial class CampusAvenueBuilder
     {
         foreach (int s in new[]{-1,1})
         {
-            Strip(mb,white,ApproachStart,s>0?LandingStart:SplitStart,s*(DeckLane-.075f),s*(DeckLane+.075f));
-            Strip(mb,white,ApproachStart,LandingStart,s*(BikeOuter-.37f),s*(BikeOuter-.22f));
-            Strip(mb,red,ApproachStart,s>0?LandingStart:IslandEnd,s*(BikeOuter-.14f),s*(BikeOuter-.02f));
+            // From the southbound stop line north of the crosswalk; the red kerb line runs on to the crosswalk.
+            const float lines=BridgeCw1+2.4f, kerb=BridgeCw1+.3f;
+            Strip(mb,white,lines,s>0?LandingStart:SplitStart,s*(DeckLane-.075f),s*(DeckLane+.075f));
+            Strip(mb,white,lines,LandingStart,s*(BikeOuter-.37f),s*(BikeOuter-.22f));
+            Strip(mb,red,kerb,s>0?LandingStart:IslandEnd,s*(BikeOuter-.14f),s*(BikeOuter-.02f));
             if (s>0) EastApproach(mb); else WestApproach(mb);
             foreach (float b in new[]{7.06f,9.22f}) Strip(mb,yellow,IslandTip+.77f,IslandEnd-.77f,s*(b-.06f),s*(b+.06f));
         }

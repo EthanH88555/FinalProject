@@ -102,14 +102,14 @@ public static partial class CampusAvenueBuilder
 
         GateMedian(root,paint);
 
-        // Painted hatching under the bridge crossing and across the west side road.
-        Hatch(paint,71.65f,73.21f,-BikeOuter+.35f,BikeOuter-.35f,false);
-        Hatch(paint,SideC-SideHw+.36f,SideC+SideHw-.36f,-BikeOuter-8.7f,-BikeOuter-.4f,true);
+        // Painted hatching south of the bridge crosswalk. The yellow grid across the west side road's mouth was taken
+        // out (2026/12/18, asked for).
+        Hatch(paint,BridgeCw0-1.85f,BridgeCw0-.29f,-BikeOuter+.35f,BikeOuter-.35f,false);
     }
 
     static void GateMedian(Transform root, MB paint)
     {
-        const float lo=31.95f, hi=41.55f, radius=1.1f;
+        const float lo=31.95f, hi=GateMedianHi, radius=1.1f;
         var bed=new MB();
         var curb=LoadMaterial("Assets/Materials/Curb.mat");
         var soil=LoadMaterial("Assets/Materials/Campus/CampusBed_Soil.mat");
