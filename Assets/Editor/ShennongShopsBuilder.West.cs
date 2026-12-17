@@ -21,8 +21,8 @@ public static partial class ShennongShopsBuilder
         const int W = -1;
         Forecourt(g, W, -60.4f, -7.6f, 40f);
         BuildSevenEleven(g);
-        Row(g, "綠蔭咖啡", W, 22f, -44.5f, 9f, 3.8f, Roof.Lean, roofBlue, wallWhite,
-            new Seg { W = 6.8f, Front = Front.Open, Wall = wallWhite, Sign = "綠蔭咖啡", SignMat = signWhite, SignCol = C(0x2A8A5E), Plants = 7,
+        Row(g, "地中海美食", W, 22f, -44.5f, 9f, 3.8f, Roof.Lean, roofBlue, wallWhite,
+            new Seg { W = 6.8f, Front = Front.Open, Wall = wallWhite, Sign = "地中海美食", SignMat = signWhite, SignCol = C(0x2A8A5E), Plants = 7,
                       Awning = Awn.Flat, AwnA = awnBlue, AwnDepth = 2.6f });
         // north end, after the photos of 2026-12-06 (from the east side of Shennong Rd): 晨間廚房 in its blue building,
         // 鮮茶道, a pasta shop, TEAS原味 and 丫米簡速餐 on the origin corner
@@ -400,13 +400,13 @@ public static partial class ShennongShopsBuilder
         Forecourt(g, W, 93.8f + Dz, 143.2f + Dz, 32f);
         // one long shed with a grey corrugated roof; every unit has its own awning or sign
         Row(g, "大學口小吃街", W, 21f, 94.2f + Dz, 9.5f, 4f, Roof.Gable, roofGrey, wallCream,
-            new Seg { W = 6.3f, Front = Front.Open, Wall = wallCream, Awning = Awn.Flat, AwnA = awnGreen, AwnDepth = 2.2f, Sign = "綠蓬小吃", SignMat = signGreen, SignCol = Color.white },
-            new Seg { W = 5.6f, Front = Front.HalfShutter, Wall = wallCream, Sign = "紅記麵食", SignMat = signRed, SignCol = Color.white, Vertical = "水餃", VertMat = signWhite, VertCol = C(0xC8201B) },
-            new Seg { W = 6.4f, Front = Front.Open, Wall = wallCream, Awning = Awn.Striped, AwnA = awnRed, AwnB = awnWhite, AwnDepth = 2f, Sign = "晨光早餐", SignMat = signGreen, SignCol = Color.white },
-            new Seg { W = 5.6f, Front = Front.Shutter, Wall = wallCream, Sign = "七妹の店", SignMat = signRed, SignCol = C(0xFFE9A0) },
-            new Seg { W = 6.0f, Front = Front.Shutter, Wall = wallCream, Sign = "蜀香園簡餐", SignMat = signRed, SignCol = C(0xFFE9A0), Awning = Awn.Flat, AwnA = awnWhite, AwnDepth = 1.2f },
+            new Seg { W = 6.3f, Front = Front.Open, Wall = wallCream, Awning = Awn.Flat, AwnA = awnGreen, AwnDepth = 2.2f, Sign = "花漾廚房", SignMat = signGreen, SignCol = Color.white },
+            new Seg { W = 5.6f, Front = Front.HalfShutter, Wall = wallCream, Sign = "品味香", SignMat = signRed, SignCol = Color.white, Vertical = "水餃", VertMat = signWhite, VertCol = C(0xC8201B) },
+            new Seg { W = 6.4f, Front = Front.Open, Wall = wallCream, Awning = Awn.Striped, AwnA = awnRed, AwnB = awnWhite, AwnDepth = 2f, Sign = "早安山丘", SignMat = signGreen, SignCol = Color.white },
+            new Seg { W = 5.6f, Front = Front.Shutter, Wall = wallCream, Sign = "六妹の店", SignMat = signRed, SignCol = C(0xFFE9A0) },
+            new Seg { W = 6.0f, Front = Front.Shutter, Wall = wallCream, Sign = "渝香園簡餐", SignMat = signRed, SignCol = C(0xFFE9A0), Awning = Awn.Flat, AwnA = awnWhite, AwnDepth = 1.2f },
             new Seg { W = 5.6f, Front = Front.Shutter, Wall = wallCream, Sign = "鴻昇數位輸出", SignMat = signGreen, SignCol = Color.white },
-            new Seg { W = 5.0f, Front = Front.Open, Wall = wallCream, Sign = "金董小吃", SignMat = signYellow, SignCol = C(0xC8201B), Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 1.4f },
+            new Seg { W = 5.0f, Front = Front.Open, Wall = wallCream, Sign = "豪豪吃早餐", SignMat = signYellow, SignCol = C(0xC8201B), Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 1.4f },
             new Seg { W = 8.5f, Front = Front.Glass, Wall = wallWhite, Sign = "楊家豆漿", SignMat = signWhite, SignCol = C(0xC8201B), RoofSign = true, RoofSignH = 1.3f,
                       Vertical = "燒餅油條", VertMat = signWhite, VertCol = C(0xC8201B) });
 
@@ -418,8 +418,9 @@ public static partial class ShennongShopsBuilder
         Finish(canopy, Vector3.zero, Vector3.zero);
         Object.DestroyImmediate(canopy.Go.GetComponent<BoxCollider>());
 
-        // round sign on a lattice tower over 金董小吃 (seen from far down the road on the photos)
-        var tower = NewBuilding(g, "金董小吃_圓招牌", W, 24f, 128f + Dz, 131f + Dz, 3f);
+        // round sign on a lattice tower over 豪豪吃早餐 (seen from far down the road on the photos; the shop names in this
+        // row and on this sign were changed on 2026/12/18 as asked: 金董小吃, 七妹, 晨光早餐, 紅記麵食, 綠蓬小吃, 蜀香園簡餐 before)
+        var tower = NewBuilding(g, "豪豪吃早餐_圓招牌", W, 24f, 128f + Dz, 131f + Dz, 3f);
         var mb = tower.Mb;
         for (int i = 0; i < 4; i++)
         {
@@ -438,8 +439,8 @@ public static partial class ShennongShopsBuilder
             mb.QuadFacing(signWhite, P(a0, -.2f), P(a0, .2f), P(a1, .2f), P(a1, -.2f), P((a0 + a1) * .5f, 0f));
         }
         mb.Pop();
-        Text(tower, "金董", new Vector3(.8f, 9.15f, .58f), new Vector2(1.7f, .7f), Color.white);
-        Text(tower, "小吃", new Vector3(.8f, 8.4f, .58f), new Vector2(1.5f, .6f), C(0xFFE9A0));
+        Text(tower, "豪豪吃", new Vector3(.8f, 9.15f, .58f), new Vector2(1.7f, .7f), Color.white);
+        Text(tower, "早餐", new Vector3(.8f, 8.4f, .58f), new Vector2(1.5f, .6f), C(0xFFE9A0));
         Finish(tower, Vector3.zero, Vector3.zero);
         Object.DestroyImmediate(tower.Go.GetComponent<BoxCollider>());
 

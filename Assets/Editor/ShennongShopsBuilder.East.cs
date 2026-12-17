@@ -21,14 +21,14 @@ public static partial class ShennongShopsBuilder
         const int E = 1;
         Forecourt(g, E, -60.4f, -7.6f, 40f);
         BuildFamilyMart(g);
-        Row(g, "曉晨早午餐_極品麵館_丼丼屋", E, 21f, -46.2f, 9f, 4f, Roof.Gable, roofGrey, wallWhite,
-            new Seg { W = 5.1f, Front = Front.Glass, Wall = wallWhite, Sign = "丼丼屋", SignMat = signNavy, SignCol = Color.white, Awning = Awn.Flat, AwnA = awnBlue, AwnDepth = 1.6f },
-            new Seg { W = 5.9f, Front = Front.Open, Wall = signRed, Sign = "極品麵館", SignMat = signRed, SignCol = Color.white, RoofSign = true, RoofSignH = 1.5f, Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2.2f, Plants = 3 },
-            new Seg { W = 5.1f, Front = Front.Open, Wall = wallWhite, Sign = "曉晨早午餐", SignMat = signRed, SignCol = C(0xFFE9A0), Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2f });
-        Row(g, "味香早餐_健康鍋燒", E, 21f, -29.3f, 10f, 4.5f, Roof.Gable, roofGrey, greyTile,
+        Row(g, "東方美_紅樓極麵_丼飽處", E, 21f, -46.2f, 9f, 4f, Roof.Gable, roofGrey, wallWhite,
+            new Seg { W = 5.1f, Front = Front.Glass, Wall = wallWhite, Sign = "丼飽處", SignMat = signNavy, SignCol = Color.white, Awning = Awn.Flat, AwnA = awnBlue, AwnDepth = 1.6f },
+            new Seg { W = 5.9f, Front = Front.Open, Wall = signRed, Sign = "紅樓極麵", SignMat = signRed, SignCol = Color.white, RoofSign = true, RoofSignH = 1.5f, Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2.2f, Plants = 3 },
+            new Seg { W = 5.1f, Front = Front.Open, Wall = wallWhite, Sign = "東方美", SignMat = signRed, SignCol = C(0xFFE9A0), Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2f });
+        Row(g, "味芳早餐_健康鍋燒", E, 21f, -29.3f, 10f, 4.5f, Roof.Gable, roofGrey, greyTile,
             new Seg { W = 5.9f, Front = Front.Shutter, Wall = wallWhite, Sign = "小館便當", SignMat = signWhite, SignCol = C(0x1D4FA0) },
             new Seg { W = 5.9f, Front = Front.Glass, Wall = wallWhite, Sign = "健康鍋燒", SignMat = signWhite, SignCol = C(0x1F7A55), Awning = Awn.Flat, AwnA = awnGreen, AwnDepth = 1.4f },
-            new Seg { W = 5.8f, Front = Front.Open, Wall = wallWhite, Sign = "味香早餐", SignMat = signYellow, SignCol = C(0xC8201B), Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2f,
+            new Seg { W = 5.8f, Front = Front.Open, Wall = wallWhite, Sign = "味芳早餐", SignMat = signYellow, SignCol = C(0xC8201B), Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2f,
                       Vertical = "早午餐", VertMat = signRed, VertCol = Color.white });
         Row(g, "空店面", E, 21f, -11.7f, 9f, 3.8f, Roof.Lean, roofRust, wallWhite,
             new Seg { W = 3.4f, Front = Front.Shutter, Wall = wallWhite });
@@ -39,7 +39,7 @@ public static partial class ShennongShopsBuilder
     // plain tiles to the corner; the side street face is paler, with recessed windows, louvres and air conditioners.
     // The store: dark tiles on a raised floor, granite steps along the front and round the corner, the deep white fascia
     // (green top stripe, thin blue line) rounding the corner, a teal awning over the door, a square sign on the side wall.
-    // Local frame (NewBuilding): x along the street, 0 = north end (next to 曉晨早午餐), L = the corner on the B side
+    // Local frame (NewBuilding): x along the street, 0 = north end (next to 東方美), L = the corner on the B side
     // street; z into the building, front at z = 0. Draws no random numbers (the full rebuild's sequence stays the same).
     const string FamilyMartName = "全家便利商店大樓";
 
