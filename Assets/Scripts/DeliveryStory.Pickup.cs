@@ -25,14 +25,13 @@ public sealed partial class DeliveryStory
         failedAttempts = 0;
         beatStage = beatIndex = 0;
         OpenCafe();
-        BeginParking();
+        BeginCafeStop();
         run.SetStoryPhase(DeliveryPhase.PickupRide);
-        ShowPickupHint("從萊爾富騎到 a咖，在神農路旁的綠色空格煞停，按 E / A 下車。");
     }
 
     void UpdatePickup()
     {
-        if (run.Phase == DeliveryPhase.PickupRide) UpdateParking();
+        if (run.Phase == DeliveryPhase.PickupRide) UpdateCafeStop();
         else if (run.Phase == DeliveryPhase.PickupWalk) Walk();
         else if (run.Phase == DeliveryPhase.PickupGame && tokenX < FinishX)
         {
@@ -55,8 +54,13 @@ public sealed partial class DeliveryStory
             walkHint.alignment = TextAlignmentOptions.Center;
             walkHint.outlineWidth = .25f;
         }
-        walkHint.text = message;
-        walkHint.gameObject.SetActive(true);
+        if (walkHint.text != message) walkHint.text = message;
+        if (!walkHint.gameObject.activeSelf) walkHint.gameObject.SetActive(true);
+    }
+
+    void HidePickupHint()
+    {
+        if (walkHint && walkHint.gameObject.activeSelf) walkHint.gameObject.SetActive(false);
     }
 
 

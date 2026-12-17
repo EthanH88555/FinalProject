@@ -13,40 +13,34 @@ static partial class DeliveryStoryPlayCheck
         {
             Check(run.Stage == 2 && run.Remaining > 33,"Bridge delivery starts with time to reach the corner");
             PlayerStats.AddDeliveries(Mathf.Max(0,8-PlayerStats.Deliveries));
-            var east = new Vector3(.9396926f,0,-.3420201f);
             var north = new Vector3(.3420201f,0,.9396926f);
-            var bridgeEnd = new Vector3(106.96f,.038f,432.98f);
-            Call(story,"PutBike",bridgeEnd,Quaternion.LookRotation(north));
+            var centre = new Vector3(106.96f,.038f,432.98f);
+            Check(Vector3.Distance(DeliveryRoute.Goal,new Vector3(centre.x,0,centre.z)) < .1f,
+                "Stage 2 guidance ends at its original 活動中心 stop on the avenue");
+            Call(story,"PutBike",centre-north*9f,Quaternion.LookRotation(north));
             Call(run,"Update");
             Check(run.Stage == 2 && run.Phase == DeliveryPhase.Playing && GameProgress.InLevel && !view.Talking,
-                "Crossing the old bridge checkpoint leaves the bike and stage 2 timer running without a result modal");
-            var corner = new Vector3(155.7f,.038f,494.2f);
-            Check(Vector3.Distance(DeliveryRoute.Goal,corner) < .1f,"Stage 2 guidance ends at the east turn");
-            Call(story,"PutBike",corner-east*9f,Quaternion.LookRotation(east));
+                "Riding up to the 活動中心 keeps the stage 2 timer running until the finish circle");
             step = 34;
             Wait(.4);
         }
         else if (step == 34)
         {
-            CheckVisibleGoal(DeliveryRoute.Goal,"The level 2 finish is visible at the east turn");
+            CheckVisibleGoal(DeliveryRoute.Goal,"The level 2 finish is visible at the 活動中心");
             ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"corner-finish.png"));
             step = 35;
             Wait(.32);
         }
         else if (step == 35)
         {
-            var east = new Vector3(.9396926f,0,-.3420201f);
             var north = new Vector3(.3420201f,0,.9396926f);
-            var corner = new Vector3(155.7f,.038f,494.2f);
-            Call(story,"PutBike",corner,Quaternion.LookRotation(north));
-            Call(run,"Update");
-            Check(run.Stage == 2 && run.Phase == DeliveryPhase.Playing,"Passing the corner without turning does not open dialogue");
-            Call(story,"PutBike",corner,Quaternion.LookRotation(east));
+            var centre = new Vector3(106.96f,.038f,432.98f);
+            Call(story,"PutBike",centre,Quaternion.LookRotation(north));
             Call(run,"Update");
             Check(run.Stage == 3 && run.Phase == DeliveryPhase.Story && !GameProgress.InLevel && run.Remaining == 55,
-                "Riding into the right-turn corner starts the conversation with a frozen 55 seconds");
-            Check(Read<Pedestrian>(story,"actor") && Vector3.Distance(run.transform.position,new Vector3(155.7f,0,494.2f)) < 2,
-                "Student actor spawns by the new corner stop");
+                "Reaching the 活動中心 starts the conversation with a frozen 55 seconds");
+            Check(Read<Pedestrian>(story,"actor") && Vector3.Distance(run.transform.position,new Vector3(106.96f,0,432.98f)) < 2,
+                "Student actor meets the rider at the 活動中心 stop");
             step = 5;
             Wait(.4);
         }
@@ -74,19 +68,18 @@ static partial class DeliveryStoryPlayCheck
         {
             var eng = GameObject.Find("engBuilding").transform;
             Vector3 local = eng.InverseTransformPoint(DeliveryRoute.Goal);
-            Check(Mathf.Abs(local.z-340.5f)<.1f && Mathf.Abs(local.x-123.32f)<.1f &&
-                !DeliveryLaneEnforcement.IsEngineeringWrongLane(local,Vector3.forward),
-                "Goal is in the legal northbound lane directly across from the CSIE main entrance");
-            Check(Vector3.Distance(run.transform.position,new Vector3(155.7f,0,494.2f))<2,
+            Check(Mathf.Abs(local.x-74f)<.1f && Mathf.Abs(local.z-300.75f)<.1f && DeliveryRoute.LoadingBay,
+                "Goal is the yellow loading box by the CSIE side door");
+            Check(Vector3.Distance(run.transform.position,new Vector3(106.96f,0,432.98f))<2,
                 "Player resumes after the graduate without another teleport");
             var customer = Read<GateEntranceCast>(story,"waitingCustomer");
             Vector3 waiting = customer ? eng.InverseTransformPoint(customer.right.transform.position) : Vector3.zero;
-            Check(waiting.x>102 && waiting.x<107 && Mathf.Abs(waiting.z-local.z)<.1f,
-                "The boss is waiting at the main portico before the player arrives");
-            Vector3 approach = DeliveryRoute.Goal - eng.forward*14f;
+            Check(waiting.x>71 && waiting.x<77 && waiting.z>304 && waiting.z<309,
+                "The boss is waiting on the walk at the side door before the player arrives");
+            Vector3 approach = DeliveryRoute.Goal + eng.right*14f;
             if (Physics.Raycast(approach+Vector3.up*4,Vector3.down,out var road,7,~0,QueryTriggerInteraction.Ignore))
                 approach.y = road.point.y;
-            Call(story,"PutBike",approach+Vector3.up*.05f,Quaternion.LookRotation(eng.forward));
+            Call(story,"PutBike",approach+Vector3.up*.05f,Quaternion.LookRotation(-eng.right));
             step = 27;
             Wait(.35);
         }
@@ -97,12 +90,12 @@ static partial class DeliveryStoryPlayCheck
             Check(finish && finish.activeSelf && finish.transform.localScale.y>2 &&
                 Vector2.Distance(new(finish.transform.position.x,finish.transform.position.z),
                     new(DeliveryRoute.Goal.x,DeliveryRoute.Goal.z))<.1f,
-                "The visible finish beacon and minimap both point to the main entrance arrival zone");
+                "The visible finish beacon and minimap both point to the side-door loading box");
             var hud = UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>();
             var distance = Read<TMPro.TMP_Text>(hud,"finishDistance");
             Check(distance.isActiveAndEnabled && distance.text.Contains("14"),
                 "The stage 3 HUD shows the distance to the finish on approach");
-            foreach (char ch in "資工館正門右轉路口距終點") CheckGlyph(distance.font,ch);
+            foreach (char ch in "資工館側門活動中心距終點") CheckGlyph(distance.font,ch);
             ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-approach.png"));
             step = 28;
             Wait(.32);

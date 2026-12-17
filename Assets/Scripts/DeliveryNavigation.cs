@@ -53,8 +53,8 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             return;
         }
         player = position;
-        bool pickup = run.Phase == DeliveryPhase.PickupRide;
-        bool showZone = !pickup || DeliveryRoute.HasPickupParking;
+        // The ride to a咖 has no world marker: the red line and the distance lead to the storefront.
+        bool showZone = run.Phase != DeliveryPhase.PickupRide;
         var points = DeliveryRoute.PointsFor(run.Phase);
         var currentGoal = points[^1];
         if (!showing || displayedPhase != run.Phase || goal != currentGoal)
@@ -65,11 +65,11 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             path.Clear();
             path.AddRange(points);
             PrepareNetwork();
-            if (showZone) ShowZone(pickup);
+            if (showZone) ShowZone();
             else if (zone) zone.SetActive(false);
             retryAt = 0;
         }
-        else if (showZone && (!zone || !zone.activeSelf)) ShowZone(pickup);
+        else if (showZone && (!zone || !zone.activeSelf)) ShowZone();
         else if (!showZone && zone) zone.SetActive(false);
         float offset = Locate();
         if (offset > 11f && Time.time >= retryAt && lanes != null)
@@ -78,10 +78,8 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             Reroute(forward);
             Locate();
         }
-        float radius = pickup ? .45f : DeliveryRoute.Radius;
-        float height = pickup ? 1.55f : 2.6f;
-        if (zone) zone.transform.localScale = new Vector3(radius,
-            height + .2f * Mathf.Sin(Time.time * 3f), radius);
+        if (zone) zone.transform.localScale = new Vector3(DeliveryRoute.HalfLength,
+            2.6f + .2f * Mathf.Sin(Time.time * 3f), DeliveryRoute.Radius);
         SetVerticesDirty();
     }
 
@@ -307,7 +305,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     }
 
     // One transparent mesh. The ground halo and bright rim fade into a gently pulsing curtain.
-    void ShowZone(bool pickup)
+    void ShowZone()
     {
         if (!zone)
         {
@@ -317,14 +315,23 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             renderer.sharedMaterial = zoneMaterial;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            const int slices = 80;
+            zoneMesh = new Mesh { name = "Finish halo" };
+            zone.GetComponent<MeshFilter>().sharedMesh = zoneMesh;
+        }
+        // A ring for the first two stops, the outline of the yellow loading box at 資工館. Rebuilt on a stage change.
+        bool box = DeliveryRoute.LoadingBay;
+        int slices = box ? 4 : 80;
+        if (zoneMesh.vertexCount != slices * 5)
+        {
             var vertices = new Vector3[slices * 5];
             var colors = new Color32[vertices.Length];
             var triangles = new int[slices * 4 * 6];
             for (int i = 0; i < slices; i++)
             {
                 int n = i * 5;
-                Vector3 radial = Quaternion.Euler(0f, i * 360f / slices, 0f) * Vector3.forward;
+                Vector3 radial = box
+                    ? new Vector3(i < 2 ? 1 : -1, 0, i == 0 || i == 3 ? 1 : -1)
+                    : Quaternion.Euler(0f, i * 360f / slices, 0f) * Vector3.forward;
                 vertices[n] = radial * .65f;
                 vertices[n + 1] = radial * .96f;
                 vertices[n + 2] = radial;
@@ -341,12 +348,13 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
                     triangles[t + 3] = a + 1; triangles[t + 4] = j < 2 ? b + 1 : b; triangles[t + 5] = j < 2 ? b : b + 1;
                 }
             }
-            zoneMesh = new Mesh { name = "Finish halo", vertices = vertices, colors32 = colors, triangles = triangles };
-            zone.GetComponent<MeshFilter>().sharedMesh = zoneMesh;
+            zoneMesh.Clear();
+            zoneMesh.vertices = vertices;
+            zoneMesh.colors32 = colors;
+            zoneMesh.triangles = triangles;
         }
-        zoneMaterial.color = pickup ? new Color(.42f,1f,.53f) : Color.white;
-        Vector3 surface = pickup ? goal : DeliveryStory.Ground(goal);
-        zone.transform.position = surface + Vector3.up * .06f;
+        zoneMaterial.color = Color.white;
+        zone.transform.SetPositionAndRotation(DeliveryStory.Ground(goal) + Vector3.up * .06f, DeliveryRoute.FinishRotation);
         zone.SetActive(true);
     }
 

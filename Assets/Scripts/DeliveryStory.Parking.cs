@@ -2,126 +2,71 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// <summary>Player parking on the original scooter row and walking between the bike and cafe.</summary>
+/// <summary>Stopping in front of the a咖 door and walking between the bike and the cafe.</summary>
 public sealed partial class DeliveryStory
 {
-    readonly List<Vector3> pickupBays = new();
-    readonly List<LineRenderer> bayLines = new();
-    readonly Collider[] bayOverlaps = new Collider[24];
+    // The stop covers the road in front of the storefront (the eastbound half of 神農一街), in the cafe's frame:
+    // along the facade from the door, and out from the facade line (local z 0, the shop faces local -z).
+    const float StopHalfLength = 4.5f, StopNear = .35f, StopFar = 7.2f, StopSpeedKmh = 4f, StopOut = 2.6f;
     readonly RaycastHit[] walkHits = new RaycastHit[16];
     readonly List<GameObject> riderParts = new();
-    GameObject pickupMarkers;
-    Material markerMaterial;
     Camera walkCamera, bikeCamera;
-    float walkHeading, walkPitch, nextBayCheck;
+    float walkHeading, walkPitch;
 
-    void BeginParking()
+    /// <summary>Called when the ride to a咖 starts: the guide and the distance point at the storefront.</summary>
+    void BeginCafeStop()
     {
-        pickupMarkers = new GameObject("神農路取餐停車指示");
-        pickupBays.Clear();
-        bayLines.Clear();
-        foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
-        {
-            if (r.name != "ParkingPad") continue;
-            Bounds b = r.bounds;
-            if (b.center.x < 9.5f || b.center.x > 12.8f || b.size.z < 1.5f ||
-                Mathf.Abs(b.center.z - CafeEntrance.z) > 38) continue;
-            int count = Mathf.Max(1,Mathf.RoundToInt(b.size.z));
-            float size = b.size.z / count;
-            for (int i=0;i<count;i++)
-                pickupBays.Add(new Vector3(b.center.x,b.max.y+.026f,b.min.z+size*(i+.5f)));
-        }
-
-        var shader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (!shader) shader = Shader.Find("Sprites/Default");
-        if (shader) markerMaterial = new Material(shader);
-        var color = new Color(.23f,.94f,.34f);
-        var props = new MaterialPropertyBlock();
-        props.SetColor("_BaseColor",color);
-        props.SetColor("_Color",color);
-        foreach (var p in pickupBays)
-        {
-            var marker = new GameObject("主幹道空車格").AddComponent<LineRenderer>();
-            marker.transform.SetParent(pickupMarkers.transform);
-            marker.sharedMaterial = markerMaterial;
-            marker.startColor = marker.endColor = color;
-            marker.SetPropertyBlock(props);
-            marker.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            marker.widthMultiplier = .045f;
-            marker.loop = true;
-            marker.positionCount = 4;
-            marker.SetPositions(new[] {p+new Vector3(-.96f,0,-.40f),p+new Vector3(-.96f,0,.40f),
-                p+new Vector3(.96f,0,.40f),p+new Vector3(.96f,0,-.40f)});
-            bayLines.Add(marker);
-        }
-        RefreshParking();
+        DeliveryRoute.SetPickupStop(cafeFrame ? cafeFrame.TransformPoint(new Vector3(DoorX,0,-StopOut)) :
+            CafeEntrance+Vector3.forward*StopOut);
+        HidePickupHint();
     }
 
-    void RefreshParking()
+    /// <summary>Distance in front of the storefront line (positive on the street side).</summary>
+    float OutFromCafe(Vector3 point) => cafeFrame ? -cafeFrame.InverseTransformPoint(point).z : point.z-CafeEntrance.z;
+
+    bool AtCafeStop()
     {
-        Vector3 destination = new(10.7f,0,-18);
-        float best = float.PositiveInfinity;
-        for (int i = 0; i < pickupBays.Count; i++)
-        {
-            Vector3 p = pickupBays[i];
-            bool free = BayOpen(p);
-            bayLines[i].enabled = free;
-            float score = Vector3.SqrMagnitude(CafeEntrance-p);
-            if (!free || score >= best) continue;
-            destination = p;
-            best = score;
-        }
-        DeliveryRoute.SetPickupParking(destination,!float.IsPositiveInfinity(best));
-        nextBayCheck = Time.time + 1.25f;
+        if (!cafeFrame) return false;
+        Vector3 local = cafeFrame.InverseTransformPoint(transform.position);
+        float outward = -local.z;
+        return Mathf.Abs(local.x-DoorX) <= StopHalfLength && outward >= StopNear && outward <= StopFar &&
+            Mathf.Abs(GetComponent<MotorcycleController>().SpeedKmh) < StopSpeedKmh;
     }
 
-    bool BayOpen(Vector3 p)
+    void UpdateCafeStop()
     {
-        int count = Physics.OverlapBoxNonAlloc(p+Vector3.up*.62f,new Vector3(.96f,.40f,.39f),
-            bayOverlaps,Quaternion.identity,~0,QueryTriggerInteraction.Collide);
-        if (count == bayOverlaps.Length) return false;
-        for (int i=0;i<count;i++)
+        // Only once the bike has stopped in front of a咖 does the dismount prompt appear.
+        if (!AtCafeStop())
         {
-            var c = bayOverlaps[i];
-            if (!c || c.transform.IsChildOf(transform)) continue;
-            if (c.GetComponentInParent<TrafficVehicle>() || (!c.isTrigger && c.bounds.max.y > p.y + .20f)) return false;
+            HidePickupHint();
+            return;
         }
-        return true;
+        ShowPickupHint("按 E / A 下車");
+        if (Interact) Dismount();
     }
 
-    void UpdateParking()
-    {
-        if (Time.time >= nextBayCheck && Mathf.Abs(transform.position.z-CafeEntrance.z)<90) RefreshParking();
-        if (!Interact || Mathf.Abs(GetComponent<MotorcycleController>().SpeedKmh)>4) return;
-        float closest = 2.35f * 2.35f;
-        Vector3? space = null;
-        foreach (var bay in pickupBays)
-        {
-            float sq = (bay-transform.position).sqrMagnitude;
-            if (sq >= closest || !BayOpen(bay)) continue;
-            closest = sq;
-            space = bay;
-        }
-        if (space.HasValue) Park(space.Value);
-        else view.Subtitle("請停到神農路旁有綠框的空格。",2.6f);
-    }
-
-    void Park(Vector3 bay)
+    void Dismount()
     {
         bikeCamera = GetComponentInChildren<Camera>();
         if (!bikeCamera) return;
-        PutBike(bay+Vector3.up*.01f,Quaternion.LookRotation(Vector3.right));
-        DeliveryRoute.SetDeliveryDeparture(bay);
+        Vector3 stop = transform.position;
+        PutBike(stop,Quaternion.Euler(0,transform.eulerAngles.y,0));
+        DeliveryRoute.SetDeliveryDeparture(stop);
+        // Step off on the side facing the cafe, or the road side when the bike stands against the storefront.
+        Vector3 side = Vector3.ProjectOnPlane(transform.right,Vector3.up).normalized;
+        if (Vector3.Dot(side,CafeEntrance-stop) < 0) side = -side;
+        Vector3 feet = stop+side*1.1f;
+        if (OutFromCafe(feet) < .55f) feet = stop-side*1.1f;
         walkCamera = new GameObject("步行取餐鏡頭").AddComponent<Camera>();
         walkCamera.CopyFrom(bikeCamera);
         walkCamera.tag = "Untagged";
         bikeCamera.enabled = false;
-        walkCamera.transform.position = WalkSurface(bay+Vector3.right*1.3f)+Vector3.up*1.59f;
-        walkHeading = 90;
+        walkCamera.transform.position = WalkSurface(feet)+Vector3.up*1.59f;
+        Vector3 toDoor = CafeEntrance-feet;
+        walkHeading = Mathf.Atan2(toDoor.x,toDoor.z)*Mathf.Rad2Deg;
         walkPitch = 7;
         walkCamera.transform.rotation = Quaternion.Euler(walkPitch,walkHeading,0);
         SetRiderVisible(false);
-        if (pickupMarkers) pickupMarkers.SetActive(false);
         pickupActionFrame = Time.frameCount;
         run.SetStoryPhase(DeliveryPhase.PickupWalk);
         ShowPickupHint("WASD 步行 · 滑鼠轉頭 · 走進 a咖，在櫃檯按 E / A 取餐");
@@ -185,7 +130,7 @@ public sealed partial class DeliveryStory
             run.FinishPickup();
         }
         else if (!hasFood && (feet-CafeCounter).sqrMagnitude < 2.6f && InCafe(feet)) CounterDialogue();
-        else view.Subtitle(hasFood ? "走回神農路的車格，在機車旁按 E / A 上車。" : "走進 a咖，靠近櫃檯再按 E / A。",2.4f);
+        else view.Subtitle(hasFood ? "走回 a咖 門口的機車旁，按 E / A 上車。" : "走進 a咖，靠近櫃檯再按 E / A。",2.4f);
     }
 
     Vector3 TryWalk(Vector3 feet,Vector3 step)
@@ -209,8 +154,6 @@ public sealed partial class DeliveryStory
 
     void StopParking()
     {
-        if (pickupMarkers) Destroy(pickupMarkers);
-        if (markerMaterial) Destroy(markerMaterial);
         if (walkCamera) { walkCamera.enabled = false; Destroy(walkCamera.gameObject); }
         walkCamera = null;
         if (bikeCamera) bikeCamera.enabled = true;

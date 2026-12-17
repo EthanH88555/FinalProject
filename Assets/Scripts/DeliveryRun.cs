@@ -20,6 +20,9 @@ public enum DeliveryPhase
     Boss
 }
 
+/// <summary>Why a stage ended on the fired card.</summary>
+public enum DeliveryFailure { None, TimeUp, MealsShort }
+
 /// <summary>Owns the three-stage delivery run and its gameplay phase.</summary>
 public sealed class DeliveryRun : MonoBehaviour
 {
@@ -50,11 +53,8 @@ public sealed class DeliveryRun : MonoBehaviour
     public string CountdownText { get; private set; } = string.Empty;
     public int Stage { get; private set; } = 1;
     public TreasureData Reward { get; private set; }
+    public DeliveryFailure Failure { get; private set; }
     public event Action<int> Damaged;
-    public bool LaneViolation => lane.Violating;
-    public float LaneCorrectionRemaining => lane.SecondsUntilFine;
-    public float TrafficFineNotice { get; private set; }
-    readonly DeliveryLaneEnforcement lane = new();
 
     MotorcycleController motorcycle;
     float countdownElapsed;
@@ -106,7 +106,6 @@ public sealed class DeliveryRun : MonoBehaviour
         motorcycle = GetComponent<MotorcycleController>();
         if (motorcycle == null) motorcycle = FindAnyObjectByType<MotorcycleController>();
         var engineering = GameObject.Find("engBuilding");
-        lane.Configure(TrafficSystem.Instance ? TrafficSystem.Instance.Network : null, engineering ? engineering.transform : null);
         DeliveryRoute.SetEngineeringGoal(engineering ? engineering.transform : null);
         Stage = Mathf.Clamp(GameProgress.Level, 1, GameProgress.LevelCount);
         Remaining = DurationFor(Stage);
@@ -137,8 +136,6 @@ public sealed class DeliveryRun : MonoBehaviour
 
         if (!Running || PauseMenu.IsPaused) return;
 
-        UpdateLaneRule(Time.deltaTime);
-        if (!Running) return;
         if (Phase == DeliveryPhase.Boss)
         {
             story.TickBoss(Time.deltaTime);
@@ -153,7 +150,7 @@ public sealed class DeliveryRun : MonoBehaviour
         }
 
         Remaining = Mathf.Max(0f, Remaining - Time.deltaTime);
-        if (Remaining <= 0f) Fail();
+        if (Remaining <= 0f) Fail(DeliveryFailure.TimeUp);
     }
 
     /// <summary>Advances order, first-run tutorial, or a cleared stage.</summary>
@@ -202,25 +199,10 @@ public sealed class DeliveryRun : MonoBehaviour
     /// <summary>Applies one NPC collision, including treasure protection and the shared invulnerability window.</summary>
     public void Hit(HitKind kind) => ResolveHit(kind, null);
 
-    void UpdateLaneRule(float dt)
-    {
-        if (PauseMenu.IsPaused) return;
-        TrafficFineNotice = Mathf.Max(0, TrafficFineNotice - dt);
-        if (!motorcycle || !lane.Step(dt, motorcycle.transform.position, motorcycle.transform.forward,
-            Stage, Running, false)) return;
-        // A route violation is not a collision: shields, dodge and the impact grace window do not cancel it.
-        int before = PlayerStats.Deliveries;
-        PlayerStats.AddDeliveries(-DeliveryRules.LaneFineMeals);
-        TrafficFineNotice = 1.5f;
-        if (Phase == DeliveryPhase.Boss) story.RecordBossFine();
-        int loss = before - PlayerStats.Deliveries;
-        if (loss > 0) Damaged?.Invoke(loss);
-        if (PlayerStats.Deliveries <= 0) Fail();
-    }
-
     public void ResolveHit(HitKind kind, Transform actor)
     {
-        if (!Running || PauseMenu.IsPaused || kind == HitKind.Obstacle) return;
+        // The ride to a咖 already carries the order: its contacts cost meals like a stage.
+        if ((!Running && !RidingToStory) || PauseMenu.IsPaused || kind == HitKind.Obstacle) return;
         void React()
         {
             if (!actor) return;
@@ -265,13 +247,7 @@ public sealed class DeliveryRun : MonoBehaviour
         if (motorcycle == null) motorcycle = FindAnyObjectByType<MotorcycleController>();
         if (motorcycle == null) return false;
 
-        Vector3 player = motorcycle.transform.position;
-        Vector3 goal = DeliveryRoute.Goal;
-        player.y = 0f;
-        goal.y = 0f;
-        float radius = Mathf.Max(0f, DeliveryRoute.Radius);
-        return (player - goal).sqrMagnitude <= radius * radius &&
-            (Stage != 2 || Vector3.Dot(motorcycle.transform.forward,DeliveryRoute.Eastbound) >= .45f);
+        return DeliveryRoute.Contains(motorcycle.transform.position);
     }
 
 #if UNITY_EDITOR
@@ -290,7 +266,7 @@ public sealed class DeliveryRun : MonoBehaviour
         // The first delivery has no meal threshold. Later stages require enough meals before the reward is drawn.
         if (!DeliveryRules.HasEnoughMeals(Stage, PlayerStats.Deliveries))
         {
-            Fail();
+            Fail(DeliveryFailure.MealsShort);
             return;
         }
 
@@ -315,9 +291,10 @@ public sealed class DeliveryRun : MonoBehaviour
         SetPhase(DeliveryPhase.Cleared);
     }
 
-    void Fail()
+    void Fail(DeliveryFailure reason)
     {
         if (!Running) return;
+        Failure = reason;
         if (Phase == DeliveryPhase.Boss)
         {
             story.LoseBoss("餐點全部損失。");
@@ -404,6 +381,7 @@ public sealed class DeliveryRun : MonoBehaviour
 
     void StartStage()
     {
+        Failure = DeliveryFailure.None;
         GameProgress.StartLevel();
         Remaining = DurationFor(Stage);
         SetPhase(DeliveryPhase.Playing);
@@ -412,7 +390,6 @@ public sealed class DeliveryRun : MonoBehaviour
     void SetPhase(DeliveryPhase phase)
     {
         Phase = phase;
-        if (!Running) { lane.Reset(); TrafficFineNotice = 0; }
         if (phase != DeliveryPhase.Countdown) CountdownText = string.Empty;
         CursorLock.Set(WantsCursorLock);
         RefreshGameplayTimeScale();

@@ -20,19 +20,19 @@ public sealed class DeliveryHUD : MonoBehaviour
     const float GaugeKmh = 80f;   // the speedometer's arc: 0–80 km/h (60 is the bike's top speed without treasures)
     const string Accent = "#C4523F";
     static readonly Vector2 Mid = new(.5f,.5f), TL = new(0,1), Top = new(.5f,1);
-    static readonly string[] Stops = { "a咖牛排", "校門口", "右轉路口", "資工館正門" };
+    static readonly string[] Stops = { "a咖牛排", "校門口", "活動中心", "資工館側門" };
     TMP_FontAsset font;
     internal TMP_FontAsset StoryFont => font;
     TMP_SpriteAsset emoji;   // 🛐⚡ (DeliveryEmojiBuilder), for the characters the font doesn't have
     Sprite round;
     Texture2D corners, gradient, discTexture, thinTexture, thickTexture;
     Sprite disc, thinRing, thickRing;
-    RectTransform overlay, ride, destinationPanel, meals, modal, toast, laneWarning;
-    TMP_Text laneTitle, laneHelp;
+    RectTransform overlay, ride, destinationPanel, meals, modal, toast;
     TMP_Text destination, finishDistance, clock, countdown, title, body, action, notice, damage, empty;
     Button button, firedButton, firstButton, wonRideButton;
     RectTransform card, fired;
     GameObject timeUp, mealsShort;
+    TMP_Text firedReason;
     Image dim;
     RawImage edges;
     DeliveryRun run;
@@ -257,10 +257,6 @@ public sealed class DeliveryHUD : MonoBehaviour
         notice.enableAutoSizing = true;
         notice.fontSizeMin = 16;
         notice.fontSizeMax = 21;
-        laneWarning = Tile(ride,"TrafficRuleWarning",Top,0,-174,780,112,Red);
-        laneTitle = Label(laneWarning,"ViolationTitle",Mid,0,22,750,52,36,White,"違反交通規則");
-        laneHelp = Label(laneWarning,"ViolationHelp",Mid,0,-29,750,46,25,White,"");
-        laneWarning.gameObject.SetActive(false);
         damage = Label(ride,"Damage",Mid,0,110,430,85,42,Red);
         damage.outlineWidth = .22f;
         damage.outlineColor = White;
@@ -341,8 +337,9 @@ public sealed class DeliveryHUD : MonoBehaviour
         BuildFired();
     }
 
-    // The fired card (2026/12/13: no extra text): no route or explanation, only a sign of what went wrong (a clock =
-    // out of time, a crossed-out lunchbox = fewer than 6 meals), the title and the two end-of-run choices.
+    // The fired card: a sign of what went wrong (a clock = out of time, a crossed-out lunchbox = fewer than 6 meals),
+    // the title and red rule, then the reason in a few words (2026/12/17, the user asked for only 配送超時 / 餐點太少)
+    // and the two end-of-run choices.
     void BuildFired()
     {
         fired = MakeCard(modal,"Fired",560,TextAnchor.UpperCenter);
@@ -372,6 +369,9 @@ public sealed class DeliveryHUD : MonoBehaviour
         fire.characterSpacing = 2;
         Fill(fire.rectTransform);
         Rule(fired);
+        firedReason = Label(fired,"Reason",Mid,0,0,0,0,34,Green,"",TextAlignmentOptions.Center);
+        firedReason.characterSpacing = 2;
+        Fill(firedReason.rectTransform);
         Fixed(Rect(fired,"Space",Mid,0,0,0,0),-1,8);
         firedButton = MainButton(fired,out var label);
         label.text = "回遊戲大廳";
@@ -512,15 +512,16 @@ public sealed class DeliveryHUD : MonoBehaviour
         dim.color = fail ? FiredDim : Dim;
         wonRideButton.gameObject.SetActive(current == DeliveryPhase.Won);
         firstButton = fail ? firedButton : button;
-        timeUp.SetActive(fail && run.Remaining <= 0);
-        mealsShort.SetActive(fail && run.Remaining > 0);
+        bool shortOfMeals = run.Failure == DeliveryFailure.MealsShort;
+        timeUp.SetActive(fail && !shortOfMeals);
+        mealsShort.SetActive(fail && shortOfMeals);
         title.color = Green;
         switch (current)
         {
             case DeliveryPhase.Order:
                 title.text = "a咖牛排  >  資工館";
                 body.text = "新訂單：香煎豬排套餐\n顧客備註：請依導航準時送達，勿無故停留。\n<color=" + Accent +
-                    ">從萊爾富出發，在神農路旁停車，步行到 a咖 取餐。</color>";
+                    ">從萊爾富出發，騎到 a咖 門口停車，步行進店取餐。</color>";
                 action.text = "接受訂單";
                 break;
             case DeliveryPhase.Tutorial:
@@ -541,7 +542,8 @@ public sealed class DeliveryHUD : MonoBehaviour
                 action.text = "回遊戲大廳";
                 break;
             case DeliveryPhase.Failed:
-                break;   // the fired card's text is fixed (BuildFired); only its sign is picked above
+                firedReason.text = shortOfMeals ? "餐點太少" : "配送超時";
+                break;
             case DeliveryPhase.Countdown:
             case DeliveryPhase.Playing:
                 break;   // no card (returned above)
@@ -756,12 +758,6 @@ public sealed class DeliveryHUD : MonoBehaviour
         DrawTimers();
         DrawHitGrace();
         DrawSpeed();
-        bool wrongLane = run.LaneViolation || run.TrafficFineNotice > 0;
-        laneWarning.gameObject.SetActive(wrongLane);
-        if (wrongLane) laneTitle.text = run.TrafficFineNotice > 0 ? "違反交通規則　外送 -1" : "違反交通規則";
-        if (run.LaneViolation) laneHelp.SetText("請回行進方向右側車道　{0:1} 秒後扣 1 份外送", run.LaneCorrectionRemaining);
-        else if (wrongLane) laneHelp.text = "已回到正確車道，停止扣除外送";
-        toast.anchoredPosition = new Vector2(0, wrongLane ? -306 : -175);
         hitLeft -= Time.deltaTime;
         damage.alpha = Mathf.Clamp01(hitLeft*3);
         toastLeft -= Time.deltaTime;

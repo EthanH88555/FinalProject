@@ -150,12 +150,22 @@ static partial class DeliveryStoryPlayCheck
             var boxes = Read<List<RectTransform>>(hud,"boxes");
             Check(clock.isActiveAndEnabled && clock.text == "00:40" && boxes.Count == 10 && boxes[0].gameObject.activeInHierarchy &&
                 run.Remaining == run.Duration,"The first ride shows the full timer and meal health before pickup");
-            foreach (char ch in "先取餐") CheckGlyph(distance.font,ch);
+            foreach (char ch in "先取餐按下車") CheckGlyph(distance.font,ch);
             var nav = UnityEngine.Object.FindAnyObjectByType<DeliveryNavigation>();
             Vector3 pickup = Read<Vector3>(nav,"goal");
-            Check(pickup.x > 9.5f && pickup.x < 12.8f,"The cafe pin points to the original curb parking row");
-            CheckVisibleGoal(pickup,"Pickup has a green world marker at the selected parking bay");
-            Call(story,"PutBike",new Vector3(7,.05f,pickup.z-12),Quaternion.identity);
+            var cafeFrame = Read<Transform>(story,"cafeFrame");
+            Vector3 front = cafeFrame.InverseTransformPoint(pickup);
+            Check(Mathf.Abs(front.x-16.12f) < .1f && front.z < -1 && front.z > -4 && pickup.z > -7.35f && pickup.z < 0,
+                "The minimap route and pickup distance end on the street right in front of the a咖 door");
+            var zone = Read<GameObject>(nav,"zone");
+            Check(!zone || !zone.activeInHierarchy,"The ride to a咖 shows no green parking marker");
+            var hint = Read<TMP_Text>(story,"walkHint");
+            Check(!hint || !hint.gameObject.activeInHierarchy,"No instruction text sits at the bottom of the screen while riding to a咖");
+            int meals = PlayerStats.Deliveries;
+            run.ResolveHit(HitKind.Car,null);
+            Check(PlayerStats.Deliveries == meals-2,"A car contact before reaching a咖 already costs meals");
+            PlayerStats.AddDeliveries(meals-PlayerStats.Deliveries);
+            Call(story,"PutBike",new Vector3(pickup.x-14,.05f,-2),Quaternion.LookRotation(Vector3.right));
             step = 30;
             Wait(.45);
         }
@@ -167,10 +177,18 @@ static partial class DeliveryStoryPlayCheck
         }
         else if (step == 31)
         {
-            Vector3 bay = Read<List<Vector3>>(story,"pickupBays").Find(p => (bool)Call(story,"BayOpen",p));
-            Check(bay.x > 9.5f && bay.x < 12.8f,"At least one original main-road parking pad is clear");
-            Call(story,"Park",bay);
-            Check(run.Phase == DeliveryPhase.PickupWalk && Read<Camera>(story,"walkCamera").enabled,"Parking switches to walking view");
+            Call(story,"UpdateCafeStop");
+            var hint = Read<TMP_Text>(story,"walkHint");
+            Check(!hint || !hint.gameObject.activeInHierarchy,"Riding toward a咖 does not show the dismount prompt early");
+            Vector3 stop = DeliveryRoute.PickupStop;
+            if (Physics.Raycast(stop+Vector3.up*4,Vector3.down,out var road,7,~0,QueryTriggerInteraction.Ignore)) stop.y = road.point.y;
+            Call(story,"PutBike",stop+Vector3.up*.05f,Quaternion.LookRotation(Vector3.right));
+            Call(story,"UpdateCafeStop");
+            hint = Read<TMP_Text>(story,"walkHint");
+            Check(hint && hint.gameObject.activeInHierarchy && hint.text == "按 E / A 下車" && run.Phase == DeliveryPhase.PickupRide,
+                "Stopping in front of a咖 shows the E / A dismount prompt");
+            Call(story,"Dismount");
+            Check(run.Phase == DeliveryPhase.PickupWalk && Read<Camera>(story,"walkCamera").enabled,"Dismounting at the door switches to walking view");
             Check(!run.GetComponentInChildren<RiderArms>(true).gameObject.activeInHierarchy &&
                 run.GetComponentInChildren<Transform>() != null && Read<List<GameObject>>(story,"riderParts").Count >= 3,
                 "Arms, gloves and rider body hide on dismount");

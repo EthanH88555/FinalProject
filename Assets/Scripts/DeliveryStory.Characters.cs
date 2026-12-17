@@ -50,8 +50,9 @@ public sealed partial class DeliveryStory
         else
         {
             walkTo = Ground(transform.position + direction * 5.8f + right * 1.2f);
-            var east = DeliveryRoute.Eastbound;
-            walkFrom = Ground(boss ? walkTo : DeliveryRoute.GraduateStop + east * 4 + Vector3.Cross(Vector3.up,east)*8.5f);
+            // The student walks back down the right edge of the northbound carriageway, short of the planted islands.
+            var north = DeliveryRoute.AvenueNorth;
+            walkFrom = Ground(boss ? walkTo : DeliveryRoute.GraduateStop + north * 12 + Vector3.Cross(Vector3.up,north)*2.6f);
             actor.transform.SetPositionAndRotation(walkFrom,Quaternion.LookRotation(-direction));
         }
         savedCamera = GetComponentInChildren<Camera>();
@@ -163,7 +164,7 @@ public sealed partial class DeliveryStory
         view.Say("GraduateReply"+answer,new Line[]
         {
             new("美食研究所碩士學生",answer == 0 ? "我只是提供學術上的意見" : "我還有論文要寫"),
-            new("配送目標","把餐送到資工館正門")
+            new("配送目標","把餐送到資工館側門")
         }, () => { CloseActor(); PlaceWaitingCustomer(); run.FinishGraduateDialogue(); });
     }
 

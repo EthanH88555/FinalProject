@@ -11,7 +11,7 @@ public sealed partial class DeliveryStory
     DeliveryBossRoute circuit;
     GateEntranceCast bossCast;
     GateEntranceCast opposingCast;
-    int chapter, bossFines, savedMeals;
+    int chapter, savedMeals;
     OwnedTreasure[] savedTreasures;
     float raceTime, progress, carProgress, carSpeed, raceElapsed, nextAttack, attackAt;
     float shortcutAge;
@@ -74,7 +74,6 @@ public sealed partial class DeliveryStory
         chapter = 1;
         raceTime = RaceSeconds;
         raceElapsed = progress = attackAt = shortcutAge = 0;
-        bossFines = 0;
         nextAttack = 4f;
         carProgress = 12;
         carSpeed = 0;
@@ -398,8 +397,6 @@ public sealed partial class DeliveryStory
         if (bossCue) bossCue.gameObject.SetActive(visible);
     }
 
-    internal void RecordBossFine() => bossFines++;
-
     internal void LoseBoss(string reason)
     {
         GameProgress.StopLevel();
@@ -423,7 +420,7 @@ public sealed partial class DeliveryStory
         if (checkpoint) checkpoint.enabled = false;
         view.Say("BossResult",new Line[]
         {
-            new("配送完成","安全配送測試：通過。\n餐點送達。\n模型預測錯誤。\n交通違規："+bossFines)
+            new("配送完成","安全配送測試：通過。\n餐點送達。\n模型預測錯誤。")
         }, () => { ClearRaceObjects(); PresentEnding(); });
     }
 

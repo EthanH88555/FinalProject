@@ -23,15 +23,17 @@ public static class DeliveryRules
         }
     }
 
-    // Dimensions used by the campus parking builder, independent of the story finish.
+    // The yellow loading box by the CSIE side door (engBuilding frame, north road kerb). The campus parking builder
+    // paints it from these values; stage 3 finishes inside it.
     public const float LoadingStart = 71f, LoadingEnd = 77f, LoadingWidth = 2.5f;
-    // Stage 2 includes the ride beyond the bridge to the east turn. Stage 3 ends on the northbound lane
-    // facing the CSIE portico, between the two planted strips.
+    // Stage 1's circle sits on the roundabout's lane divider and spans both lanes (ring b 11.3–20.7). Stage 2's spans
+    // the avenue's northbound carriageway (7.5 m) by the 活動中心. At 資工館 the radius is the short half-extent of the
+    // loading box (DeliveryRoute.LoadingBay).
     static readonly StageRule[] Stages =
     {
-        new StageRule(40f, 2.6f),
-        new StageRule(35f, 4.2f),
-        new StageRule(55f, 2.15f),
+        new StageRule(40f, 4.7f),
+        new StageRule(35f, 3.75f),
+        new StageRule(55f, LoadingWidth * .5f),
     };
 
     /// <summary>Rules of stage 1..3; any other number gets the last stage's, as before.</summary>
@@ -47,11 +49,6 @@ public static class DeliveryRules
 
     public static bool HasEnoughMeals(int stage, int meals) =>
         stage < FirstStageWithMealCheck || meals >= MinMealsOnArrival;
-
-    // All roads: first fine after 0.5 s continuously outside the allowed lane, then every 3 s.
-    public const float LaneCorrectionSeconds = .5f;
-    public const float LaneFineInterval = 3f;
-    public const int LaneFineMeals = 1;
 
     // ---------------------------------------------------------------- collisions
 
