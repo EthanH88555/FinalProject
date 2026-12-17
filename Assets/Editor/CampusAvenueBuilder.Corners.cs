@@ -9,7 +9,7 @@ public static partial class CampusAvenueBuilder
 {
     // The original four longitudinal walks are 5 m wide. Each radius runs from
     // the inner edge to the seam with the cross street walk, leaving that walk intact.
-    const float JunctionRadius = 5f;
+    static float CornerRadius(int north) => north > 0 ? 5f : 5f - (BikeOuter - OriginalEdge);
     const int JunctionSteps = 24;
     const string SheetDir = "Assets/CCU_Gate_Additions/CampusAvenue/Meshes/";
     const string JunctionRoot = "Avenue_After_ActivityCenter_And_Campus_Crossroad";
@@ -18,8 +18,8 @@ public static partial class CampusAvenueBuilder
     // In the source mesh UVs x is b and y is a+148. Its frame is a few cm off
     // the markings' rounded origin. Use the same points for the paint and cut.
     static CornerKit WalkCorner(int east, int north) => new(
-        new Vector2(east * BikeOuter, XC + north * XHw),
-        Vector2.up * north, Vector2.right * east, JunctionRadius);
+        new Vector2(east * (north > 0 ? OriginalEdge : BikeOuter), XC + north * XHw),
+        Vector2.up * north, Vector2.right * east, CornerRadius(north));
 
     static void RoundedCrossroad(Transform root)
     {
@@ -33,10 +33,10 @@ public static partial class CampusAvenueBuilder
         foreach (int north in new[]{-1,1})
         {
             var corner = WalkCorner(east,north);
-            var arc = corner.Arc(JunctionRadius,JunctionSteps);
-            var inner = corner.Arc(JunctionRadius-.18f,JunctionSteps);
-            var stripe = corner.Arc(JunctionRadius+.24f,JunctionSteps);
-            var outer = corner.Arc(JunctionRadius+.36f,JunctionSteps);
+            var arc = corner.Arc(CornerRadius(north),JunctionSteps);
+            var inner = corner.Arc(CornerRadius(north)-.18f,JunctionSteps);
+            var stripe = corner.Arc(CornerRadius(north)+.24f,JunctionSteps);
+            var outer = corner.Arc(CornerRadius(north)+.36f,JunctionSteps);
             for (int i=0; i<JunctionSteps; i++)
             {
                 // Fill just the cut-out at carriageway level, with a collision surface.
@@ -75,10 +75,12 @@ public static partial class CampusAvenueBuilder
             {
                 var q = uv[i+k];
                 int east = q.x>0 ? 1 : -1, north = q.y>XC+148 ? 1 : -1;
+                if (north < 0 && Mathf.Abs(Mathf.Abs(q.x) - OriginalEdge) < .001f)
+                    q.x = east * BikeOuter;
                 var corner = WalkCorner(east,north);
                 var shift = new Vector2(0,148);
                 if ((q-shift-corner.K).sqrMagnitude>.0001f) { Add(q); continue; }
-                var arc = corner.Arc(JunctionRadius,JunctionSteps);
+                var arc = corner.Arc(CornerRadius(north),JunctionSteps);
                 if (east*north<0) arc.Reverse();
                 foreach (var p in arc) Add(p+shift);
                 cuts++;
@@ -107,6 +109,15 @@ public static partial class CampusAvenueBuilder
         var scene = EditorSceneManager.GetActiveScene();
         if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode || scene.path!=ScenePath || scene.isDirty)
             throw new InvalidOperationException("請在主場景已儲存的編輯模式更新");
+        UpdateBridge();
+        UpdateWalkSheets();
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.MarkSceneDirty(scene);
+        if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("儲存活動中心路口失敗");
+    }
+
+    static void UpdateWalkSheets()
+    {
         var junction = GameObject.Find(JunctionRoot).transform;
         var sheet = junction.Find(WalkSheet).GetComponent<MeshFilter>();
         var facing = GameObject.Find("CampusPavingSkirts/Skirt_"+JunctionRoot+"_"+WalkSheet).GetComponent<MeshFilter>();
@@ -114,7 +125,6 @@ public static partial class CampusAvenueBuilder
             .Where(t => t.name is "Approach_Sidewalk" or "Campus_Avenue_Sidewalk" or WalkSheet)
             .Select(t => t.GetComponent<MeshFilter>()).ToArray();
         if (filters.Length!=5 || !facing) throw new InvalidOperationException("找不到完整的活動中心路口鋪面");
-        UpdateBridge();
         foreach (var filter in filters)
         {
             string key = filter.sharedMesh.name.Replace("Round_","");
@@ -132,8 +142,5 @@ public static partial class CampusAvenueBuilder
         Physics.SyncTransforms();
         Undo.RecordObject(facing,"更新弧形路緣");
         facing.sharedMesh = StoreMesh("Round_CampusWalkSkirt", CampusGroundingBuilder.Skirt(sheet,out _));
-        AssetDatabase.SaveAssets();
-        EditorSceneManager.MarkSceneDirty(scene);
-        if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("儲存活動中心路口失敗");
     }
 }

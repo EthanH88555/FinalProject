@@ -542,3 +542,39 @@ MonoBehaviour:
     center: {x: 71, y: 1.06, z: -6.31}
     rotation: {x: -0, y: 1, z: -0, w: -0.00000004371139}
     size: {x: 0.9600067, y: 1.52, z: 0.13999996}
+  - name: "ShennongShops/W4_\u6821\u9580\u8DEF\u53E3\u5230\u5927\u5B78\u8DEF_\u897F\u5074\u5EE3\u5834/\u88D5\u8FB2\u4E00\u8857/Static_Bicycle/Frame"
+    center: {x: -56.949265, y: 0.6800002, z: 65.5703}
+    rotation: {x: -0.038511433, y: 0.10244039, z: 0.9939855, w: 0.003968998}
+    size: {x: 0.06, y: 0.49030766, z: 0.06}
+  - name: "ShennongShops/W4_\u6821\u9580\u8DEF\u53E3\u5230\u5927\u5B78\u8DEF_\u897F\u5074\u5EE3\u5834/\u88D5\u8FB2\u4E00\u8857/Static_Bicycle/Frame"
+    center: {x: -75.09488, y: 0.6800002, z: 65.57019}
+    rotation: {x: -0.030428482, y: 0.10246927, z: 0.99426574, w: 0.0031359668}
+    size: {x: 0.06, y: 0.4903079, z: 0.06}
+  - name: "ShennongShops/W4_\u6821\u9580\u8DEF\u53E3\u5230\u5927\u5B78\u8DEF_\u897F\u5074\u5EE3\u5834/\u88D5\u8FB2\u4E00\u8857/Static_Bicycle/Frame"
+    center: {x: -76.22598, y: 0.67999965, z: 65.570404}
+    rotation: {x: -0.044938672, y: 0.10241258, z: 0.99371564, w: 0.0046313903}
+    size: {x: 0.06, y: 0.49030748, z: 0.06}
+  - name: "ShennongShops/W4_\u6821\u9580\u8DEF\u53E3\u5230\u5927\u5B78\u8DEF_\u897F\u5074\u5EE3\u5834/\u88D5\u8FB2\u4E00\u8857/Static_Bicycle/Rear_Tire"
+    center: {x: -56.914597, y: 0.40000004, z: 65.091545}
+    rotation: {x: -0, y: 0.9992503, z: -0, w: 0.038715415}
+    size: {x: 0.06, y: 0.729455, z: 0.7294589}
+  - name: "ShennongShops/W4_\u6821\u9580\u8DEF\u53E3\u5230\u5927\u5B78\u8DEF_\u897F\u5074\u5EE3\u5834/\u88D5\u8FB2\u4E00\u8857/Static_Bicycle/Rear_Tire"
+    center: {x: -75.06801, y: 0.40000004, z: 65.09094}
+    rotation: {x: -0, y: 0.99953204, z: -0, w: 0.030589651}
+    size: {x: 0.06, y: 0.729455, z: 0.7294535}
+  - name: "ShennongShops/W4_\u6821\u9580\u8DEF\u53E3\u5230\u5927\u5B78\u8DEF_\u897F\u5074\u5EE3\u5834/\u88D5\u8FB2\u4E00\u8857/Static_Bicycle/Rear_Tire"
+    center: {x: -76.18513, y: 0.40000004, z: 65.09215}
+    rotation: {x: -0, y: 0.99897903, z: -0, w: 0.045176696}
+    size: {x: 0.06, y: 0.729455, z: 0.7294486}
+  - name: "ShennongShops/W4_\u6821\u9580\u8DEF\u53E3\u5230\u5927\u5B78\u8DEF_\u897F\u5074\u5EE3\u5834/\u88D5\u8FB2\u4E00\u8857/Static_Bicycle/Shared_Tire"
+    center: {x: -57.00435, y: 0.40000004, z: 66.24806}
+    rotation: {x: -0, y: 0.9992503, z: -0, w: 0.038715415}
+    size: {x: 0.06, y: 0.729455, z: 0.7294589}
+  - name: "ShennongShops/W4_\u6821\u9580\u8DEF\u53E3\u5230\u5927\u5B78\u8DEF_\u897F\u5074\u5EE3\u5834/\u88D5\u8FB2\u4E00\u8857/Static_Bicycle/Shared_Tire"
+    center: {x: -75.13895, y: 0.40000004, z: 66.248764}
+    rotation: {x: -0, y: 0.99953204, z: -0, w: 0.030589651}
+    size: {x: 0.06, y: 0.729455, z: 0.7294535}
+  - name: "ShennongShops/W4_\u6821\u9580\u8DEF\u53E3\u5230\u5927\u5B78\u8DEF_\u897F\u5074\u5EE3\u5834/\u88D5\u8FB2\u4E00\u8857/Static_Bicycle/Shared_Tire"
+    center: {x: -76.28983, y: 0.40000004, z: 66.2474}
+    rotation: {x: -0, y: 0.99897903, z: -0, w: 0.045176696}
+    size: {x: 0.06, y: 0.729455, z: 0.7294486}

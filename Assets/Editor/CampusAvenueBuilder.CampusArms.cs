@@ -10,19 +10,19 @@ using UnityEngine.Rendering;
 /// (Reference/Screenshot 2026-12-13 at 02.57.44 … 03.00.18): a two-way carriageway in the middle (one 4 m car lane
 /// each way, yellow centre line), a planted divider on each side of it (low kerb, green shrubs with yellow flowers, the
 /// ends painted in yellow and black bands, a yellow diamond marker on a post at every end) and a slow lane outside it
-/// for bicycles and scooters (3.5 m, a yellow no-parking line along the kerb). By the crossroad and at a crosswalk half
+/// for bicycles and scooters (4.1 m, a yellow no-parking line along the kerb). By the crossroad and at a crosswalk half
 /// way along each arm the dividers stop, with yellow-and-black speed humps across the whole road and 慢 written in the
 /// car lane before them, as in the photos.
 ///
-/// Across the arm: c = a − XC (+ = the arm's north half), |c| 0–4 car lane, 4–5.5 divider, 5.5–9 slow lane. Along it:
+/// Across the arm: c = a − XC (+ = the arm's north half), |c| 0–3.7 car lane, 3.7–4.9 divider, 4.9–9 slow lane. Along it:
 /// u = |b| from the avenue's centre line. The asphalt is the CCU_Gate_Additions mesh (West_ / East_Campus_Crossroad,
 /// at y 0.02); nothing of it is changed. TrafficBuilder's campus lanes use the car lanes (c ±2) and move bicycles
 /// into the slow lanes (keep ArmCarLaneC / ArmSlowLaneC in step with TrafficBuilder's ArmLaneA / ArmBikeShift).
 /// </summary>
 public static partial class CampusAvenueBuilder
 {
-    const float ArmIsle0 = 4f, ArmIsle1 = 5.5f;                 // |c| of the dividers
-    const float ArmCarLaneC = 2f, ArmSlowLaneC = 7.25f;         // |c| of the lanes' middles
+    const float ArmIsle0 = 3.7f, ArmIsle1 = 4.9f;                 // |c| of the dividers
+    const float ArmCarLaneC = 2f, ArmSlowLaneC = (ArmIsle1 + XHw) / 2f;         // |c| of the lanes' middles
     const float IsleH = .2f, IsleRim = .15f, IsleBand = .5f;   // kerb height, its top's width, a nose band's length
     const int IsleBands = 4;                                    // painted bands at each end
     const float IsleNear = 23.5f, IsleFar = 110f;               // u of the dividers' ends
@@ -140,10 +140,9 @@ public static partial class CampusAvenueBuilder
     // A stadium (both ends round) from tip u0 to tip u1, centred on c = cm, radius r, as (u, c) points going round.
     // Points on the straight sides at every band edge near the tips, so the painted bands meet the plain kerb there;
     // us = each point's u. The same number of points for any r, so two of them line up (the kerb top's ring).
-    static List<Vector2> Stadium(float u0, float u1, float cm, float r, out List<float> us)
+    static List<Vector2> Stadium(float u0, float u1, float cm, float r, out List<float> us, float r0 = (ArmIsle1 - ArmIsle0) / 2f)
     {
         const int arc = 12;
-        float r0 = (ArmIsle1 - ArmIsle0) / 2f;   // the outer radius: the ends' centres stay put for the inner ring
         var pts = new List<Vector2>();
         var sides = new List<float>();
         for (int k = 1; k <= IsleBands; k++) sides.Add(u0 + k * IsleBand);

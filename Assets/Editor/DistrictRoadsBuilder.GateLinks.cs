@@ -3,26 +3,34 @@ using UnityEngine;
 
 public static partial class DistrictRoadsBuilder
 {
-    // Keep the gate junction and both car parks where they are. To the west
-    // meet 文學路 on its existing axis. To the east join 186巷 before 富農路,
-    // clear of the diagonal 大學路 crossing, then continue to the boundary.
-    const float GateTaperX = -137f, GateMergeX = 149f;
-    static float Taper(float x, bool east) => Mathf.SmoothStep(0, 1, east
-        ? Mathf.InverseLerp(ParkEX, GateMergeX, x)
-        : Mathf.InverseLerp(MidX, GateTaperX, x));
+    const float LaneWalkStart = 149f;
+    const float TurnRadius = 7.6f, TurnKerb = TurnRadius + .2f, TurnWalk = TurnKerb + 4f;
+    // The east lot ends on its own axis. Leave a strip of woodland between
+    // its walk and the separate 186巷 carriageway to the south.
+    static bool InGateLink(Vector2 p) =>
+        Vector2.Distance(p, new Vector2(ParkEX, GateZ)) < TurnWalk + .7f ||
+        p.y < Lane186Z + (p.x >= LaneWalkStart - 1f ? 7.5f : 5.3f);
 
-    internal static float GateWestLane(float x, int direction)
+    static void EastTurnaround(MB deck, MB paint)
     {
-        float t = Taper(x, false);
-        return Mathf.Lerp(GateZ, WenxueZ, t) - direction * Mathf.Lerp(2.8f, 2f, t);
-    }
+        const int segments = 36;
+        Vector2 Point(int i, float radius)
+        {
+            float angle = Mathf.PI * (i / (float)segments - .5f);
+            return new(ParkEX + radius * Mathf.Cos(angle), GateZ + radius * Mathf.Sin(angle));
+        }
 
-    static float EastCentre(float t) => Mathf.Lerp(GateZ, Lane186Z, t);
-    static float EastWidth(float t) => Mathf.Lerp(7.6f, 3.5f, t);
-    static bool InGateLink(Vector2 p)
-    {
-        float t = Taper(p.x, true);
-        return Mathf.Abs(p.y - EastCentre(t)) < EastWidth(t) + 5f;
+        var apron = new List<Vector2>(segments + 1);
+        for (int i = 0; i <= segments; i++) apron.Add(Point(i, TurnRadius));
+        deck.Prism(asphalt, apron, 0, RoadY);
+        for (int i = 0; i < segments; i++)
+        {
+            List<Vector2> Band(float inner, float outer) => new()
+                { Point(i, inner), Point(i + 1, inner), Point(i + 1, outer), Point(i, outer) };
+            deck.Prism(curb, Band(TurnRadius, TurnKerb), 0, KerbH);
+            deck.Prism(slabs, Band(TurnKerb, TurnWalk), 0, WalkH);
+            paint.Prism(yellow, Band(TurnRadius - .26f, TurnRadius - .14f), PaintY1, PaintY1);
+        }
     }
 
     static void GateLinks(Transform roads)
@@ -30,57 +38,9 @@ public static partial class DistrictRoadsBuilder
         var deck = new MB();
         var paint = new MB();
         const float laneEdge = Lane186Z + 3.5f;
-        void Link(bool east)
-        {
-            float start = east ? ParkEX : MidX, end = east ? GateMergeX : GateTaperX;
-            float axis(float t) => east ? EastCentre(t) : Mathf.Lerp(GateZ, WenxueZ, t);
-            float width(float t) => east ? EastWidth(t) : Mathf.Lerp(7.6f, 4f, t);
-            int n = Mathf.CeilToInt(Mathf.Abs(end-start));
-            float run = 0;
-            for (int i = 0; i < n; i++)
-            {
-                float a = Mathf.Lerp(start,end,i/(float)n), b = Mathf.Lerp(start,end,(i+1)/(float)n);
-                float ta = Taper(a,east), tb = Taper(b,east);
-                float za = axis(ta), zb = axis(tb), wa = width(ta), wb = width(tb);
-                void Strip(Material mat, float l, float r, float u, float v, float height)
-                {
-                    if (east)
-                    {
-                        l = Mathf.Max(l,laneEdge); r = Mathf.Max(r,laneEdge);
-                        u = Mathf.Max(u,laneEdge); v = Mathf.Max(v,laneEdge);
-                    }
-                    if (Mathf.Abs(l-r)+Mathf.Abs(u-v)<.0001f) return;
-                    deck.Prism(mat,new List<Vector2>{new(a,l),new(a,r),new(b,v),new(b,u)},0,height);
-                }
-                Strip(asphalt,za-wa,za+wa,zb-wb,zb+wb,RoadY);
-                foreach (int side in new[]{-1,1})
-                {
-                    if (!east && side < 0 && a > MidX - 3f) continue; // keep the lane to 公園路北 open
-                    float ea=za+side*wa, eb=zb+side*wb;
-                    float sa=ea+side*Mathf.Lerp(4.2f,3.25f,ta), sb=eb+side*Mathf.Lerp(4.2f,3.25f,tb);
-                    Strip(curb,ea,ea+side*.2f,eb,eb+side*.2f,KerbH);
-                    Strip(slabs,ea+side*.2f,sa,eb+side*.2f,sb,WalkH);
-                }
-                // Measure the paint along the bend so every dash is four metres long.
-                float length = Vector2.Distance(new(a,za), new(b,zb));
-                float phase = (run + (east ? ParkEX-68.5f : 0f)) % DashStep;
-                float from = phase < DashLen ? 0f : DashStep-phase;
-                float to = Mathf.Min(length, from + (phase < DashLen ? DashLen-phase : DashLen));
-                if (to>from)
-                {
-                    Vector3 P(float d,float side) => new(Mathf.Lerp(a,b,d/length),PaintY1,Mathf.Lerp(za,zb,d/length)+side);
-                    paint.Poly(yellow,new[]{P(from,-.06f),P(from,.06f),P(to,.06f),P(to,-.06f)},Vector3.up);
-                }
-                run+=length;
-            }
-        }
-        Link(false);
-        Link(true);
-        // Close the old sidewalk notch on the north side of the west approach.
-        Rect(deck,curb,MidX,MidX+3f,GateZ+7.6f,GateZ+7.8f,0,KerbH,null);
-        Rect(deck,slabs,MidX,MidX+3f,GateZ+7.8f,GateZ+11.8f,0,WalkH,null);
-        // Join the north walk to 富農路. Keep the south edge open where 186巷 merges.
-        foreach (var (a,b) in new[] { (GateMergeX,FunongX-11.25f), (FunongX+11.25f,BoundE) })
+        EastTurnaround(deck, paint);
+        // Keep the 186巷 walks and stop lines on both approaches to 富農路.
+        foreach (var (a,b) in new[] { (LaneWalkStart,FunongX-11.25f), (FunongX+11.25f,BoundE) })
         foreach (int side in new[] { -1, 1 })
         {
             float z = Lane186Z + side*3.5f;

@@ -228,9 +228,8 @@ public static partial class ShennongRoadBuilder
         catch (Exception e) { EditorUtility.DisplayDialog("神農路街廓", e.Message, "OK"); throw; }
     }
 
-    // Redraws only DaxueRoad_Sec1/GuideLines and DaxueRoad_Sec1/RoundaboutMarkings inside the existing prefab;
-    // nothing else in the prefab or the scene changes.
-    [MenuItem("Tools/神農路/重畫大學路口導引線與圓環標線")]
+    // The gate roundabout now belongs to CampusAvenueMarkings. Keep the old template inactive.
+    [MenuItem("Tools/神農路/重畫大學路口導引線")]
     static void MarkingsMenu()
     {
         try
@@ -238,22 +237,22 @@ public static partial class ShennongRoadBuilder
             if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
             LoadAssets();
             var root = PrefabUtility.LoadPrefabContents(PrefabPath);
-            int guide, ring;
+            int guide;
             try
             {
                 var daxue = root.transform.Find("DaxueRoad_Sec1") ?? throw new Exception(PrefabPath + " 裡找不到 DaxueRoad_Sec1，請先執行「建立圓環到三興路的街廓」。");
                 var oldMeshes = new List<Mesh>();
-                foreach (var name in new[] { GuideGroup, RoundaboutGroup })
+                var old = daxue.Find(GuideGroup);
+                if (old)
                 {
-                    var old = daxue.Find(name);
-                    if (!old) continue;
                     oldMeshes.AddRange(old.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh)
                         .Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath));
                     Object.DestroyImmediate(old.gameObject);
                 }
                 meshes.Clear();
                 guide = BuildDaxueGuideLines(daxue);
-                ring = BuildRoundaboutMarkings(daxue);
+                var legacy = daxue.Find(RoundaboutGroup);
+                if (legacy) legacy.gameObject.SetActive(false);
                 foreach (var m in oldMeshes.Distinct())
                 {
                     AssetDatabase.RemoveObjectFromAsset(m);
@@ -265,9 +264,9 @@ public static partial class ShennongRoadBuilder
                 if (!ok) throw new Exception("Prefab 存檔失敗：" + PrefabPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); meshes.Clear(); }
-            Debug.Log($"大學路口導引線 {guide} 段、圓環標線 {ring} 件完成（{PrefabPath} → DaxueRoad_Sec1/{GuideGroup}、{RoundaboutGroup}）");
+            Debug.Log($"大學路口導引線 {guide} 段完成（{PrefabPath} → DaxueRoad_Sec1/{GuideGroup}）");
         }
-        catch (Exception e) { EditorUtility.DisplayDialog("大學路口與圓環標線", e.Message, "OK"); throw; }
+        catch (Exception e) { EditorUtility.DisplayDialog("大學路口導引線", e.Message, "OK"); throw; }
     }
 
     public static string Build()

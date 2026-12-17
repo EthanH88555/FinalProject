@@ -20,7 +20,7 @@ public static partial class DistrictRoadsBuilder
         trees += Woods(g, "樹林_西北", -161.5f, -111.5f, 124f, 230f, 45, true);
         trees += PlantParkSideTrees(g.Find("樹林_西北"));
         Field(g, "農地_西北_1", -161.5f, -111.5f, 94.8f, 114.5f, true, crop, 1f, .55f, .35f);
-        Field(g, "農地_西北_2", -161.5f, GateTaperX, 85f, 92.8f, true, crop, 1f, .55f, .3f);
+        Field(g, "農地_西北_2", -161.5f, -111.5f, 66f, 92.8f, true, crop, 1f, .55f, .3f);
         Field(g, "農地_西_1", -161.5f, -111.5f, 30f, 57.5f, true, fieldSoilDark, .9f, .45f, .16f);
         Field(g, "農地_西_2", -161.5f, -111.5f, 0f, 28f, true, fieldSoilDark, .9f, .45f, .16f);
         Field(g, "農地_西_3", -161.5f, -111.5f, -28.5f, -2f, true, cropDry, 1f, .5f, .25f);

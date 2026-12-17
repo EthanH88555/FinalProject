@@ -91,14 +91,7 @@ public static partial class TrafficBuilder
                             // 大學路's two middle lanes (between the islands): no scooters, they keep to the side lanes (小組決定 2026/12/10)
                             noScooter = r.Name == "大學路" && li == 0,
                         };
-                        var line = Line(p0, p1, 4f);
-                        if (r.Name == "校門路口橫向道路")
-                            for (int j = 0; j < line.Count; j++)
-                            {
-                                float x = line[j].x;
-                                line[j] = new Vector3(x, .02f, DistrictRoadsBuilder.GateWestLane(x, dir));
-                            }
-                        SetLine(sg, line);
+                        SetLine(sg, Line(p0, p1, 4f));
                         ids[li] = segs.Count; segs.Add(sg);
                     }
                     if (from != null) from.Out[(r, fromSide)] = ids;

@@ -449,11 +449,11 @@ public static partial class ShennongShopsBuilder
         park.Mb.Box(concrete, 0f, 0f, 0f, park.L, Walk, park.D);
         Finish(park, Walk);
         if (treePf)
-            foreach (var (tx, tz) in new[] { (-20f, 61f), (-26.5f, 64f), (-32.5f, 60.5f), (-21f, 67.5f), (-31f, 67.5f) })
+            foreach (var (tx, tz) in new[] { (-19.3f, 64.4f), (-29.3f, 64.4f), (-33f, 65.8f), (-21f, 67.5f), (-31f, 67.5f) })
                 Place(treePf, g, new Vector3(tx, Walk, tz), R(0f, 360f), R(1f, 1.2f));
         if (benchPf)
         {
-            Place(benchPf, g, new Vector3(-23.5f, Walk, 59.2f), 90f, 1f);
+            Place(benchPf, g, new Vector3(-23.5f, Walk, 65.4f), 90f, 1f);
             Place(benchPf, g, new Vector3(-26.5f, Walk, 68f), 90f, 1f);
         }
     }
@@ -477,7 +477,6 @@ public static partial class ShennongShopsBuilder
         hedge = Mat("Shop_Hedge", C(0x2F5427), .1f);
         lotAsphalt = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Asphalt.mat") ?? throw new Exception("找不到 Assets/Materials/Asphalt.mat");
         lineWhite = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/LineWhite.mat") ?? throw new Exception("找不到 Assets/Materials/LineWhite.mat");
-        lineYellow = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/LineYellow.mat") ?? throw new Exception("找不到 Assets/Materials/LineYellow.mat");
         crossCurb = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Curb.mat") ?? throw new Exception("找不到 Assets/Materials/Curb.mat");
         // the same slabs as the cross street's sidewalks in CCU_Gate_Additions
         const string slabs = "Assets/CCU_Gate_Additions/EntranceRefit/Materials/Gray_Stone_Slabs.mat";
@@ -549,7 +548,7 @@ public static partial class ShennongShopsBuilder
         GroundRect(g, "樹林草地", parkLawn, LotE, -38f, 120f, HedgeN);
         // dirt strip between the hedge and the car park, and the strip west of the car park
         GroundRect(g, "泥土路", parkSoil, W4West, LotE, LotN, HedgeN);
-        GroundRect(g, "泥土路", parkSoil, W4West, LotW, LotS, LotN);
+        GroundRect(g, "泥土路", parkSoil, W4West, LotW, DistrictRoadsBuilder.FarmLaneEnd, LotN);
 
         // ── the round paved circle in the plaza, benches around it ──
         {
@@ -591,11 +590,13 @@ public static partial class ShennongShopsBuilder
         BuildW4CrossStreet(g);
         BuildW4CarPark(g);
         BuildW4Trees(g);
+        rng = new System.Random(20261216);  // keep frontage colours and parked vehicles independent of the park
+        BuildYunongFirstStreet(Group("裕農一街", g));
     }
 
     // The gate junction's cross street (CCU_Gate_Additions/Garden_Paving_And_New_Signal_Junction) stops at x -65; on the
     // aerial it runs on west to the car park's west aisle. Same cross-section: asphalt z 74.5 .. 88.5 (centre 81.5),
-    // kerbs z 73.7 .. 73.9 and 89.1 .. 89.3 (0.16 high), 4 m slab sidewalks, yellow 4/6 m centre dashes.
+    // kerbs z 73.7 .. 73.9 and 89.1 .. 89.3 (0.16 high), 4 m slab sidewalks. The painted centre line ends before the exit ramp.
     // Here the asphalt runs kerb to kerb (73.9 .. 89.1); the gate area left a 0.6 m strip of bare ground between its
     // asphalt and kerbs, which is filled along its length too (x 13 .. 65 on both sides of Shennong Rd).
     const float CrossW = -97f;                                     // west end: the car park's west aisle, x -97 .. -91
@@ -628,7 +629,7 @@ public static partial class ShennongShopsBuilder
         GroundRect(st, "橫向道路_人行道", crossSlabs, CrossW, joinX, CrossS - CrossKerb - CrossWalk, CrossS - CrossKerb);
         GroundRect(st, "橫向道路_路緣石", crossCurb, entryE, joinX, CrossN, CrossN + CrossKerb, CrossKerbH);
         GroundRect(st, "橫向道路_路緣石", crossCurb, CrossW, joinX, CrossS - CrossKerb, CrossS, CrossKerbH);
-        // (no kerb across the west end: the street carries on to the lane west of the car park, see DistrictRoadsBuilder)
+        // The apron continues to the parking wall at x -102.5.
 
         // entrance: asphalt rising from the street (y .022 at the kerb line) to the car park (y .15 at z 93.3)
         {
@@ -641,13 +642,25 @@ public static partial class ShennongShopsBuilder
             Solid(st, "停車場入口", mb);
         }
 
-        // yellow centre dashes carried on from the gate area's (centres at x ±20.5, ±30.5 … ±60.5), short of the entrance
-        {
-            var mb = new MB();
-            for (float x = -70.5f; x - 2f >= CrossW + 12f; x -= 10f)
-                Paint(mb, lineYellow, new(x + 2f, 81.5f), new(x - 2f, 81.5f), .12f, .046f);
-            Solid(st, "橫向道路_中線", mb, false);
-        }
+        Solid(st, "橫向道路_中線", W4TrafficPaint(), false);
+    }
+
+    // The aerial shows two opposing arrows between the car park exit and Shennong Rd.
+    // The three arrows inside the car park follow the one-way drive around the stalls.
+    static MB W4TrafficPaint()
+    {
+        var mb = new MB();
+        const float roadY = CrossRoadY + .012f, lotY = Walk + .008f;
+        const float centre = (CrossS + CrossN) / 2f;
+        for (float x = -20.5f; x >= -40.5f; x -= 10f)
+            Paint(mb, lineWhite, new(x - 2f, centre), new(x + 2f, centre), .16f, roadY);
+
+        ParkingArrow(mb, new(-28.125f, centre + 2.8f), Vector2.left, roadY);
+        ParkingArrow(mb, new(-32.875f, centre - 2.8f), Vector2.right, roadY);
+        ParkingArrow(mb, new(-94f, 100f), Vector2.up, lotY);
+        ParkingArrow(mb, new(-64f, 116.25f), Vector2.right, lotY, true);
+        ParkingArrow(mb, new(-53.15f, 101f), Vector2.down, lotY);
+        return mb;
     }
 
     static void BuildW4CarPark(Transform g)
@@ -701,11 +714,16 @@ public static partial class ShennongShopsBuilder
 
         // exit ramp from the east aisle down over the sidewalk and kerb to the cross street (asphalt z .. 89.1, y .022)
         var rm = new MB();
-        Vector3 a0 = new(aisleE, .02f, 87.6f), a1 = new(LotE, .02f, 87.6f), b0 = new(aisleE, .165f, 89.35f), b1 = new(LotE, .165f, 89.35f);
+        // Let the slope clear the kerb before meeting the level sidewalk.
+        Vector3 a0 = new(aisleE, CrossRoadY, 85.7f), a1 = new(LotE, CrossRoadY, 85.7f);
+        Vector3 b0 = new(aisleE, .165f, CrossN), b1 = new(LotE, .165f, CrossN);
+        rm.QuadFacing(concrete, b0, new(aisleE, .165f, 89.35f), new(LotE, .165f, 89.35f), b1, Vector3.up);
+        rm.QuadFacing(concrete, new(aisleE, .165f, 89.35f), new(aisleE, Walk, 91.35f),
+            new(LotE, Walk, 91.35f), new(LotE, .165f, 89.35f), Vector3.up);
         rm.QuadFacing(concrete, a0, b0, b1, a1, Vector3.up);
-        rm.QuadFacing(concrete, b0, b1, new Vector3(LotE, 0f, 89.35f), new Vector3(aisleE, 0f, 89.35f), Vector3.forward);
-        rm.TriFacing(concrete, a0, b0, new Vector3(aisleE, 0f, 89.35f), Vector3.left);
-        rm.TriFacing(concrete, a1, b1, new Vector3(LotE, 0f, 89.35f), Vector3.right);
+        rm.QuadFacing(concrete, b0, b1, new Vector3(LotE, 0f, CrossN), new Vector3(aisleE, 0f, CrossN), Vector3.forward);
+        rm.TriFacing(concrete, a0, b0, new Vector3(aisleE, 0f, CrossN), Vector3.left);
+        rm.TriFacing(concrete, a1, b1, new Vector3(LotE, 0f, CrossN), Vector3.right);
         Solid(lot, "停車場出口坡道", rm);
     }
 

@@ -59,6 +59,19 @@ public static partial class CampusAvenueBuilder
                 y0 = y0, h = y1 - y0, east = Mathf.Abs(Vector2.Dot(d, forward)) > .9f,
             });
         }
+        // Keep the inner kerb at its surveyed position. Give the outer 0.7 m
+        // to the cycle track without disturbing building entrances or parking.
+        for (int i=0; i<strips.Count; i++)
+        {
+            var strip=strips[i];
+            var road=strip.east ? EngEast : EngSouth;
+            var local=eng.InverseTransformPoint(new Vector3(strip.c.x,0,strip.c.y));
+            float side=Mathf.Sign(Vector2.Dot(new Vector2(local.x,local.z)-road.o,road.N));
+            var n=eng.TransformDirection(new Vector3(road.N.x,0,road.N.y));
+            strip.c-=side*.35f*new Vector2(n.x,n.z);
+            strip.r-=.35f;
+            strips[i]=strip;
+        }
         // the same order every time (the shrubs' and trees' random numbers follow it)
         return strips.OrderBy(s => s.east ? 0 : 1).ThenBy(s => Mathf.Round(s.c.x * 10f)).ThenBy(s => Mathf.Round(s.c.y * 10f)).ToList();
     }

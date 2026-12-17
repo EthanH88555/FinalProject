@@ -430,6 +430,8 @@ public static partial class ShennongRoadBuilder
     static int BuildRoundaboutMarkings(Transform daxue)
     {
         var g = Group(RoundaboutGroup, daxue);
+        // CampusAvenueBuilder now paints the widened roundabout. Retain the old group as a template.
+        g.gameObject.SetActive(false);
         int n = 0;
         Vector2 c = RbCentre;
         float rLine = RbApron + .15f, a = RbSplitAngle * Mathf.Deg2Rad;

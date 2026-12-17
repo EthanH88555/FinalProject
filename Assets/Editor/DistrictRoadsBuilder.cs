@@ -144,6 +144,7 @@ public static partial class DistrictRoadsBuilder
             foreach (var r in roads) lights += BuildRoad(r.Local ? rl : rg, r, roads);
             BuildSpecialPieces(rg);
             GateLinks(rg);
+            BuildWenxueSignals(rg);
             BuildCorners(rg, roads);
             BuildBends(rg, roads);
             BuildDaxueExt(root.transform, roads, ref trees);
@@ -161,6 +162,7 @@ public static partial class DistrictRoadsBuilder
 
     const float YunongX = -173f, MidX = -106.3f, ParkWX = -96.7f, ParkEX = 96.7f, Gy1X = 103.5f, FunongX = 172.6f;
     const float BZ = -71f, CZ = -189.5f, SZ = -240.5f, GateZ = 81.5f;
+    internal const float FarmLaneEnd = 120.5f;
     const float WenxueZ = 77f, Yunong1Z = 61.6f, Lane186Z = 60.2f, Funong1Z = -9.4f, RuifengZ = -129.1f, ZhengyiZ = -160.1f;
 
     static List<Road> Roads() => new List<Road>
@@ -190,7 +192,7 @@ public static partial class DistrictRoadsBuilder
         // other streets
         new Road { Name = "瑞豐路", C = RuifengZ, Hw = 6f, A = BoundW, B = ParkWX, BarrierA = true, Lanes = new[] { 3f }, Crosswalks = true, Lights = true },
         new Road { Name = "正義路", C = ZhengyiZ, Hw = 6f, A = ParkEX, B = BoundE, BarrierB = true, Lanes = new[] { 3f }, Crosswalks = true, Lights = true },
-        new Road { Name = "文學路_路口段", C = WenxueZ, Hw = 4f, A = BoundW2, B = GateTaperX, BarrierA = true, JoinB = true, Crosswalks = true },
+        new Road { Name = "文學路_路口段", C = WenxueZ, Hw = 4f, A = BoundW2, B = YunongX, BarrierA = true, JoinB = true, Crosswalks = true },
         // Shengxue Rd and Shengxue 1st St (west of Yunong Rd): the N–S legs here, the legs along / across Daxue Rd in
         // its frame; the bends between them are BuildBends
         new Road { Name = "升學路_南北段", NS = true, C = SxLuBend.x, Hw = 4f, A = WenxueZ - 4f, B = SxLuBend.y - 3f, JoinB = true, Crosswalks = true },
@@ -201,16 +203,16 @@ public static partial class DistrictRoadsBuilder
         new Road { Name = "富農一街_路口段", C = Funong1Z, Hw = 4f, A = FunongX, B = BoundE, BarrierB = true, Crosswalks = true },
         // no sidewalks on 神農一街／二街 (street view): asphalt out to |z| 7.6 like Road/Asphalt_CrossWest in the scene
         new Road { Name = "神農二街_延伸", Kind = Kind.Lane, C = 0f, Hw = 7.6f, A = MidX, B = -100f, JoinB = true },
-        new Road { Name = "校門路口橫向道路_西段延伸", C = GateZ, Hw = 7.6f, KerbW = .2f, WalkW = 4f, A = MidX, B = -97f, JoinB = true,
+        new Road { Name = "校門路口橫向道路_西段延伸", C = GateZ, Hw = 7.6f, KerbW = .2f, WalkW = 4f, A = -102.5f, B = -97f, JoinB = true, JoinA = true,
                    Centre = false, Edge = false },
         new Road { Name = "校門路口橫向道路_東段延伸", C = GateZ, Hw = 7.6f, KerbW = .2f, WalkW = 4f, A = 65f, B = ParkEX, JoinA = true, JoinB = true,
                    Centre = false, Edge = false, YellowDash = 68.5f },
 
         // narrow lanes: asphalt only
-        new Road { Name = "巷道_裕農路與神農路之間", NS = true, Kind = Kind.Lane, C = MidX, Hw = 3f, A = BZ, B = 93.3f },
+        new Road { Name = "巷道_裕農路與神農路之間", NS = true, Kind = Kind.Lane, C = MidX, Hw = 3f, A = BZ, B = FarmLaneEnd },
         new Road { Name = "公園一街_南北段", NS = true, Kind = Kind.Lane, C = Gy1X, Hw = 3.5f, A = BZ, B = Lane186Z },
         new Road { Name = "神農路186巷_公園一街", Kind = Kind.Lane, C = Lane186Z, Hw = 3.5f, A = 16.5f, B = BoundE, JoinA = true },
-        new Road { Name = "裕農一街", Kind = Kind.Lane, C = Yunong1Z, Hw = 3f, A = YunongX, B = -36f },
+        new Road { Name = "裕農一街", Kind = Kind.Lane, C = Yunong1Z, Hw = 3f, A = YunongX, B = -42f },
     };
 
     // the gate street's stone slabs (same UVs as the gate area: world metres, z shifted 34.5 m)

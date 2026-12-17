@@ -297,6 +297,7 @@ public static partial class ShennongShopsBuilder
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
             LoadAssets();
+            font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontAssetPath) ?? throw new Exception("找不到 " + FontAssetPath);
             rng = new System.Random(20261130);
             meshes.Clear();
             const string name = "W4_校門路口到大學路_西側廣場";
@@ -479,7 +480,7 @@ public static partial class ShennongShopsBuilder
     static readonly Vector2 Circle = new(-28.6f, 129.8f);         // the round paved circle in the plaza
     const float CircleR = 6.8f;
 
-    static Material parkLawn, parkSoil, plazaPaving, lotGravel, hedge, lotAsphalt, lineWhite, lineYellow, crossSlabs, crossCurb;
+    static Material parkLawn, parkSoil, plazaPaving, lotGravel, hedge, lotAsphalt, lineWhite, crossSlabs, crossCurb;
 
     // ───────────────────────── P1: 林清江紀念公園, the Shennong Rd side (B → the arcade) ─────────────────────────
     // After Google street view (2024-02): the lawn and its random trees come from DistrictRoadsBuilder (公園_林清江紀念公園,
@@ -506,4 +507,21 @@ public static partial class ShennongShopsBuilder
 
     static Material linRed, linPaving, linSignRed, playBlue, playOrange, playGreen, playRed, playYellow, playTerracotta, seatWood, parkLampGreen;
 
+    static void ParkingArrow(MB mb, Vector2 start, Vector2 forward, float height, bool bend = false)
+    {
+        var right = new Vector2(forward.y, -forward.x);
+        var end = start + forward * 3.1f;
+        Paint(mb, lineWhite, start, end, .30f, height);
+        if (bend)
+        {
+            var turn = end + forward * .85f + right * .85f;
+            Paint(mb, lineWhite, end - forward * .06f, turn, .30f, height);
+            forward = (turn - end).normalized;
+            right = new Vector2(forward.y, -forward.x);
+            end = turn;
+        }
+        Vector3 P(Vector2 p) => new(p.x, height, p.y);
+        mb.TriFacing(lineWhite, P(end - right * .63f), P(end + right * .63f),
+                     P(end + forward * 1.65f), Vector3.up);
+    }
 }

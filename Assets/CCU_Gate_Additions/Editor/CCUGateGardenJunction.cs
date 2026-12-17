@@ -56,7 +56,9 @@ public static class CCUGateGardenJunction
             }
             Box(detail,"Main_Stop_Line",new Vector3(side>0?-5:5,.04f,116+side*12),new Vector3(8,.012f,.3f),white,false);
             Box(detail,"Cross_Stop_Line",new Vector3(side*16,.04f,116+(side>0?3.5f:-3.5f)),new Vector3(.3f,.012f,6),white,false);
-            for(float x=20.5f;x+2f<=63.5f;x+=10)Box(detail,"Cross_Centre_Dash",new Vector3(side*x,.04f,116),new Vector3(4,.012f,.12f),yellow,false); // 4 m dash, 6 m gap
+            // The west approach is painted by ShennongShopsBuilder.W4TrafficPaint.
+            if(side>0)
+                for(float x=20.5f;x+2f<=63.5f;x+=10)Box(detail,"Cross_Centre_Dash",new Vector3(x,.04f,116),new Vector3(4,.012f,.12f),yellow,false); // 4 m dash, 6 m gap
         }
         // Tile surfaces follow the circular garden and connect to both covered exits.
         Ring(detail,"Garden_Inner_Pedestrian_Ring",0,148,9.5f,10,11,11.5f,.15f,tile,true);

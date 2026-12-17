@@ -169,9 +169,9 @@ public static partial class DistrictRoadsBuilder
             }
 
         // crosswalks: 4 m long in front of the crossing street's sidewalk, bars 0.45 m every 0.85 m; stop line 1 m behind
-        void CrosswalkAt(float near, int arm)   // near: along-distance of the crosswalk's junction side; arm: which way the arm runs
+        void CrosswalkAt(float near, int arm, float extraWidth = 0f)   // near: along-distance of the crosswalk's junction side; arm: which way the arm runs
         {
-            int bars = Mathf.FloorToInt(2f * (r.Hw - .6f) / .85f) + 1;
+            int bars = Mathf.FloorToInt(2f * (r.Hw + extraWidth - .6f) / .85f) + 1;
             float first = -(bars - 1) * .85f / 2f;
             for (int i = 0; i < bars; i++)
                 RRect(mb, r, white, near, near + arm * 4f, first + i * .85f - .225f, first + i * .85f + .225f, PaintY0, PaintY1, null);
@@ -187,7 +187,11 @@ public static partial class DistrictRoadsBuilder
             foreach (int arm in new[] { -1, 1 })
             {
                 float stop = StopDist(r, p), len = ArmLen(r, p, arm);
-                if (Crosswalk(r, p)) { if (len > p.Hw + 6.5f) CrosswalkAt(p.C + arm * (p.Hw + .75f), arm); }
+                if (Crosswalk(r, p))
+                {
+                    if (len > stop + .75f)
+                        CrosswalkAt(p.C + arm * (stop - 5f), arm, IsWenxueJunction(r, p) && r.NS ? 2.1f : 0f);
+                }
                 else if (len > stop + 1.4f) StopLine(p.C + arm * (stop + .4f), arm);
                 // arrows: 2 m behind the stop line, for the ways the traffic coming in on this arm can go
                 if (len < stop + 7.5f + 1f) continue;
@@ -208,7 +212,9 @@ public static partial class DistrictRoadsBuilder
 
     // how far a street keeps out from the junction: the stop line's junction-side edge
     // (crosswalk: 1 m behind it; otherwise just past the crossing street's sidewalk)
-    static float StopDist(Road r, Road p) => Crosswalk(r, p) ? p.Hw + 5.75f : p.Outer + .5f;
+    static float StopDist(Road r, Road p) =>
+        IsWenxueJunction(r, p) ? WenxueCrossing(r.NS) + 5f :
+        Crosswalk(r, p) ? p.Hw + 5.75f : p.Outer + .5f;
     // how far r runs on past p's centre line on side a, and whether that is a real arm (more than a stub)
     static float ArmLen(Road r, Road p, int a) => a > 0 ? r.B - p.C : p.C - r.A;
     static bool HasArm(Road r, Road p, int a) => ArmLen(r, p, a) > p.Hw + 4f;
@@ -338,9 +344,9 @@ public static partial class DistrictRoadsBuilder
         var g = Group("接合處", parent);
         var mb = new MB();
         // the lane west of the car park runs on north as the plaza block's dirt road (x -110 .. -104.7, raised 0.15 from
-        // z 93.3): a ramp up to it
+        // the end of the asphalt): a ramp up to it
         {
-            float x0 = -109.3f, x1 = -104.7f, z0 = 90.3f, z1 = 93.3f;
+            float x0 = -109.3f, x1 = -104.7f, z0 = FarmLaneEnd - 3f, z1 = FarmLaneEnd;
             Vector3 a0 = new(x0, RoadY, z0), a1 = new(x1, RoadY, z0), b0 = new(x0, WalkH, z1), b1 = new(x1, WalkH, z1);
             mb.Poly(asphalt, new[] { a0, b0, b1, a1 }, new Vector3(0f, z1 - z0, -(WalkH - RoadY)).normalized);
             mb.Poly(asphalt, new[] { a0, new Vector3(x0, 0f, z0), new Vector3(x0, 0f, z1), b0 }, Vector3.left);

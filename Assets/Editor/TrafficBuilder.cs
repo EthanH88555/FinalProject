@@ -157,8 +157,8 @@ public static partial class TrafficBuilder
                    Hw = 6f, Crosswalks = true },
         new Road { Name = "文學路", A = new Vector2(-300f, 77f), B = new Vector2(-173f, 77f), Lanes = new[] { 2f }, Speed = 8.3f, Hw = 4f,
                    Crosswalks = true, EndA = End.Sink },
-        new Road { Name = "校門路口橫向道路", A = new Vector2(-173f, 77f), B = new Vector2(0f, 81.5f), Lanes = new[] { 2f }, Speed = 8.3f,
-                   Hw = 4f, Crosswalks = true },
+        new Road { Name = "校門路口橫向道路", A = new Vector2(-92f, 81.5f), B = new Vector2(0f, 81.5f), Lanes = new[] { 2.8f }, Speed = 6f,
+                   Hw = 7.6f, Crosswalks = true, EndA = End.UTurn },
         new Road { Name = "神農二街", A = new Vector2(-94f, 0f), B = new Vector2(0f, 0f), Lanes = new[] { 2f }, Speed = 6.9f, Hw = 4f, EndA = End.UTurn },
         new Road { Name = "神農一街", A = new Vector2(0f, 0f), B = new Vector2(94f, 0f), Lanes = new[] { 2f }, Speed = 6.9f, Hw = 4f, EndB = End.UTurn },
     };
@@ -172,6 +172,7 @@ public static partial class TrafficBuilder
     static float Stop(Road r, Node n, int side)
     {
         string j = n.Key;
+        if (j == "Wenxue") return DistrictRoadsBuilder.WenxueCrossing(r.Name == "裕農路") + 5.9f;
         switch (r.Name)
         {
             case "神農路":
@@ -212,15 +213,21 @@ public static partial class TrafficBuilder
         if (Near(p, 0f, DW(XpOnShennong, 11f).y)) return "Daxue";
         var west = DW(DistrictRoadsBuilder.ShengxueX, 11f);
         if (Near(p, west.x, west.y)) return "Shengxue";
+        if (Near(p, -173f, 77f)) return "Wenxue";
         if (Near(p, -173f, DW(DaxueYunong, 11f).y)) return "Yunong";
         if (Near(p, 172.6f, DW(DaxueFunong, 11f).y)) return "Funong";
         return $"({p.x:F0},{p.y:F0})";
     }
 
     static bool Near(Vector2 p, float x, float z) => Mathf.Abs(p.x - x) < 2f && Mathf.Abs(p.y - z) < 2f;
-    static bool Signalled(string key) => key == "B" || key == "C" || key == "S" || key == "Daxue" || key == "Yunong" || key == "Shengxue";
+    static bool Signalled(string key) => key == "B" || key == "C" || key == "S" || key == "Daxue" || key == "Yunong" || key == "Shengxue" || key == "Wenxue";
     // the road on the controller's mainRoad phase at a signalled junction (the other roads are its crossStreet)
-    static string MainRoadAt(string key) => key is "Daxue" or "Yunong" or "Shengxue" ? "大學路" : "神農路";
+    static string MainRoadAt(string key) => key switch
+    {
+        "Daxue" or "Yunong" or "Shengxue" => "大學路",
+        "Wenxue" => "裕農路",
+        _ => "神農路"
+    };
 
     // which turns lane `index` of `count` may take coming in on road r at junction n
     static bool Allowed(Node n, Road r, int index, int count, Turn t)

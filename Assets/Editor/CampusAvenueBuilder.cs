@@ -18,12 +18,12 @@ using Object = UnityEngine.Object;
 ///
 /// The avenue was built by the CCU_Gate_Additions / CCU_CampusBridge generators (and several layers of fixes on top).
 /// Nothing of theirs is rebuilt. The superseded painted lines, bike symbols and shelter are switched off while
-/// the gate bicycle direction arrows, speed humps and gate hardware stay. The new markings and shelter are in
+/// the speed humps and gate hardware stay. The new markings and shelter are in
 /// Assets/Prefabs/CampusAvenueMarkings.prefab (meshes in Assets/Road/Meshes/CampusAvenueMarkings_Meshes.asset), one instance
 /// in the scene; running it again rebuilds the prefab.
 ///
 /// The avenue's own frame: origin at the roundabout's centre (14.5, 189.9), `a` along the avenue (20° east of north),
-/// `b` across it (+ = east). Drivable ±7.5 m, bike lanes 7.5–11.5 m on both sides (painted after a night photo by the
+/// `b` across it (+ = east). Drivable ±7.5 m, bike lanes 7.5–12.7 m on both sides (painted after a night photo by the
 /// gate: see GateBikeLanes). The bridge over the lake is 1 m up:
 /// the road climbs from a = 70 to 104, runs level to 200 and comes down by 232; the paint follows it.
 /// </summary>
@@ -40,7 +40,7 @@ public static partial class CampusAvenueBuilder
 
     static readonly Vector2 Origin = new Vector2(14.5f, 189.9f);
     static readonly float Sin = Mathf.Sin(20f * Mathf.Deg2Rad), Cos = Mathf.Cos(20f * Mathf.Deg2Rad);
-    const float HalfRoad = 7.5f, BikeOuter = 11.5f, LaneOff = 3.75f;
+    const float HalfRoad = 7.5f, OriginalEdge = 11.5f, BikeOuter = OriginalEdge + 1.2f, LaneOff = 3.75f;
     const float Start = 32f, End = 567.04f;              // north edge of Campus_Ground_Extension
     const float DashLen = 4f, DashStep = 10f;
 
@@ -56,12 +56,12 @@ public static partial class CampusAvenueBuilder
     // night photo Reference/BD1CE0B1-FCBA-48B4-A267-1E48C59D87DE_1_105_c.jpeg (2026-12-12): short white dashes
     // towards the traffic lanes (1 m paint, 0.5 m gap, as in the photo), a red line along the kerb, bicycle symbols
     // with an arrow, and 自行車專用 in the way in. North of it the solid line of the Street View photos stays.
-    const float GateBikeA0 = 15f, GateBikeA1 = BridgeCw0 - 2.4f, GateRedA0 = 13f;
+    const float GateBikeA0 = 18f, GateBikeA1 = BridgeCw0 - 2.4f, GateRedA0 = 33f;
     const float GateBikeDash = 1f, GateBikeGap = .5f;
     const float BikeLaneC = (HalfRoad + BikeOuter) / 2f;
-    static readonly float[] GateBikeSymbolsNorth = { 15f, 44f };            // where each arrow starts (a)
-    static readonly float[] GateBikeSymbolsSouth = { 68.6f, 32f, 21f };
-    const float GateBikeTextNear = 21f, GateBikeTextStep = 3.3f;           // 用 begins at a 21, 自 farthest
+    static readonly float[] GateBikeSymbolsNorth = { 18f, 44f, 60f };            // where each arrow starts (a)
+    static readonly float[] GateBikeSymbolsSouth = { 66f, 38f, 23f };
+    const float GateBikeTextNear = 23f, GateBikeTextStep = 3.3f;           // 用 begins at a 23, 自 farthest
 
     // the old painted lines on the avenue (switched off, not deleted)
     static readonly HashSet<string> OldMarkings = new HashSet<string>
@@ -146,6 +146,7 @@ public static partial class CampusAvenueBuilder
         {
             if (bridgeOnly && !existing) throw new Exception("需要先建立校園大道 Prefab");
             var markings = new MB();
+            GateRoundabout(root.transform, markings);
             Avenue(markings);
             Crossroad(markings);
             RoundedCrossroad(root.transform);
@@ -188,11 +189,11 @@ public static partial class CampusAvenueBuilder
         const float paintEnd = XCwS0 - 1.6f;
         var cutAll = new List<(float, float)> { (BridgeCw0 - 2.4f, BridgeCw1 + 2.4f) };
         var cutWest = new List<(float, float)>(cutAll) { (SideC - SideHw, SideC + SideHw) };
-        var cutCentre = new List<(float, float)>(cutAll) { (SideC - SideHw, SideC + SideHw) };   // turning into the side road
+        // The median and side road occupy the first part of the centre line.
 
         // double yellow centre line
         foreach (int s in new[] { -1, 1 })
-            foreach (var (lo, hi) in Subtract(Start, paintEnd, cutCentre)) Strip(mb, yellow, lo, hi, s * .08f, s * .23f);
+            foreach (var (lo, hi) in Subtract(SideC + SideHw, paintEnd, cutAll)) Strip(mb, yellow, lo, hi, s * .08f, s * .23f);
         GateBikeLanes(mb);
 
         // Two lanes per direction by the gate, one across the bridge.
@@ -211,7 +212,8 @@ public static partial class CampusAvenueBuilder
 
         // the side road by the gate (to the west): northbound turns left from the inner lane, southbound right from the
         // outer one; the bike lane crosses its mouth
-        Arrows(mb, Start + 1f, 1, straightIn: false, leftIn: true, straightOut: true, rightOut: false);
+        ArrowShape(mb,new(Start+1,2.55f),Vector2.right,false,true,false);
+        ArrowShape(mb,new(Start+1,5.55f),Vector2.right,true,false,false);
         Arrows(mb, SideC + SideHw + 8.6f, -1, straightIn: true, leftIn: false, straightOut: true, rightOut: true);
         BikeCrossing(mb, SideC - SideHw, SideC + SideHw, -HalfRoad - .25f, -BikeOuter + .25f, alongAvenue: true);
 
@@ -283,7 +285,7 @@ public static partial class CampusAvenueBuilder
     // the side road by the gate: double yellow, edge lines and a stop line where it meets the avenue
     static void SideRoad(MB mb)
     {
-        float near = -BikeOuter - 1.4f, far = SideEnd + 1f;
+        float near = -BikeOuter - 9.4f, far = SideEnd + 1f;
         foreach (int h in new[] { -1, 1 }) Rect(mb, yellow, SideC + h * .08f, SideC + h * .23f, far, near);
         foreach (int h in new[] { -1, 1 }) Rect(mb, white, SideC + h * (SideHw - .375f), SideC + h * (SideHw - .225f), far, near);
         // traffic coming out drives east (+b), keeping right: the south half (a < SideC)
@@ -326,7 +328,7 @@ public static partial class CampusAvenueBuilder
             var gaps = s < 0 ? new[] { (SideC - SideHw, SideC + SideHw) } : new (float, float)[0];
             foreach (var (lo, hi) in Subtract(GateBikeA0, GateBikeA1, gaps))
                 for (float a = lo; a + GateBikeDash <= hi + .01f; a += GateBikeDash + GateBikeGap)
-                    Strip(mb, white, a, a + GateBikeDash, s * (HalfRoad - .15f), s * HalfRoad);
+                    SlantedLine(mb, new(a, s * GateDivider(a)), new(a+GateBikeDash, s * GateDivider(a+GateBikeDash)), .15f);
             foreach (var (lo, hi) in Subtract(GateRedA0, GateBikeA1, gaps))
                 Strip(mb, red, lo, hi, s * (BikeOuter - .12f), s * BikeOuter);
         }
@@ -337,7 +339,7 @@ public static partial class CampusAvenueBuilder
     // An arrow and, 0.9 m after it, a bicycle drawn from the side and laid in the lane with its front wheel ahead and
     // its top to the rider's left (as painted at the gate). a0 = the arrow's start; dir +1 northbound in the east lane,
     // -1 southbound in the west lane. 4.6 m long in all.
-    static void BikeSymbol(MB mb, float a0, int dir) => BikeSymbol(mb, new Vector2(a0, dir * BikeLaneC), new Vector2(dir, 0f));
+    static void BikeSymbol(MB mb, float a0, int dir) => BikeSymbol(mb, new Vector2(a0, dir * GateTrackCentre(a0)), new Vector2(dir, 0f));
 
     // the same from `start` (a, b: the arrow's start, in the middle of the lane) in the direction `forward` (a, b)
     static void BikeSymbol(MB mb, Vector2 start, Vector2 forward, bool arrow = true)
@@ -389,10 +391,12 @@ public static partial class CampusAvenueBuilder
     {
         const string text = "自行車專用";
         var group = Child(root, "自行車專用_東側入口");
+        var west = Child(root, "自行車專用_西側入口");
         for (int i = 0; i < text.Length; i++)
         {
             float a = GateBikeTextNear + 1.3f + (text.Length - 1 - i) * GateBikeTextStep;
-            RoadLetter(group, text[i], a, BikeLaneC, 1, new Vector2(2.2f, 1.55f));
+            RoadLetter(group, text[i], a, GateTrackCentre(a), 1, new Vector2(2.2f, 1.55f));
+            RoadLetter(west, text[i], SideC+(i-2)*2.15f, -BikeLaneC, -1, new Vector2(1.85f, 1.55f));
         }
     }
 
@@ -494,7 +498,7 @@ public static partial class CampusAvenueBuilder
         {
             float edge = axis + side*half;
             var west = Box(edge,edge + side*3.5f,-WestLimit,westJoin);
-            var north = Box(northJoin,End,PavingCenter+side*BikeOuter,PavingCenter+side*(BikeOuter+5f));
+            var north = Box(northJoin,End,PavingCenter+side*OriginalEdge,PavingCenter+side*(OriginalEdge+5f));
             foreach (var walk in new[] { west, north })
             {
                 surface.Flat(slab,walk,.15f);
@@ -519,8 +523,8 @@ public static partial class CampusAvenueBuilder
         })
             paving.Flat(brick, new List<Vector2>
             {
-                new(start, PavingCenter - BikeOuter), new(end, PavingCenter - BikeOuter),
-                new(end, PavingCenter + BikeOuter), new(start, PavingCenter + BikeOuter),
+                new(start, PavingCenter - OriginalEdge), new(end, PavingCenter - OriginalEdge),
+                new(end, PavingCenter + OriginalEdge), new(start, PavingCenter + OriginalEdge),
             }, low, high);
         SetMesh(root, "路口北側紅磚鋪面", "CampusCrossroadBrickPaving", paving, collider: true);
 

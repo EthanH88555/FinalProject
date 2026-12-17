@@ -12,33 +12,75 @@ public static partial class CampusAvenueBuilder
     const float BusPlatformNear = -7.16f, BusPlatformFar = -9.12f, BusPlatformHeight = .15f;
     const float ApproachStart = 79f, LandingStart = 232f;
 
+    // The cycle track bends out first. The west stop has a compact hatched nose, the east retains its long chevrons.
+    // TrafficBuilder samples the same bend for the bicycles and their overtaking limit.
+    const float SplitStart = 235f, SplitEnd = 249f;
+    internal const float TrackEdge = -BusPlatformFar + .12f;
+    internal static float BridgeSplitProgress(float a, bool east) => east ? Mathf.InverseLerp(LandingStart, IslandTip, a) :
+        Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(SplitStart,SplitEnd,a));
+
+    static float CycleEdge(float a) => Mathf.Lerp(DeckLane,TrackEdge,BridgeSplitProgress(a,false));
+
+    static void EastApproach(MB mb)
+    {
+        void Line(float a,float b,float c,float d) => SlantedLine(mb,new(a,b),new(c,d),.15f);
+        Line(LandingStart,DeckLane,IslandTip,LandingLane);
+        Line(LandingStart,DeckLane,IslandTip,TrackEdge);
+        for (float a=237;a<IslandTip-.5f;a+=1.3f)
+        {
+            float fraction=(a-LandingStart)/(IslandTip-LandingStart);
+            float inside=Mathf.Lerp(DeckLane,LandingLane,fraction);
+            float w=(TrackEdge-LandingLane)*fraction;
+            Line(a,inside+.07f,a+.67f,inside+w/2);
+            Line(a,inside+w-.08f,a+.67f,inside+w/2);
+        }
+    }
+
+    static void WestApproach(MB mb)
+    {
+        const int side = -1;
+        // One continuous line with shared cross sections, including the two tangent ends.
+        for (float a=SplitStart; a<SplitEnd; a+=1f)
+        {
+            float b0=side*CycleEdge(a), b1=side*CycleEdge(a+1f);
+            mb.Flat(white,new(){new(a,b0-.075f),new(a+1,b1-.075f),new(a+1,b1+.075f),new(a,b0+.075f)});
+        }
+
+        const float end = IslandTip-.22f;
+        const float slope = (TrackEdge-LandingLane)/(end-SplitEnd);
+        Strip(mb,white,SplitEnd,end,side*(TrackEdge-.075f),side*(TrackEdge+.075f));
+        SlantedLine(mb,new(SplitEnd,side*TrackEdge),new(end,side*LandingLane),.15f);
+        Strip(mb,white,end-.075f,end+.075f,side*LandingLane,side*TrackEdge);
+        // Intersect the 45-degree stripes with the sloping inside of the triangle.
+        for (float a=SplitEnd+1f; a<end-.1f; a+=.62f)
+        {
+            float span=(a-SplitEnd)*slope/(1f+slope);
+            SlantedLine(mb,new(a,side*TrackEdge),new(a-span,side*(TrackEdge-span)),.22f);
+        }
+    }
+
     static void BridgeLines(MB mb)
     {
         foreach (int s in new[]{-1,1})
         {
-            void Line(float a,float b,float c,float d) => SlantedLine(mb,new(a,s*b),new(c,s*d),.15f);
-            Strip(mb,white,ApproachStart,LandingStart,s*(DeckLane-.075f),s*(DeckLane+.075f));
-            Strip(mb,white,ApproachStart,LandingStart,s*11.13f,s*11.28f);
-            Strip(mb,red,ApproachStart,LandingStart,s*11.36f,s*11.48f);
-            Line(LandingStart,DeckLane,IslandTip,LandingLane);
-            Line(LandingStart,DeckLane,IslandTip,9.24f);
-            // Paired chevrons in the painted nose, then a yellow outline around the raised island.
-            for (float a=237;a<IslandTip-.5f;a+=1.3f)
-            {
-                float fraction=(a-LandingStart)/(IslandTip-LandingStart);
-                float inside=Mathf.Lerp(DeckLane,LandingLane,fraction);
-                float w=2.24f*fraction;
-                float tip=a+(s<0?-.67f:.67f);
-                Line(a,inside+.07f,tip,inside+w/2);
-                Line(a,inside+w-.08f,tip,inside+w/2);
-            }
+            Strip(mb,white,ApproachStart,s>0?LandingStart:SplitStart,s*(DeckLane-.075f),s*(DeckLane+.075f));
+            Strip(mb,white,ApproachStart,LandingStart,s*(BikeOuter-.37f),s*(BikeOuter-.22f));
+            Strip(mb,red,ApproachStart,s>0?LandingStart:IslandEnd,s*(BikeOuter-.14f),s*(BikeOuter-.02f));
+            if (s>0) EastApproach(mb); else WestApproach(mb);
             foreach (float b in new[]{7.06f,9.22f}) Strip(mb,yellow,IslandTip+.77f,IslandEnd-.77f,s*(b-.06f),s*(b+.06f));
-            for (float a=204;a+DashLen<=IslandEnd;a+=DashStep)
-            {
-                if (s<0 && a+DashLen>BusA0 && a<BusA1) continue;
-                Strip(mb,white,a,a+DashLen,s*3.425f,s*3.575f);
-            }
         }
+        // The bay tapers into the single southbound lane. No dashed divider across the bridge deck.
+        var split = new Vector2(SplitStart,-DeckLane);
+        var taper = new Vector2(BusA0,BusSplit)-split;
+        var direction = taper.normalized;
+        // Leave half a gap at the fork so the first dash stays clear of the solid line.
+        for (float d=(DashStep-DashLen)/2; d+DashLen<=taper.magnitude; d+=DashStep)
+            SlantedLine(mb,split+direction*d,split+direction*(d+DashLen),.15f);
+        for (float a=204f; a+DashLen<=IslandEnd; a+=DashStep)
+            Strip(mb,white,a,a+DashLen,3.425f,3.575f);
+        for (float a=BusA1+DashStep-DashLen; a+DashLen<=IslandEnd; a+=DashStep)
+            Strip(mb,white,a,a+DashLen,BusSplit-.075f,BusSplit+.075f);
+
         // Two bus spaces share the longitudinal double white line.
         foreach (float offset in new[]{-.11f,.11f})
             Strip(mb,white,BusA0,BusA1,BusSplit+offset-.07f,BusSplit+offset+.07f);
@@ -47,7 +89,7 @@ public static partial class CampusAvenueBuilder
         Strip(mb,white,BusA0,BusA1,-7,-6.87f);
         // Three groups of fine transverse bars as on the aerials. Leave the letters legible.
         foreach (float a in new[]{257f,274f,293f})
-            for (int i=0;i<5;i++) Strip(mb,white,a+i*.51f,a+i*.51f+.14f,a<260?-6.93f:-3.29f,6.92f);
+            for (int i=0;i<5;i++) Strip(mb,white,a+i*.51f,a+i*.51f+.14f,BusSplit+.21f,6.92f);
         ArrowShape(mb,new(319,1.82f),Vector2.right,false,true,false);
         ArrowShape(mb,new(319,5.23f),Vector2.right,false,false,true);
     }
@@ -124,6 +166,9 @@ public static partial class CampusAvenueBuilder
                 BikeSymbol(symbols, new Vector2(a + sign*10.25f,b), new Vector2(sign,0), arrow:false);
             }
         }
+        // Side-view stencil across the lane, upright for riders heading south past the stop.
+        const float symbolA = 240f;
+        BikeSymbol(symbols,new(symbolA,-(CycleEdge(symbolA)+BikeOuter)*.5f),Vector2.down,arrow:false);
         // Reuse the old mesh and child so existing instances never draw both generations of paint.
         var previous = root.Find("東側自行車道方向箭頭");
         if (previous) previous.name = "橋面自行車符號";

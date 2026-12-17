@@ -759,7 +759,7 @@ public static partial class ShennongShopsBuilder
     // blue P sign at the entrance on the north sidewalk. Only paint and the sign: the road itself is not touched.
     const float CarParkEnd = 95.5f, StallW = 2.5f, StallD = 5f, AisleS = 73.9f, AisleN = 89.1f;
 
-    static void BuildGateEastCarPark(Transform g)
+    static MB EastCarParkPaint()
     {
         var mb = new MB();
         const float y = .034f;
@@ -770,7 +770,15 @@ public static partial class ShennongShopsBuilder
             float edge = z0 == AisleS ? z1 : z0;   // the stall ends along the aisle
             Paint(mb, lineWhite, new(x0 - .06f, edge), new(CarParkEnd + .06f, edge), .12f, y);
         }
-        Solid(g, "停車格", mb, false);
+        const float centre = (AisleS + AisleN) / 2f;
+        ParkingArrow(mb, new(24.875f, centre + 2.8f), Vector2.left, y);
+        ParkingArrow(mb, new(20.125f, centre - 2.8f), Vector2.right, y);
+        return mb;
+    }
+
+    static void BuildGateEastCarPark(Transform g)
+    {
+        Solid(g, "停車格", EastCarParkPaint(), false);
 
         // P sign on the north sidewalk at the entrance, facing the junction
         var b = new Bld { Go = new GameObject("停車場標誌"), L = 0f, D = 0f };
