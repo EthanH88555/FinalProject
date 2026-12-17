@@ -120,6 +120,25 @@ public class MotorcycleController : MonoBehaviour
         UpdateBumpLevel();
     }
 
+    /// <summary>Stop the delivery bike after a scripted interlude without changing its spawn or camera rig.</summary>
+    public void StopForDeliveryInterlude()
+    {
+        speed = steer = lean = lookYaw = jolt = 0f;
+        lookPitch = defaultPitch;
+        throttleInput = brakeInput = steerInput = 0f;
+        hardHit = false;
+        if (rb != null && !rb.isKinematic)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+        if (cameraPivot != null)
+        {
+            cameraPivot.localPosition = eyeOffset;
+            cameraPivot.localRotation = Quaternion.Euler(defaultPitch, 0f, 0f);
+        }
+    }
+
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
@@ -328,9 +347,11 @@ public class MotorcycleController : MonoBehaviour
 
         // the faster you go, the less the handlebar can turn (keeps sideways g below maxLateralAccel)
         float v = Mathf.Abs(speed);
-        float gripLimit = v > 0.1f ? Mathf.Atan(wheelBase * maxLateralAccel * agility / (v * v)) * Mathf.Rad2Deg : maxSteerAngle;
-        float steerLimit = Mathf.Min(maxSteerAngle, gripLimit);
-        steer = Mathf.MoveTowards(steer, steerInput * steerLimit, steerSpeed * agility * dt);
+        const float steeringResponse = 1.4f;
+        float slowTurnAngle = Mathf.Min(45f, maxSteerAngle * 1.2f);
+        float gripLimit = v > 0.1f ? Mathf.Atan(wheelBase * maxLateralAccel * 1.12f * agility / (v * v)) * Mathf.Rad2Deg : slowTurnAngle;
+        float steerLimit = Mathf.Min(slowTurnAngle, gripLimit);
+        steer = Mathf.MoveTowards(steer, steerInput * steerLimit, steerSpeed * steeringResponse * agility * dt);
 
         float yawRate = speed / wheelBase * Mathf.Tan(steer * Mathf.Deg2Rad); // rad/s
         rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, yawRate * Mathf.Rad2Deg * dt, 0f));

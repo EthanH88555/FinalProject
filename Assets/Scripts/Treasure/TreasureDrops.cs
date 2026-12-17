@@ -166,6 +166,7 @@ public class TreasureDrops : MonoBehaviour
     {
         if (PauseMenu.IsPaused || !GameProgress.InLevel || Time.deltaTime <= 0f) return;
         TreasureInventory.Tick(Time.deltaTime);
+        if (DeliveryRun.Instance && DeliveryRun.Instance.Phase == DeliveryPhase.Boss) return;
         if (!player) return;
         Vector3 pp = playerRb ? playerRb.position : player.position;
 

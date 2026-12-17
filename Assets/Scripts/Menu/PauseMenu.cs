@@ -85,7 +85,8 @@ public class PauseMenu : MonoBehaviour
         }
         else
         {
-            bool lostLock = wasLocked && Cursor.lockState != CursorLockMode.Locked;
+            bool expectsLock = !DeliveryRun.Instance || DeliveryRun.Instance.WantsCursorLock;
+            bool lostLock = expectsLock && wasLocked && Cursor.lockState != CursorLockMode.Locked;
             if (MenuInput.PausePressed() || lostLock) Pause();
         }
         wasLocked = Cursor.lockState == CursorLockMode.Locked;
@@ -98,7 +99,8 @@ public class PauseMenu : MonoBehaviour
 
     public void Pause()
     {
-        if (IsPaused || (DeliveryRun.Instance && !DeliveryRun.Instance.Running)) return;
+        if (IsPaused || (DeliveryRun.Instance && !DeliveryRun.Instance.Running && !DeliveryRun.Instance.RidingToStory && !DeliveryRun.Instance.UsesStoryScreen &&
+            DeliveryRun.Instance.Phase != DeliveryPhase.GateIntro)) return;
         pausedFrame = Time.frameCount;
         SetPaused(true);
         CursorLock.Set(false); // also puts the cursor back where it was before riding
@@ -113,7 +115,7 @@ public class PauseMenu : MonoBehaviour
         if (overlay != null) overlay.SetActive(false);
         var es = UnityEngine.EventSystems.EventSystem.current;
         if (es != null) es.SetSelectedGameObject(null);
-        CursorLock.Set(true); // the web build may refuse this until the next click; the bike re-locks on click
+        CursorLock.Set(!DeliveryRun.Instance || DeliveryRun.Instance.WantsCursorLock);
         wasLocked = false; // don't treat a refused lock as "lost" next frame
     }
 

@@ -12,6 +12,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     int nextPoint;
     float retryAt;
     bool showing;
+    DeliveryPhase? displayedPhase;
 
     TrafficNetwork.Segment[] lanes;
     float[] cost;
@@ -41,7 +42,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     public void Refresh(Vector3 position, Vector3 forward)
     {
         var run = DeliveryRun.Instance;
-        if (run == null || !run.Running)
+        if (run == null || (run.Phase != DeliveryPhase.Playing && run.Phase != DeliveryPhase.Countdown && !run.RidingToStory))
         {
             if (showing)
             {
@@ -52,16 +53,24 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             return;
         }
         player = position;
-        if (!showing || goal != DeliveryRoute.Goal)
+        bool pickup = run.Phase == DeliveryPhase.PickupRide;
+        bool showZone = !pickup || DeliveryRoute.HasPickupParking;
+        var points = DeliveryRoute.PointsFor(run.Phase);
+        var currentGoal = points[^1];
+        if (!showing || displayedPhase != run.Phase || goal != currentGoal)
         {
             showing = true;
-            goal = DeliveryRoute.Goal;
+            displayedPhase = run.Phase;
+            goal = currentGoal;
             path.Clear();
-            path.AddRange(DeliveryRoute.Points);
+            path.AddRange(points);
             PrepareNetwork();
-            ShowZone();
+            if (showZone) ShowZone(pickup);
+            else if (zone) zone.SetActive(false);
             retryAt = 0;
         }
+        else if (showZone && (!zone || !zone.activeSelf)) ShowZone(pickup);
+        else if (!showZone && zone) zone.SetActive(false);
         float offset = Locate();
         if (offset > 11f && Time.time >= retryAt && lanes != null)
         {
@@ -69,8 +78,10 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             Reroute(forward);
             Locate();
         }
-        if (zone) zone.transform.localScale = new Vector3(DeliveryRoute.HalfLength,
-            1f + .2f * Mathf.Sin(Time.time * 3f), DeliveryRoute.Radius);
+        float radius = pickup ? .45f : DeliveryRoute.Radius;
+        float height = pickup ? 1.55f : 2.6f;
+        if (zone) zone.transform.localScale = new Vector3(radius,
+            height + .2f * Mathf.Sin(Time.time * 3f), radius);
         SetVerticesDirty();
     }
 
@@ -106,8 +117,9 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             cost = new float[lanes.Length];
             successor = new int[lanes.Length];
         }
-        // For the delivery bay, follow the through lane to the turn at the north road,
-        // then keep the route's own points on the westbound approach.
+        // Where the route leaves the network: the stop itself, or for 資工館 (past the end of the crossroad's east
+        // arm, on Ting's engineering roads) the last route point the NPC lanes still reach. A reroute follows the
+        // lanes to there and then the route's own points.
         int exit = path.Count - 1;
         while (exit > 0 && NearestLane(path[exit]) > OnNetwork * OnNetwork) exit--;
         tail = Mathf.Min(exit + 1, path.Count - 1);
@@ -173,7 +185,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     // distance from the player to the route past the network's end (infinite when the stop is on the network)
     float OffNetworkLeg()
     {
-        var route = DeliveryRoute.Points;
+        var route = DeliveryRoute.PointsFor(displayedPhase ?? DeliveryPhase.Playing);
         if (tail >= route.Length - 1) return float.PositiveInfinity;
         float best = float.PositiveInfinity;
         for (int i = tail; i < route.Length; i++)
@@ -188,7 +200,8 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
 
     void Reroute(Vector3 forward)
     {
-        // Once on the final approach, don't route back to the through lane.
+        // Among the engineering buildings there are no lanes to follow: the line keeps showing the route there
+        // (the rider sees where it runs) instead of sending them back to the end of the east arm.
         if (OffNetworkLeg() < NearestLane(player)) return;
         int start = -1, point = 0;
         float best = float.PositiveInfinity;
@@ -239,7 +252,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             }
             point = 0;
         }
-        var route = DeliveryRoute.Points;
+        var route = DeliveryRoute.PointsFor(displayedPhase ?? DeliveryPhase.Playing);
         for (int i = Mathf.Clamp(tail, 0, route.Length - 1); i < route.Length; i++) path.Add(route[i]);
     }
 
@@ -294,7 +307,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     }
 
     // One transparent mesh. The ground halo and bright rim fade into a gently pulsing curtain.
-    void ShowZone()
+    void ShowZone(bool pickup)
     {
         if (!zone)
         {
@@ -304,27 +317,18 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             renderer.sharedMaterial = zoneMaterial;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            zoneMesh = new Mesh { name = "Finish halo" };
-            zone.GetComponent<MeshFilter>().sharedMesh = zoneMesh;
-        }
-        // Refresh the outline when changing stages, including a restart.
-        bool box = DeliveryRoute.LoadingBay;
-        int slices = box ? 4 : 80;
-        if (zoneMesh.vertexCount != slices * 5)
-        {
+            const int slices = 80;
             var vertices = new Vector3[slices * 5];
             var colors = new Color32[vertices.Length];
             var triangles = new int[slices * 4 * 6];
             for (int i = 0; i < slices; i++)
             {
                 int n = i * 5;
-                Vector3 radial = box
-                    ? new Vector3(i < 2 ? 1 : -1, 0, i == 0 || i == 3 ? 1 : -1)
-                    : Quaternion.Euler(0f, i * 360f / slices, 0f) * Vector3.forward;
+                Vector3 radial = Quaternion.Euler(0f, i * 360f / slices, 0f) * Vector3.forward;
                 vertices[n] = radial * .65f;
                 vertices[n + 1] = radial * .96f;
                 vertices[n + 2] = radial;
-                vertices[n + 3] = radial + Vector3.up * .18f;
+                vertices[n + 3] = radial + Vector3.up * .34f;
                 vertices[n + 4] = radial + Vector3.up * 2f;
                 colors[n] = colors[n + 4] = new Color32(255, 182, 35, 0);
                 colors[n + 1] = new Color32(255, 197, 59, 170);
@@ -333,16 +337,16 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
                 for (int j = 0; j < 4; j++)
                 {
                     int a = n + j, b = (a + 5) % vertices.Length, t = (i * 4 + j) * 6;
-                    triangles[t] = a; triangles[t + 1] = b; triangles[t + 2] = a + 1;
-                    triangles[t + 3] = a + 1; triangles[t + 4] = b; triangles[t + 5] = b + 1;
+                    triangles[t] = a; triangles[t + 1] = j < 2 ? a + 1 : b; triangles[t + 2] = j < 2 ? b : a + 1;
+                    triangles[t + 3] = a + 1; triangles[t + 4] = j < 2 ? b + 1 : b; triangles[t + 5] = j < 2 ? b : b + 1;
                 }
             }
-            zoneMesh.Clear();
-            zoneMesh.vertices = vertices;
-            zoneMesh.colors32 = colors;
-            zoneMesh.triangles = triangles;
+            zoneMesh = new Mesh { name = "Finish halo", vertices = vertices, colors32 = colors, triangles = triangles };
+            zone.GetComponent<MeshFilter>().sharedMesh = zoneMesh;
         }
-        zone.transform.SetPositionAndRotation(goal + Vector3.up * (box ? .04f : .12f), DeliveryRoute.FinishRotation);
+        zoneMaterial.color = pickup ? new Color(.42f,1f,.53f) : Color.white;
+        Vector3 surface = pickup ? goal : DeliveryStory.Ground(goal);
+        zone.transform.position = surface + Vector3.up * .06f;
         zone.SetActive(true);
     }
 
