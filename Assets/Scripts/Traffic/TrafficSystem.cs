@@ -1025,9 +1025,12 @@ public partial class TrafficSystem : MonoBehaviour
                 if (!segs[o.seg].connection && Mathf.Abs(c.lateral - o.lateral) > c.halfW + o.halfW + .42f) continue;
                 if (o.seg == c.seg && gap < blockerGap) { blocker = o; blockerGap = gap; }
                 // a bicycle ahead in the lane: move over and pass it inside the lane (cars, scooters, and e-bikes past
-                // pedal bicycles; not in junctions)
+                // pedal bicycles; not in junctions). Stay relative to bikeShift when on a dedicated cycle track.
                 if (Overtakes(c, o) && o.seg == c.seg && !sg.connection && gap < 30f)
-                    wantLateral = Mathf.Min(wantLateral, Mathf.Max(o.lateral - c.halfW - o.halfW - PassMargin, -PassLimit));
+                {
+                    float leftFloor = c.view.bicycle && c.bikeShift > 1.5f ? c.bikeShift - .85f : -PassLimit;
+                    wantLateral = Mathf.Min(wantLateral, Mathf.Max(o.lateral - c.halfW - o.halfW - PassMargin, leftFloor));
+                }
                 float room = gap - c.halfLen - o.halfLen;
                 // pulling out round it: edge up close behind it while steering out (not sliding sideways on the spot)
                 if (c.passing && o.seg == c.seg && o.speed < .3f && o.s - o.halfLen < c.passUntil) room += c.minGap - .7f;
@@ -1068,10 +1071,13 @@ public partial class TrafficSystem : MonoBehaviour
                 float need = c.halfW + sinA * 1f + cosA * .4f + .25f;
                 if (ahead > -(c.halfLen + 1.5f) && ahead < 20f && Mathf.Abs(side) < need + .3f)
                 {
+                    bool onTrack = c.view.bicycle && c.bikeShift > 1.5f;
                     float lim = c.view.scooter || c.view.bicycle ? 1.2f : .6f;
+                    float minLat = onTrack ? c.bikeShift - .85f : -lim;
+                    float maxLat = onTrack ? c.bikeShift + 1.35f : lim;
                     float playerLat = c.lateral + side;
-                    if (side > 0f) wantLateral = Mathf.Min(wantLateral, Mathf.Max(playerLat - need, -lim));
-                    else wantLateral = Mathf.Max(wantLateral, Mathf.Min(playerLat + need, lim));
+                    if (side > 0f) wantLateral = Mathf.Min(wantLateral, Mathf.Max(playerLat - need, minLat));
+                    else wantLateral = Mathf.Max(wantLateral, Mathf.Min(playerLat + need, maxLat));
                 }
             }
         }
@@ -1102,8 +1108,10 @@ public partial class TrafficSystem : MonoBehaviour
         }
         else c.blockedTime = 0f;
         if (c.passing) wantLateral = c.passTarget;
-        // a divider on its left (the campus arms' 分隔島): a bicycle passes and goes round things inside its cycle lane
-        wantLateral = Mathf.Max(wantLateral, BikeLeftLimit(c, sg));
+        // a divider or dedicated cycle track on its left: bicycles pass and go round things strictly inside their own track
+        float bikeLeft = BikeLeftLimit(c, sg);
+        if (c.view.bicycle && c.bikeShift > 1.5f) bikeLeft = Mathf.Max(bikeLeft, c.bikeShift - .85f);
+        wantLateral = Mathf.Max(wantLateral, bikeLeft);
         if (c.view.bicycle && EngineeringLane(c.seg, c.s))
             wantLateral = Mathf.Clamp(wantLateral, c.bikeShift + EngBikeMin, c.bikeShift + EngBikeMax);
         // drift to where it likes to ride (or over, to pass a bicycle or the player) — quicker out than back; out into
@@ -1632,10 +1640,12 @@ public partial class TrafficSystem : MonoBehaviour
         var around = withV ? blocker : null;
         // inside the lane beside it (narrow vehicles); a little over the line on the left, onto the shoulder on the right
         float tl = lo - c.halfW - .35f, tr = hi + c.halfW + .35f;
-        // a cycle lane beside a divider (the campus arms): only inside it, between the divider and the kerb
+        // a cycle lane beside a divider or dedicated track: stay strictly inside it, never cutting into the car lane
         float bikeLeft = BikeLeftLimit(c, sg);
-        bool divider = bikeLeft > TrafficNetwork.NoBikeLeft;
-        float leftLim = divider ? bikeLeft - c.halfW : -2.05f, rightLim = divider ? 2.2f + c.bikeShift - .1f : 2.2f;
+        bool onCycleTrack = c.view.bicycle && c.bikeShift > 1.5f;
+        bool divider = bikeLeft > TrafficNetwork.NoBikeLeft || onCycleTrack;
+        float trackLeft = bikeLeft > TrafficNetwork.NoBikeLeft ? bikeLeft - c.halfW : c.bikeShift - .95f;
+        float leftLim = divider ? trackLeft : -2.05f, rightLim = divider ? c.bikeShift + 1.6f : 2.2f;
         if (c.view.bicycle && EngineeringLane(c.seg, c.s))
         {
             leftLim = c.bikeShift + EngBikeMin - c.halfW;

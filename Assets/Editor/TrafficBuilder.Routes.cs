@@ -94,11 +94,13 @@ public static partial class TrafficBuilder
             bool arm = a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f;
             left[i] = arm ? Mathf.Lerp(shift[i] - (ArmBikeShift - ArmDividerLat), 5.8f - 2.27f, EngineeringBlend(b))
                           : TrafficNetwork.NoBikeLeft;
-            if (a>=229f && a<=TurnA+.1f)
+            if (a >= 30f && a <= TurnA + .1f)
             {
-                float limit = Mathf.Lerp(7.6f, CampusAvenueBuilder.TrackEdge, CampusAvenueBuilder.BridgeSplitProgress(a,b>0));
-                left[i]=limit-Mathf.Abs(b);
-                any=true;
+                // Keep bicycles inside the dedicated cycle lane from the gate entrance, across the bridge (|b| >= 7.5 m),
+                // and along the post-bridge divider up to the crossroad.
+                float limit = a < 229f ? 7.5f : Mathf.Lerp(7.6f, CampusAvenueBuilder.TrackEdge, CampusAvenueBuilder.BridgeSplitProgress(a, b > 0));
+                left[i] = limit - Mathf.Abs(b);
+                any = true;
             }
             any |= arm;
         }
@@ -108,18 +110,30 @@ public static partial class TrafficBuilder
     static float[] CampusBikeShift(TrafficNetwork.Segment sg)
     {
         var sh = new float[sg.p.Length];
+        // Continuous bicycle offset across both crossroad turns so bicycles follow a smooth concentric arc
+        // inside the corner asphalt straight from the avenue cycle track into the arm slow lane (and back),
+        // without cutting across the car lane.
+        float aveB = sg.name == "圓環_進校園" ? AvenueB : AvenueInnerB;
+        float aveShiftAtTurn = Mathf.Max(0f, CampusCycleTrack(TurnA, sg.name == "圓環_進校園") - aveB - BikeLat);
         for (int i = 0; i < sh.Length; i++)
         {
             var q = sg.p[i];
             float b = q.x * Cos - (q.z - 150f) * Sin, a = q.x * Sin + (q.z - 150f) * Cos - RingZ;
-            if (a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f)
+            if (a > TurnA)
             {
-                sh[i] = Mathf.Lerp(ArmBikeShift, 4.65f, EngineeringBlend(b)) * Mathf.InverseLerp(ArmBikeB0, ArmBikeB1, Mathf.Abs(b));
+                float absB = Mathf.Abs(b);
+                if (absB >= TurnB)
+                    sh[i] = Mathf.Lerp(ArmBikeShift, 4.65f, EngineeringBlend(b));
+                else
+                {
+                    float u = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(aveB, TurnB, absB));
+                    sh[i] = Mathf.Lerp(aveShiftAtTurn, ArmBikeShift, u);
+                }
                 continue;
             }
-            float w = Mathf.Min(Mathf.InverseLerp(24f,34f,a), Mathf.InverseLerp(333f,TurnA,a));
+            float w = Mathf.InverseLerp(24f, 34f, a);
             if (w <= 0f) continue;
-            float target=CampusCycleTrack(a,b>0);
+            float target = CampusCycleTrack(a, b > 0);
             sh[i] = w * Mathf.Max(0f, target - Mathf.Abs(b) - BikeLat);
         }
         return sh;
