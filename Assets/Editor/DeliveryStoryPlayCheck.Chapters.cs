@@ -27,6 +27,9 @@ static partial class DeliveryStoryPlayCheck
         else if (step == 34)
         {
             CheckVisibleGoal(DeliveryRoute.Goal,"The level 2 finish is visible at the 活動中心");
+            var hud = Object.FindAnyObjectByType<DeliveryHUD>();
+            var label = Read<TMPro.TMP_Text>(hud,"destination");
+            Check(label.isActiveAndEnabled && label.text == "活動中心","The stage 2 HUD directs the rider to the 活動中心");
             ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"corner-finish.png"));
             step = 35;
             Wait(.32);
@@ -77,40 +80,58 @@ static partial class DeliveryStoryPlayCheck
         {
             var eng = GameObject.Find("engBuilding").transform;
             Vector3 local = eng.InverseTransformPoint(DeliveryRoute.Goal);
-            Check(Mathf.Abs(local.x-74f)<.1f && Mathf.Abs(local.z-300.75f)<.1f && DeliveryRoute.LoadingBay,
-                "Goal is the yellow loading box by the CSIE side door");
-            Check(Vector3.Distance(run.transform.position,new Vector3(106.96f,0,432.98f))<2,
-                "Player resumes after the graduate without another teleport");
-            Vector3 approach = DeliveryRoute.Goal + eng.right*14f;
+            var facade = eng.Find("CCU_Engneering_Building1");
+            Check(facade && Mathf.Abs(local.x-123.32f)<.15f &&
+                  Mathf.Abs(facade.InverseTransformPoint(DeliveryRoute.CsieEntrance).z-28.5f)<.15f &&
+                  DeliveryRoute.HandoffZone && local.z>330 && local.z<370,
+                "Third-stage guidance ends on the road lined up with the CSIE main portico");
+            Check(Vector3.Distance(DeliveryRoute.Points[0],new Vector3(106.96f,0,432.98f))<.1f &&
+                  Vector3.Distance(run.transform.position,new Vector3(106.96f,0,432.98f))<2,
+                "Player resumes from the 活動中心 after the graduate without another teleport");
+            Vector3 approach = DeliveryRoute.Goal - eng.forward*14f;
             if (Physics.Raycast(approach+Vector3.up*4,Vector3.down,out var road,7,~0,QueryTriggerInteraction.Ignore))
                 approach.y = road.point.y;
-            Call(story,"PutBike",approach+Vector3.up*.05f,Quaternion.LookRotation(-eng.right));
+            Call(story,"PutBike",approach+Vector3.up*.05f,Quaternion.LookRotation(eng.forward));
+            QueueInteractionInput();
             step = 27;
             Wait(.35);
         }
         else if (step == 27)
         {
-            var nav = UnityEngine.Object.FindAnyObjectByType<DeliveryNavigation>();
-            var finish = Read<GameObject>(nav,"zone");
-            Check(finish && finish.activeSelf && finish.transform.localScale.y>2 &&
-                Vector2.Distance(new(finish.transform.position.x,finish.transform.position.z),
-                    new(DeliveryRoute.Goal.x,DeliveryRoute.Goal.z))<.1f,
-                "The visible finish beacon and minimap both point to the side-door loading box");
+            RemoveTestInput();
+            Check(run.Phase == DeliveryPhase.Playing && !view.Talking,
+                "Pressing handoff outside the marked area leaves the delivery running");
+            CheckVisibleGoal(DeliveryRoute.Goal,"The visible finish beacon points to the CSIE main entrance");
             var hud = UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>();
             var distance = Read<TMPro.TMP_Text>(hud,"finishDistance");
             Check(distance.isActiveAndEnabled && distance.text.Contains("14"),
                 "The stage 3 HUD shows the distance to the finish on approach");
-            foreach (char ch in "資工館側門活動中心距終點") CheckGlyph(distance.font,ch);
+            foreach (char ch in "資工館正門活動中心距終點") CheckGlyph(distance.font,ch);
             ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-approach.png"));
+            ReachDeliveryGoal();
             step = 28;
             Wait(.32);
         }
         else if (step == 28)
         {
-            ReachDeliveryGoal();
-            Check(run.Phase == DeliveryPhase.Won && GameProgress.Finished && Time.timeScale == 0,
-                "CSIE arrival completes the delivery and opens the completion card");
-            End("PASS stages 1–3 to completion card");
+            Check(run.Phase == DeliveryPhase.Playing && run.CanHandOff && !view.Talking && GameProgress.InLevel,
+                "Stopping in the handoff zone does not trigger dialogue or stop the timer");
+            var hud = UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>();
+            var prompt = Read<TMPro.TMP_Text>(hud,"finishDistance");
+            Check(prompt.text == "按 E / A 交餐","The approach prompt changes to the handoff controls");
+            foreach (char ch in "煞停後交餐") CheckGlyph(prompt.font,ch);
+            ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-handoff.png"));
+            step = 39;
+            Wait(.3);
         }
+        else if (step == 39)
+        {
+            QueueInteractionInput();
+            step = 8;
+            Wait(.35);
+        }
+        else if (step >= 8) ContinueEndingCheck();
     }
+
+    static partial void ContinueEndingCheck();
 }

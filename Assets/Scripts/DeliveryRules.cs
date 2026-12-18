@@ -23,19 +23,19 @@ public static class DeliveryRules
         }
     }
 
-    // The yellow loading box by the CSIE side door (engBuilding frame, north road kerb). The campus parking builder
-    // paints it from these values; stage 3 finishes inside it.
+    // The yellow loading box by the CSIE side door (engBuilding frame, north road kerb).
+    // These dimensions are used by the campus parking builder.
     public const float LoadingStart = 71f, LoadingEnd = 77f, LoadingWidth = 2.5f;
     // Stage 1's circle sits on the roundabout's lane divider and spans both lanes (ring b 11.3–20.7). Stage 2's spans
-    // the avenue's northbound carriageway (7.5 m) by the 活動中心. At 資工館 the radius is the short half-extent of the
-    // loading box (DeliveryRoute.LoadingBay).
+    // the avenue's northbound carriageway (7.5 m) by the 活動中心. The last value is the short half-extent of the
+    // marked handoff by the CSIE main entrance (DeliveryRoute.HandoffZone).
     // Stage 1 (a咖 → roundabout, 220 m) and stage 2 (→ 活動中心, 262 m) get 25 s each. A full
     // throttle run in a straight line takes about 15.8 s and 18.3 s.
     static readonly StageRule[] Stages =
     {
         new StageRule(25f, 4.7f),
         new StageRule(25f, 3.75f),
-        new StageRule(55f, LoadingWidth * .5f),
+        new StageRule(55f, 1.65f),
     };
 
     /// <summary>Rules of stage 1..3; any other number gets the last stage's, as before.</summary>

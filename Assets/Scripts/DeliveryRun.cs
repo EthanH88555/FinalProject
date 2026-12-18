@@ -31,6 +31,9 @@ public sealed class DeliveryRun : MonoBehaviour
 
     public float HitGraceRemaining => Mathf.Max(0f, invulnerableUntil - Time.time);
     public bool Running => Phase == DeliveryPhase.Playing;
+    public bool AtFinalHandoff => Running && Stage == GameProgress.LevelCount && motorcycle &&
+        DeliveryRoute.Contains(motorcycle.transform.position);
+    public bool CanHandOff => AtFinalHandoff && Mathf.Abs(motorcycle.SpeedKmh) <= 5f;
     public bool RidingToStory => Phase == DeliveryPhase.PickupRide;
     public bool WantsCursorLock => Running || RidingToStory || Phase == DeliveryPhase.PickupWalk;
     public bool UsesStoryScreen => Phase is DeliveryPhase.Story or DeliveryPhase.PickupRide or DeliveryPhase.PickupWalk or DeliveryPhase.PickupGame;
@@ -138,7 +141,7 @@ public sealed class DeliveryRun : MonoBehaviour
 
         if (story) story.RidingBeat();
 
-        if (AtGoal())
+        if (Stage < GameProgress.LevelCount ? AtGoal() : CanHandOff && Application.isFocused && DeliveryStory.Interact)
         {
             CompleteStage();
             return;
@@ -262,7 +265,7 @@ public sealed class DeliveryRun : MonoBehaviour
         var body = motorcycle.GetComponent<Rigidbody>();
         body.position = DeliveryRoute.Goal + Vector3.up * .04f;
         body.linearVelocity = Vector3.zero;
-        CompleteStage();
+        if (Stage < GameProgress.LevelCount) CompleteStage();
     }
 #endif
 
@@ -278,9 +281,11 @@ public sealed class DeliveryRun : MonoBehaviour
         int justCompleted = Stage;
         if (justCompleted >= GameProgress.LevelCount)
         {
+            // The handoff at the CSIE main entrance plays the frog ending; FinishDelivery opens the completion card.
             if (story) story.GateConfirmed();
-            GameProgress.CompleteLevel();
-            SetPhase(DeliveryPhase.Won);
+            GameProgress.StopLevel();
+            SetStoryPhase(DeliveryPhase.Story);
+            Story.BeginFrogEnding();
             return;
         }
 
@@ -322,6 +327,13 @@ public sealed class DeliveryRun : MonoBehaviour
     }
 
     internal void FinishGraduateDialogue() => BeginCountdown();
+
+    internal void FinishDelivery()
+    {
+        if (Phase != DeliveryPhase.Story || Stage != GameProgress.LevelCount) return;
+        GameProgress.CompleteLevel();
+        SetPhase(DeliveryPhase.Won);
+    }
 
     void BeginGateIntro()
     {

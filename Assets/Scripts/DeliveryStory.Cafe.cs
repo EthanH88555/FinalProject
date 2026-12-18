@@ -11,6 +11,8 @@ public sealed partial class DeliveryStory
     MeshFilter cafeFilter;
     Mesh cafeOriginal, cafeCut;
     readonly List<Material> cafeMaterials = new();
+    Pedestrian cafeClerk;
+    float clerkGreeting;
 
     Vector3 CafeEntrance => cafeFrame ? cafeFrame.TransformPoint(new Vector3(DoorX,CafeFloor,0)) : new Vector3(35.88f,CafeFloor,-7.6f);
     Vector3 CafeCounter => cafeFrame ? cafeFrame.TransformPoint(new Vector3(16.10f,CafeFloor,6.23f)) : CafeEntrance + Vector3.back*6.23f;
@@ -75,6 +77,7 @@ public sealed partial class DeliveryStory
         CafeBox("取餐窗口",new(13.80f,2.05f,8.035f),new(1.08f,.6f,.08f),steel);
         CafeBox("牆邊收納架",new(18.77f,.68f,7.78f),new(1.28f,1.04f,.40f),wood,true);
         CafeBox("餐具盒",new(18.70f,1.28f,7.74f),new(.44f,.15f,.20f),steel);
+        PlaceCafeClerk();
         for (int i=0;i<2;i++)
         {
             float z = 2.24f+i*3.88f;
@@ -88,6 +91,39 @@ public sealed partial class DeliveryStory
             light.range = 5.3f;
             light.shadows = LightShadows.None;
         }
+    }
+
+    void PlaceCafeClerk()
+    {
+        var cast = Resources.Load<GateEntranceCast>("GateEntranceCast");
+        if (!cast || !cast.right) return;
+        // Copy just the non-colliding character from the cast. The shared traffic prefab is also used on the road.
+        cafeClerk = Instantiate(cast.right,cafeInterior,false);
+        cafeClerk.name = "a咖櫃檯店員";
+        cafeClerk.transform.SetLocalPositionAndRotation(new(16.20f,CafeFloor,7.76f),Quaternion.Euler(0,180,0));
+        cafeClerk.transform.localScale = Vector3.one;
+        var apron = CafeMaterial("店員深紅圍裙",new(.42f,.093f,.068f));
+        var badge = CafeMaterial("店員圍裙名牌",new(.92f,.74f,.43f));
+        var uniform = cafeClerk.model;
+        CafeBox("圍裙前片",new(0,1.151f,.133f),new(.29f,.39f,.036f),apron,parent:uniform);
+        CafeBox("圍裙肩帶左",new(-.081f,1.345f,.115f),new(.031f,.15f,.034f),apron,parent:uniform);
+        CafeBox("圍裙肩帶右",new(.081f,1.345f,.115f),new(.031f,.15f,.034f),apron,parent:uniform);
+        CafeBox("圍裙名牌",new(.069f,1.275f,.157f),new(.093f,.04f,.014f),badge,parent:uniform);
+    }
+
+    void UpdateCafeClerk()
+    {
+        if (!cafeClerk || (cafeClerk.transform.position-transform.position).sqrMagnitude > 36f*36f) return;
+        float dt = Mathf.Min(Time.unscaledDeltaTime,.05f);
+        cafeClerk.Animate(0,dt);
+        clerkGreeting = Mathf.Max(0,clerkGreeting-dt);
+        if (!walkCamera) return;
+        Vector3 customer = cafeClerk.transform.InverseTransformPoint(walkCamera.transform.position);
+        if (customer.z <= 0 || customer.sqrMagnitude > 4f*4f) return;
+        float nod = Mathf.Sin(clerkGreeting/.62f*Mathf.PI);
+        float yaw = Mathf.Clamp(Mathf.Atan2(customer.x,customer.z)*Mathf.Rad2Deg,-24,24);
+        cafeClerk.head.localRotation = Quaternion.Euler(4f+12f*nod,yaw,0);
+        cafeClerk.foreR.localRotation = Quaternion.Euler(-10f-26f*nod,0,0);
     }
 
     void CafeFront(Material white,Material glass,Material lamp,Material menu)
@@ -137,11 +173,11 @@ public sealed partial class DeliveryStory
         return material;
     }
 
-    void CafeBox(string name,Vector3 center,Vector3 scale,Material material,bool solid = false)
+    void CafeBox(string name,Vector3 center,Vector3 scale,Material material,bool solid = false,Transform parent = null)
     {
         var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
         go.name = name;
-        go.transform.SetParent(cafeInterior,false);
+        go.transform.SetParent(parent ? parent : cafeInterior,false);
         go.transform.localPosition = center;
         go.transform.localScale = scale;
         go.GetComponent<MeshRenderer>().sharedMaterial = material;
@@ -232,6 +268,8 @@ public sealed partial class DeliveryStory
         foreach (var material in cafeMaterials) if (material) Destroy(material);
         cafeMaterials.Clear();
         cafeFrame = cafeInterior = null;
+        cafeClerk = null;
+        clerkGreeting = 0;
         cafeCut = cafeOriginal = null;
     }
 }

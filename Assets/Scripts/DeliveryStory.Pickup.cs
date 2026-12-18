@@ -31,6 +31,7 @@ public sealed partial class DeliveryStory
 
     void UpdatePickup()
     {
+        UpdateCafeClerk();
         if (run.Phase == DeliveryPhase.PickupRide) UpdateCafeStop();
         else if (run.Phase == DeliveryPhase.PickupWalk) Walk();
         else if (run.Phase == DeliveryPhase.PickupGame && tokenX < FinishX)
@@ -66,6 +67,7 @@ public sealed partial class DeliveryStory
 
     void CounterDialogue()
     {
+        clerkGreeting = .62f;
         walkHint.gameObject.SetActive(false);
         run.SetStoryPhase(DeliveryPhase.Story);
         view.Say("Counter",new Line[]
@@ -147,6 +149,7 @@ public sealed partial class DeliveryStory
         Destroy(pickupPanel.gameObject);
         pickupPanel = null;
         hasFood = true;
+        clerkGreeting = .62f;
         run.SetStoryPhase(DeliveryPhase.Story);
         view.Say("PickedUp",new Line[] {new("店員","拿好，小心不要翻喔"),new("主角","0.0")}, () =>
         {

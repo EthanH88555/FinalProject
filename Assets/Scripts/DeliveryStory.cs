@@ -34,6 +34,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
     {
         StopPickup();
         CloseActor();
+        ClearFrogEnding();
         beatStage = beatIndex = 0;
         view.Clear();
         view.Subtitle("", 0);
@@ -66,6 +67,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
         if (!run || PauseMenu.IsPaused || !Application.isFocused) return;
         UpdatePickup();
         UpdateGraduate();
+        UpdateFrogEnding();
         if (run.Phase != DeliveryPhase.Playing || beatStage != run.Stage || beatStage == 0) return;
         var script = ridingLines[beatStage - 1];
         if (beatIndex >= script.Length) return;
@@ -80,6 +82,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
         StopPickup();
         CloseCafe();
         CloseActor();
+        ClearFrogEnding();
     }
 
     internal static Vector3 Ground(Vector3 p)

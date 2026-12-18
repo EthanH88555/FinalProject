@@ -47,6 +47,14 @@ public sealed partial class DeliveryStory
         actor.transform.SetPositionAndRotation(walkFrom,Quaternion.LookRotation(walkTo - walkFrom));
         hiddenTraffic = TrafficSystem.Instance;
         if (hiddenTraffic) hiddenTraffic.HideForCutscene();
+        OpenStoryCamera();
+        FrameActor(walkFrom);
+    }
+
+    // The story camera replaces the rider's view and hides the minimap; CloseActor restores both. The frog ending
+    // (DeliveryStory.Ending) opens it too.
+    void OpenStoryCamera()
+    {
         savedCamera = GetComponentInChildren<Camera>();
         dialogueCamera = new GameObject("劇情鏡頭").AddComponent<Camera>();
         if (savedCamera)
@@ -61,7 +69,6 @@ public sealed partial class DeliveryStory
             mapVisible = savedMap.enabled;
             savedMap.enabled = false;
         }
-        FrameActor(walkFrom);
     }
 
     GateEntranceCast CreateStoryCast()
@@ -120,7 +127,7 @@ public sealed partial class DeliveryStory
         view.Say("GraduateReply"+answer,new Line[]
         {
             new("美食研究所碩士學生",answer == 0 ? "我只是提供學術上的意見" : "我還有論文要寫"),
-            new("配送目標","把餐送到資工館側門")
+            new("配送目標","把餐送到資工館正門")
         }, EndGraduate, ContinueGame);
     }
 

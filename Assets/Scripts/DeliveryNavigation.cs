@@ -78,8 +78,12 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             Reroute(forward);
             Locate();
         }
-        if (zone) zone.transform.localScale = new Vector3(DeliveryRoute.HalfLength,
-            2.6f + .2f * Mathf.Sin(Time.time * 3f), DeliveryRoute.Radius);
+        if (zone)
+        {
+            // Keep the last stop's marker below the rider's eye line while they park.
+            float height = DeliveryRoute.HandoffZone ? .44f : 2.6f + .2f * Mathf.Sin(Time.time * 3f);
+            zone.transform.localScale = new Vector3(DeliveryRoute.HalfLength,height,DeliveryRoute.Radius);
+        }
         SetVerticesDirty();
     }
 
@@ -318,8 +322,8 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             zoneMesh = new Mesh { name = "Finish halo" };
             zone.GetComponent<MeshFilter>().sharedMesh = zoneMesh;
         }
-        // A ring for the first two stops, the outline of the yellow loading box at 資工館. Rebuilt on a stage change.
-        bool box = DeliveryRoute.LoadingBay;
+        // A ring for the first two stops, a handoff box at 資工館. Rebuilt on a stage change.
+        bool box = DeliveryRoute.HandoffZone;
         int slices = box ? 4 : 80;
         if (zoneMesh.vertexCount != slices * 5)
         {
