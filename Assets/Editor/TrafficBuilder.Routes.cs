@@ -20,7 +20,7 @@ public static partial class TrafficBuilder
     // round the west side, out on the west half. Both turns at the crossroad are right turns: they don't cross.
     // Daxue frame: the roundabout centre is x' 0, z' 42.5; the avenue runs up z' (avenue a = z' - 42.5, b = x').
     // Avenue heights: up 1 m from a 70 to 104, the bridge, down from a 200 to 232 (see CampusAvenueBuilder).
-    const float RingZ = 42.5f, RingR = 14f, AvenueB = 5.6f, AvenueInnerB = 1.9f, AvenueEnd = 70f;
+    const float RingZ = 42.5f, RingR = 14f, AvenueB = 5.6f, AvenueInnerB = 1.9f, GateLane = 4.8f, GateMerge = 58f;
     const float AvenueFar = 322f;   // the busy stretch ends here, by the crossroad's northbound stop line (a 324.6)
     // the crossroad (CampusAvenueBuilder: centre a 341, arms 9 m half-wide out to |b| 120): each arm has a 3.7 m car lane
     // each way in the middle, planted dividers from |b| 23.5 (|c| 3.7–4.9, c = a − 341) and slow lanes outside them
@@ -131,8 +131,9 @@ public static partial class TrafficBuilder
         Curve(V3(DW(3f, 23f)), V3(DaxueNorth), V3(RingPoint(-55f)), V3(RingTangent(-55f)), Turn.Right),
         RingArc(-55f, 40f),
         Curve(V3(RingPoint(40f)), V3(RingTangent(40f)), V3(DW(AvenueB, RingZ + 20f)), V3(DaxueNorth), Turn.Right),
-        AvenueLine(AvenueB, 20f, AvenueB, 66f),
-        AvenueLine(AvenueB, 66f, 3.75f, 104f),
+        AvenueLine(AvenueB, 20f, GateLane, 36f),
+        AvenueLine(GateLane, 36f, 3.75f, GateMerge),
+        AvenueLine(3.75f, GateMerge, 3.75f, 104f),
         AvenueLine(3.75f, 104f, 3.75f, 200f),
         AvenueLine(3.75f, 200f, 5.25f, 232f),
         AvenueLine(5.25f, 232f, AvenueB, TurnA),
@@ -147,9 +148,9 @@ public static partial class TrafficBuilder
         AvenueLine(-AvenueInnerB, TurnA, -AvenueInnerB, 232f),
         AvenueLine(-AvenueInnerB, 232f, -3.75f, 200f),
         AvenueLine(-3.75f, 200f, -3.75f, 104f),
-        AvenueLine(-3.75f, 104f, -AvenueInnerB, AvenueEnd),
-        AvenueLine(-AvenueInnerB, AvenueEnd, -AvenueB, 40f),
-        AvenueLine(-AvenueB, 40f, -AvenueB, 20f),
+        AvenueLine(-3.75f, 104f, -3.75f, GateMerge),
+        AvenueLine(-3.75f, GateMerge, -GateLane, 36f),
+        AvenueLine(-GateLane, 36f, -AvenueB, 20f),
         Curve(V3(DW(-AvenueB, RingZ + 20f)), V3(-DaxueNorth), V3(RingPoint(140f)), V3(RingTangent(140f)), Turn.Right),
         RingArc(140f, 235f),
         Curve(V3(RingPoint(235f)), V3(RingTangent(235f)), V3(DW(-3f, 23f)), V3(-DaxueNorth), Turn.Right));
@@ -275,7 +276,7 @@ public static partial class TrafficBuilder
                 DW(s * CrossX, NorthWalk), DW(s * 20.6f, 30f), DW(s * 23.65f, 36f),
                 DW(s * 23.65f, 48f), DW(s * 18.5f, 55f), DW(s * 17.9f, 59f),
                 DW(s * 17.9f, 69f), DW(s * 13.9f, 74.5f),
-                DW(s * 13.9f, RingZ + (s<0 ? 41.5f : 36.5f))
+                DW(s * 13.9f, RingZ + (s<0 ? CampusAvenueBuilder.SideC - CampusAvenueBuilder.SideHw - 1f : 36.5f))
             };
             for (int i=1; i<plaza.Length; i++)
                 lines.Add(new PedLine { A=plaza[i-1], B=plaza[i], HalfWidth=.6f });

@@ -18,6 +18,14 @@ public static class CursorLock
 #if UNITY_WEBGL && !UNITY_EDITOR
     // Browsers restore the pointer automatically when pointer lock ends.
     public static void Set(bool locked) => ApplyLock(locked);
+
+    // A browser refuses pointer lock for about a second after it ends (e.g. Esc, then a quick click); the rejected
+    // requestPointerLock() promise was unhandled and Unity's loader showed its fatal error dialog. The guard swallows
+    // the refusal: the cursor stays free and the next click asks again (Plugins/WebGL/PointerLockGuard.jslib).
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void InstallPointerLockGuard();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Guard() => InstallPointerLockGuard();
 #else
     static Vector2 savedPosition;
     static bool hasSaved;

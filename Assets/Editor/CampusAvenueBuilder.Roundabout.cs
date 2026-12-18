@@ -49,10 +49,10 @@ public static partial class CampusAvenueBuilder
                 paint.Flat(red,new(){Edge(a,x-.23f),Edge(b,y-.23f),Edge(b,y-.1f),Edge(a,x-.1f)});
             }
             // Match the original linear grades exactly, including both ends of the bridge.
-            float[] stations={33,42.5f,53.5f,70,104,200,232,332};
+            float[] stations={33,SideC-SideHw,SideC+SideHw,70,104,200,232,332};
             for (int i=1; i<stations.Length; i++)
             {
-                if (s<0 && stations[i-1]==42.5f) continue; // side-road asphalt
+                if (s<0 && stations[i-1]==SideC-SideHw) continue; // side-road asphalt
                 float a=i==1 ? 33f : stations[i-1]+GateOffset.a, b=stations[i]+GateOffset.a;
                 road.Flat(asphalt,new(){Edge(a,OriginalEdge),Edge(b,OriginalEdge),Edge(b,BikeOuter),Edge(a,BikeOuter)},
                     p=>Surf(p.x-GateOffset.a)-Surf(p.x));

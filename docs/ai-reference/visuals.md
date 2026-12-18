@@ -12,8 +12,8 @@
   - 改樹的大小、枝數、葉量：改 `TreeBuilder.cs` 的 `Street`（樹種設定）再執行選單
 - **校園的舊樹**（校門區、寧靜湖一帶用圓柱＋球做的樹）由 Tools → 樹木 → 換掉校園的舊樹（`Assets/Editor/TreeBuilder.Campus.cs`）換成 Tree.prefab：新樹放在場景根物件 `CampusTrees`，舊樹只是把 MeshRenderer 關掉（沒有刪除，碰撞體不變）；合併過的 `_Baked_` 網格也一樣關掉，裡面不是樹的東西（綠籬等）會重新打開。**重新執行校園產生器（`CCU_Gate_Additions`、`CCU_CampusBridge_Additions`）讓舊樹又出現時，再執行一次這個選單**（會整組換掉 `CampusTrees`）
 - **光影與後處理**：Tools → 畫面 → 套用寫實光影設定（`Assets/Editor/LookBuilder.cs`）：
-  - URP 設定檔 `Assets/Settings/UniversalRP.asset`：陰影距離 120 m、2 層 cascade、柔和陰影、4× MSAA，後處理設定 `Assets/Settings/WorldVolumeProfile.asset`（掛在 URP 設定檔上當全域預設，**場景裡不用放 Volume**）：ACES 色調、曝光／對比／飽和度微調、Bloom、暗角
+  - URP 設定檔 `Assets/Settings/UniversalRP.asset`：陰影距離 120 m、2 層 cascade、柔和陰影、4× MSAA，後處理設定 `Assets/Settings/WorldVolumeProfile.asset`（掛在 URP 設定檔上當全域預設，**場景裡不用放 Volume**）：ACES 色調、曝光／對比／飽和度微調、Bloom（強度 0，等於關閉）、暗角
   - `Assets/Settings/UniversalRenderer.asset` 原本 `Post Process Data` 是空的（2D 範本留下的），所以之前後處理完全沒作用；工具會補上 URP 內建的
   - 場景：遠景薄霧（Lighting 視窗 → Environment → Fog，ExponentialSquared 0.0021）；`RiderCamera`（PlayerMotorcycle Prefab）與場景攝影機開啟 Post Processing
   - 調整：Project 點 `Assets/Settings/WorldVolumeProfile.asset` → Inspector 直接改（例如 Color Adjustments 的 Post Exposure 調亮暗）；工具會覆寫這些值，要固定下來就改 `LookBuilder.cs` 最上面的常數
-- 網頁版注意：這些都是一般的 URP 功能，WebGL 可以用（但 2026/12/13 實測建置版的 Bloom 被 shader stripping 剝掉，見[待辦](backlog.md)）；若網頁版太慢，先把 `UniversalRP.asset` 的 MSAA 降到 2× 或關掉、陰影距離改小（例如 80 m），再把 Bloom 關掉。樹在 Play 模式全地圖 572 棵、編輯器裡約 3 ms／幀
+- 網頁版注意：這些都是一般的 URP 功能，WebGL 可以用（Bloom 從 2026/12/09 起強度為 0，見[待辦](backlog.md)）；若網頁版太慢，先把 `UniversalRP.asset` 的 MSAA 降到 2× 或關掉、陰影距離改小（例如 80 m）。樹在 Play 模式全地圖 572 棵、編輯器裡約 3 ms／幀

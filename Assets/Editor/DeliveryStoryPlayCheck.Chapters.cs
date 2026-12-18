@@ -15,7 +15,7 @@ static partial class DeliveryStoryPlayCheck
         }
         else if (step == 4 && run.Phase == DeliveryPhase.Playing)
         {
-            Check(run.Stage == 2 && run.Remaining > 33,"Bridge delivery starts with time to reach the corner");
+            Check(run.Stage == 2 && run.Remaining > DeliveryRules.ForStage(2).Seconds-2,"Bridge delivery starts with time to reach the corner");
             PlayerStats.AddDeliveries(Mathf.Max(0,8-PlayerStats.Deliveries));
             Check(Vector3.Distance(DeliveryRoute.Goal,GraduateCorner) < .1f && Mathf.Abs(DeliveryRoute.Radius-4.2f)<.01f,
                 "Stage 2 guidance ends on the eastbound exit of the original right turn");

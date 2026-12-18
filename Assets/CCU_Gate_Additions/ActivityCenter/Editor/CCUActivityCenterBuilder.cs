@@ -143,7 +143,7 @@ public static class CCUActivityCenterBuilder
         HedgePath(p,"Right_Shore_Closed_Outer_Perimeter",new[]{new Vector2(15.35f,213.8f),new Vector2(35,213.8f),new Vector2(38,202.4f),new Vector2(109,202.4f),new Vector2(109,366),new Vector2(15.35f,366)});
         foreach(int side in new[]{-1,1})HedgePath(p,"Bridge_And_Approach_Lake_Side_"+side,new[]{new Vector2(side*15.35f,side<0?209.2f:213.8f),new Vector2(side*15.35f,366)},true);
         HedgePath(p,"Retained_Parking_Outer_Hedge",new[]{new Vector2(34.5f,179),new Vector2(34.5f,213.8f)});
-        HedgePath(p,"Left_Front_Apron_Outer_Hedge",new[]{new Vector2(-30,179),new Vector2(-30,190.2f)});
+        HedgePath(p,"Left_Front_Apron_Outer_Hedge",new[]{new Vector2(-30,179),new Vector2(-30,148 + CampusAvenueBuilder.SideC - CampusAvenueBuilder.SideHw - .3f)});
         var sign=SignMat("LakeRestrictedArea");foreach(int side in new[]{-1,1})Sign("Lake_Closed_Access_Sign",p,new Vector3(side*26,1.3f,side<0?208.5f:213.2f),new Vector2(3,.53f),sign);
         notes.Add("Both lake halves are enclosed by visible hedge loops plus continuous non-trigger collision barriers; approach, bridge edges, far shore and outer banks protected. Existing road/bicycle corridors remain open.");
     }

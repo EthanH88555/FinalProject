@@ -119,8 +119,10 @@ public static class CCUBridgeAndLakeBuilder
         var name=SignMaterial("GateBoothName");Sign("Booth_University_Name",p,new Vector3(0,3.13f,z-1.7f),new Vector2(3.2f,.62f),name);
         Sign("Booth_Rear_Name",p,new Vector3(0,3.13f,z+1.7f),new Vector2(3.2f,.62f),name,180);
         foreach(int side in new[]{-1,1}){
-            Box("Yellow_Barrier_Housing",p,new Vector3(side*1.95f,.72f,z-2.5f),new Vector3(.55f,1.35f,.6f),gold);
-            var a=new Vector3(side*1.95f,1.28f,z-2.5f);var b=a+new Vector3(side*.8f,4.2f,0);Beam("Raised_Central_Boom",p,a,b,.12f,.12f,lineWhite);
+            // Inbound boom sits beside the planted median, outbound stays by the booth.
+            float boomZ = side > 0 ? z + 10f : z - 2.5f;
+            Box("Yellow_Barrier_Housing",p,new Vector3(side*1.95f,.72f,boomZ),new Vector3(.55f,1.35f,.6f),gold);
+            var a=new Vector3(side*1.95f,1.28f,boomZ);var b=a+new Vector3(side*.8f,4.2f,0);Beam("Raised_Central_Boom",p,a,b,.12f,.12f,lineWhite);
             for(int i=0;i<6;i++){var q=Vector3.Lerp(a,b,(i+.3f)/6);var bar=Box("Boom_Reflective_Band",p,q,new Vector3(.13f,.28f,.13f),gold,false);bar.transform.up=(b-a).normalized;}
             for(int j=0;j<5;j++){
                 var q=new Vector3(side*2.15f,.45f,z-6+j*2.3f);Cylinder("Entrance_Flexible_Bollard",p,q,.1f,.85f,gold);Cylinder("Bollard_Reflective_Ring",p,q+Vector3.up*.2f,.105f,.12f,lineWhite,false);

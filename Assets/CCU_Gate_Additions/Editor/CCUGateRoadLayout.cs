@@ -54,7 +54,7 @@ public static class CCUGateRoadLayout
         Box("Road_Connection_To_Existing_North_End",roads,0,.01f,103,19.5f,.02f,6,asphalt);
         Ring(roads,"Garden_Loop_Road",0,116,9.5f,10,16.5f,16,.02f,asphalt,true);
         Box("Gate_Two_Way_Road",roads,0,.01f,158,15,.02f,56,asphalt);
-        Box("Campus_Left_Turn_Road",roads,-28,.01f,164,56,.02f,11,asphalt);
+        Box("Campus_Left_Turn_Road",roads,-28,.01f,116 + CampusAvenueBuilder.SideC,56,.02f,2 * CampusAvenueBuilder.SideHw,asphalt);
         Box("Electric_Vehicle_Only_Entrance",roads,11,.01f,146,4,.02f,38,asphalt);
         Box("EV_Entry_Connection",roads,13,.01f,130,7,.02f,8,asphalt);
         Box("EV_Separator_Island",roads,8.25f,.18f,149,1,.36f,29,stone);

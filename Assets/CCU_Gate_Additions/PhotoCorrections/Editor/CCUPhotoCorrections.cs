@@ -80,11 +80,12 @@ public static class CCUPhotoCorrections
         var oldLeft=refit.Find("Inside_Left_Pedestrian_Entrance_And_Hedges");oldLeft.gameObject.SetActive(false);
         var oldParking=refit.Find("Inside_Right_Car_And_Bicycle_Parking");oldParking.gameObject.SetActive(false);
         var p=Group("Compact_Left_Pedestrian_Entrance",root);
-        Surface("Small_Left_Front_Apron",p,-29.5f,-11.5f,181,190.5f,.16f,paving);
-        Surface("Ordinary_Left_Sidewalk_After_Turn",p,-15,-11.5f,201.5f,218,.17f,paving);
-        Surface("Small_Left_Turn_Corner_Apron",p,-31,-15,201.5f,208.5f,.16f,paving);
-        Surface("Corner_Terracotta_Crossing_Band",p,-31,-15,202,203.5f,.166f,brick,false);
-        Surface("Narrow_Terracotta_Sidewalk_Band",p,-15,-14,203.5f,218,.176f,brick,false);
+        const float center = 148 + CampusAvenueBuilder.SideC, half = CampusAvenueBuilder.SideHw;
+        Surface("Small_Left_Front_Apron",p,-29.5f,-11.5f,181,center-half,.16f,paving);
+        Surface("Ordinary_Left_Sidewalk_After_Turn",p,-15,-11.5f,center+half,218,.17f,paving);
+        Surface("Small_Left_Turn_Corner_Apron",p,-31,-15,center+half,208.5f,.16f,paving);
+        Surface("Corner_Terracotta_Crossing_Band",p,-31,-15,center+half+.5f,center+half+2,.166f,brick,false);
+        Surface("Narrow_Terracotta_Sidewalk_Band",p,-15,-14,center+half+2,218,.176f,brick,false);
         var trees=Group("Three_Trees_Right_Of_Left_Turn_Road",p);
         foreach(float x in new[]{-20.5f,-25,-29.5f})TreePit(trees,x,205.7f,5.7f);
         // Retire the extra generated approach grove near the left corner, preserving distant lake landscaping.
@@ -140,7 +141,7 @@ public static class CCUPhotoCorrections
     static void ApproachHedges(){
         var p=Group("Continuous_PreBridge_Protective_Hedges",root);
         // Do not close the left-turn road or the right parking driveway.
-        HedgeLine(p,new Vector2(-30,181),new Vector2(-30,190.2f));
+        HedgeLine(p,new Vector2(-30,181),new Vector2(-30,148 + CampusAvenueBuilder.SideC - CampusAvenueBuilder.SideHw - .3f));
         HedgeLine(p,new Vector2(-31.5f,201.8f),new Vector2(-31.5f,209.2f));
         HedgeLine(p,new Vector2(-31.5f,209.2f),new Vector2(-15.4f,209.2f));
         HedgeLine(p,new Vector2(-15.4f,209.2f),new Vector2(-15.4f,217.9f));
