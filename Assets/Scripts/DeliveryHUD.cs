@@ -20,14 +20,14 @@ public sealed class DeliveryHUD : MonoBehaviour
     const float GaugeKmh = 80f;   // the speedometer's arc: 0–80 km/h (60 is the bike's top speed without treasures)
     const string Accent = "#C4523F";
     static readonly Vector2 Mid = new(.5f,.5f), TL = new(0,1), Top = new(.5f,1);
-    static readonly string[] Stops = { "a咖牛排", "校門口", "活動中心", "資工館側門" };
+    static readonly string[] Stops = { "a咖牛排", "校門口", "右轉路口", "資工館正門" };
     TMP_FontAsset font;
     internal TMP_FontAsset StoryFont => font;
     TMP_SpriteAsset emoji;   // 🛐⚡ (DeliveryEmojiBuilder), for the characters the font doesn't have
     Sprite round;
     Texture2D corners, gradient, discTexture, thinTexture, thickTexture;
     Sprite disc, thinRing, thickRing;
-    RectTransform overlay, ride, destinationPanel, meals, modal, toast;
+    RectTransform overlay, ride, destinationPanel, meals, timePanel, modal, toast;
     TMP_Text destination, finishDistance, clock, countdown, title, body, action, notice, damage, empty;
     Button button, firedButton, firstButton, wonRideButton;
     RectTransform card, fired;
@@ -250,8 +250,8 @@ public sealed class DeliveryHUD : MonoBehaviour
         finishDistance.gameObject.SetActive(false);
         meals = Rect(ride,"Lunchboxes",TL,49,-145,0,0);
         empty = Label(meals,"Empty",Mid,97,15,240,44,23,Red,"餐點已耗盡");
-        var time = Tile(ride,"Timer",Top,0,-62,186,78,Card);
-        clock = Label(time,"Time",Mid,0,2,184,76,48,Green);
+        timePanel = Tile(ride,"Timer",Top,0,-62,186,78,Card);
+        clock = Label(timePanel,"Time",Mid,0,2,184,76,48,Green);
         toast = Tile(ride,"Pickup",Top,0,-175,620,114,Card);
         notice = Label(toast,"Description",Mid,0,0,586,104,21,Ink);
         notice.enableAutoSizing = true;
@@ -493,6 +493,8 @@ public sealed class DeliveryHUD : MonoBehaviour
         bool playing = run.Running, starting = current == DeliveryPhase.Countdown;
         bool pickup = current == DeliveryPhase.PickupRide;
         ride.gameObject.SetActive(playing || pickup);
+        timePanel.gameObject.SetActive(playing);
+        edges.enabled = false;
         countdown.gameObject.SetActive(starting);
         bool gate = current == DeliveryPhase.GateIntro || run.UsesStoryScreen;
         modal.gameObject.SetActive(!playing && !starting && !gate);
@@ -501,7 +503,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         second = -1;
         refresh = true;
         destinationPanel.gameObject.SetActive(pickup || playing || starting);
-        destination.text = pickup ? Stops[0] : current == DeliveryPhase.Boss ? "最終配送" : Stops[stage];
+        destination.text = pickup ? Stops[0] : Stops[stage];
         bool showFinishDistance = pickup || current == DeliveryPhase.Playing || starting;
         destination.rectTransform.anchoredPosition = new Vector2(38,showFinishDistance ? 8 : 0);
         finishDistance.gameObject.SetActive(showFinishDistance);
@@ -728,7 +730,10 @@ public sealed class DeliveryHUD : MonoBehaviour
         {
             Vector3 offset = DeliveryRoute.PointsFor(run.Phase)[^1] - run.transform.position;
             offset.y = 0;
-            finishDistance.SetText(run.Phase == DeliveryPhase.PickupRide ? "先取餐  {0:0} m" : "距終點  {0:0} m",offset.magnitude);
+            if (run.AtFinalHandoff)
+                finishDistance.SetText(run.CanHandOff ? "按 E / A 交餐" : "煞停後交餐");
+            else
+                finishDistance.SetText(run.Phase == DeliveryPhase.PickupRide ? "先取餐  {0:0} m" : "距終點  {0:0} m",offset.magnitude);
         }
         if (phase == DeliveryPhase.GateIntro || (run.UsesStoryScreen && !run.RidingToStory)) return;
         if (modal.gameObject.activeSelf)
@@ -741,16 +746,19 @@ public sealed class DeliveryHUD : MonoBehaviour
             return;
         }
         if (phase == DeliveryPhase.Countdown) { countdown.text = run.CountdownText; return; }
-        int now = Mathf.CeilToInt(run.Remaining);
-        if (second != now)
+        if (timePanel.gameObject.activeSelf)
         {
-            second = now;
-            clock.text = $"{now/60:00}:{now%60:00}";
-            clock.color = now<=10 ? Red : Green;
-            refresh = true;
+            int now = Mathf.CeilToInt(run.Remaining);
+            if (second != now)
+            {
+                second = now;
+                clock.text = $"{now/60:00}:{now%60:00}";
+                clock.color = now<=10 ? Red : Green;
+                refresh = true;
+            }
+            edges.enabled = now<=10;
+            if (edges.enabled) edges.color = new Color(1,1,1,.49f+.27f*Mathf.Sin(Time.time*7));
         }
-        edges.enabled = now<=10;
-        if (edges.enabled) edges.color = new Color(1,1,1,.49f+.27f*Mathf.Sin(Time.time*7));
         int count = PlayerStats.Deliveries;
         if (count != lastMeals) DrawMeals(count);
         meals.anchoredPosition = new Vector2(49+(count<DeliveryRules.MinMealsOnArrival ? 4*Mathf.Sin(Time.time*30) : 0),-145);

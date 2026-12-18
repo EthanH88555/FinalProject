@@ -4,9 +4,7 @@ using static DeliveryStoryView;
 
 public sealed partial class DeliveryStory
 {
-    const string BossSpeaker = "資工某a.k.a.A咖新老闆";
     GateEntranceCast dialogueCast;
-    GateEntranceCast waitingCustomer;
     Pedestrian actor;
     Camera dialogueCamera, savedCamera;
     Canvas savedMap;
@@ -20,7 +18,7 @@ public sealed partial class DeliveryStory
     public void BeginGraduate()
     {
         view.Subtitle("",0);
-        OpenActor(false);
+        OpenGraduate();
         if (!actor) { GraduateDialogue(); return; }
         graduateApproaching = true;
         arrivalTime = 0;
@@ -30,41 +28,28 @@ public sealed partial class DeliveryStory
         fade.raycastTarget = true;
     }
 
-    void OpenActor(bool boss, bool atEntrance = false)
+    void OpenGraduate()
     {
-        if (atEntrance)
-        {
-            PlaceWaitingCustomer();
-            dialogueCast = waitingCustomer;
-            waitingCustomer = null;
-        }
-        else dialogueCast = CreateStoryCast(boss);
-        if (!dialogueCast) return;
-        actor = boss ? dialogueCast.right : dialogueCast.left;
-        Vector3 direction = transform.forward;
-        Vector3 right = transform.right;
-        Vector3 origin = transform.position;
-        if (!boss && !atEntrance)
-        {
-            // The graduate is met at the original right-turn corner, looking east, while the bike waits at the 活動中心.
-            direction = DeliveryRoute.Eastbound;
-            right = Vector3.Cross(Vector3.up,direction);
-            origin = Ground(DeliveryRoute.GraduateScene);
-        }
-        viewFrom = origin;
-        viewForward = direction;
-        if (atEntrance)
-        {
-            walkFrom = walkTo = actor.transform.position;
-            actor.transform.rotation = FaceFlat(transform.position-walkTo);
-        }
-        else
-        {
-            walkTo = Ground(origin + direction * 5.8f + right * 1.2f);
-            // The student crosses from the right side of the east road, as in the first design.
-            walkFrom = Ground(boss ? walkTo : DeliveryRoute.GraduateScene + direction * 4 + right * 8.5f);
-            actor.transform.SetPositionAndRotation(walkFrom,Quaternion.LookRotation(-direction));
-        }
+        var prefab = Resources.Load<GateEntranceCast>("GateEntranceCast");
+        if (!prefab) return;
+        dialogueCast = Instantiate(prefab);
+        dialogueCast.name = "食評研究生劇情演員";
+        dialogueCast.car.gameObject.SetActive(false);
+        dialogueCast.right.gameObject.SetActive(false);
+        actor = dialogueCast.left;
+        // Frame the right-turn corner where the rider just arrived.
+        viewForward = DeliveryRoute.Eastbound;
+        viewFrom = Ground(DeliveryRoute.GraduateStop);
+        Vector3 right = Vector3.Cross(Vector3.up,viewForward);
+        walkTo = Ground(viewFrom + viewForward * 5.8f + right * 1.2f);
+        walkFrom = Ground(DeliveryRoute.GraduateStop + viewForward * 4 + right * 8.5f);
+        actor.transform.SetPositionAndRotation(walkFrom,Quaternion.LookRotation(-viewForward));
+        OpenStoryCamera();
+        FrameActor(walkFrom);
+    }
+
+    void OpenStoryCamera()
+    {
         savedCamera = GetComponentInChildren<Camera>();
         dialogueCamera = new GameObject("劇情鏡頭").AddComponent<Camera>();
         if (savedCamera)
@@ -79,40 +64,6 @@ public sealed partial class DeliveryStory
             mapVisible = savedMap.enabled;
             savedMap.enabled = false;
         }
-        if (atEntrance) FrameCustomerAtDoor();
-        else FrameActor(boss ? walkTo : walkFrom);
-    }
-
-    GateEntranceCast CreateStoryCast(bool boss)
-    {
-        var prefab = Resources.Load<GateEntranceCast>("GateEntranceCast");
-        if (!prefab) return null;
-        var cast = Instantiate(prefab);
-        cast.name = boss ? "資工某劇情演員" : "食評研究生劇情演員";
-        cast.car.gameObject.SetActive(false);
-        (boss ? cast.left : cast.right).gameObject.SetActive(false);
-        return cast;
-    }
-
-    void PlaceWaitingCustomer()
-    {
-        if (waitingCustomer) return;
-        waitingCustomer = CreateStoryCast(true);
-        if (!waitingCustomer) return;
-        waitingCustomer.right.transform.SetPositionAndRotation(Ground(DeliveryRoute.CsieEntrance),
-            FaceFlat(DeliveryRoute.CsieOutward));
-    }
-
-    void RemoveWaitingCustomer()
-    {
-        if (waitingCustomer) Destroy(waitingCustomer.gameObject);
-        waitingCustomer = null;
-    }
-
-    static Quaternion FaceFlat(Vector3 direction)
-    {
-        direction.y = 0;
-        return Quaternion.LookRotation(direction.sqrMagnitude > .001f ? direction : Vector3.forward);
     }
 
     void FrameActor(Vector3 at)
@@ -120,23 +71,6 @@ public sealed partial class DeliveryStory
         if (!dialogueCamera) return;
         var pos = viewFrom + Vector3.up*1.6f + viewForward * 2f;
         dialogueCamera.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(at + Vector3.up*1.08f-pos));
-    }
-
-    void FrameCustomerAtDoor()
-    {
-        if (!dialogueCamera) return;
-        Vector3 outward = DeliveryRoute.CsieOutward;
-        Vector3 side = Vector3.Cross(outward,Vector3.up);
-        Vector3 target = walkTo + Vector3.up*1.1f;
-        Vector3 eye = Ground(walkTo+outward*5.4f)+Vector3.up*1.72f;
-        for (int i = 0; i < 3; i++)
-        {
-            Vector3 candidate = eye + side*(i == 1 ? -1.5f : i == 2 ? 1.5f : 0);
-            if (Physics.Linecast(candidate,target,~0,QueryTriggerInteraction.Ignore)) continue;
-            eye = candidate;
-            break;
-        }
-        dialogueCamera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
     }
 
     void UpdateGraduate()
@@ -167,7 +101,7 @@ public sealed partial class DeliveryStory
             new("美食研究所碩士學生","我怎麼知道@@", () => Pose(-3,15)),
             new("主角內心","你不知道還講得這麼完整？")
         }, () => view.Choose("你要怎麼回應？","我是外送員，你跟我講幹嘛？","所以你要不要幫我送？", AnswerGraduate),
-        null, EndGraduate);   // 開始遊戲 beside 下一句 skips the choice and goes straight into stage 3's countdown
+        null, EndGraduate);   // 跳過 also bypasses the choice and goes straight into stage 3's countdown
     }
 
     void AnswerGraduate(int answer)
@@ -175,14 +109,13 @@ public sealed partial class DeliveryStory
         view.Say("GraduateReply"+answer,new Line[]
         {
             new("美食研究所碩士學生",answer == 0 ? "我只是提供學術上的意見" : "我還有論文要寫"),
-            new("配送目標","把餐送到資工館側門")
-        }, EndGraduate, StartGame);
+            new("配送目標","把餐送到資工館正門")
+        }, EndGraduate, StartActionLabel);
     }
 
     void EndGraduate()
     {
         CloseActor();
-        PlaceWaitingCustomer();
         run.FinishGraduateDialogue();
     }
 
@@ -204,31 +137,5 @@ public sealed partial class DeliveryStory
         savedMap = null;
         dialogueCamera = null;
         dialogueCast = null;
-    }
-
-    public void RevealBoss(System.Action music, System.Action start)
-    {
-        OpenActor(true,true);
-        view.Say("BossReveal",new Line[]
-        {
-            new("主角","外送到了，香煎豬排套餐"),
-            new("客人","比預估時間慢"),
-            new("主角","我路上差點被撞，過橋又被人攔住評論豬排"),
-            new("客人","我的系統計算過，這條路完全來得及"),
-            new("主角","你的系統??"),
-            new(BossSpeaker,"這筆訂單，是我安排的配送測試",music),
-            new(BossSpeaker,"定價、品項、出餐速度、配送路線，我都算過了"),
-            new("主角","你有算停紅燈、讓行人，還有取餐要等多久嗎？!"),
-            new(BossSpeaker,"……那是使用者操作問題"),
-            new("主角","不然你自己送一次"),
-            new(BossSpeaker,"好。最後一趟，你跟我的配送系統比"),
-            new(BossSpeaker,"照交通規則，把餐完整送到終點。你贏了，一百二十元黃金炸豬排恢復，並把價格調回調漲前"),
-            new("主角","這次輸了，不要再說是使用者問題"),
-            new(BossSpeaker,"亨，會贏喔")
-        }, () =>
-        {
-            CloseActor();
-            view.ChapterCard("BossTitle",new Line("最終配送","資工某的最佳解"),start,StartGame);
-        }, null, () => { CloseActor(); start(); });   // 開始遊戲 beside 下一句 skips the title card and starts the race
     }
 }

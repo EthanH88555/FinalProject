@@ -22,7 +22,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
         {
             new("主角","好累...就接最後一份訂單了"),
             new("主角","資工館……好")
-        }, BeginPickup, StartGame);
+        }, BeginPickup, StartActionLabel);
     }
 
     public void GateConfirmed()
@@ -34,8 +34,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
     {
         StopPickup();
         CloseActor();
-        RemoveWaitingCustomer();
-        ClearBoss();
+        ClearFrogEnding();
         beatStage = beatIndex = 0;
         view.Clear();
         view.Subtitle("", 0);
@@ -59,7 +58,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
     {
         new[] {"顧客：系統顯示你已取餐，請維持最佳配送速度"},
         new[] {"顧客：你剛才停留時間異常，請說明原因","主角：前面差點出車禍","顧客：導航資料沒有顯示事故",
-            "主角：因為它就發生在我面前啊！","沿著大道往前騎，到活動中心"},
+            "主角：因為它就發生在我面前啊！","過活動中心後，在前方路口右轉"},
         new[] {"顧客：最後一段，請按照系統建議路線行駛","主角：我已經看得到你那棟樓了"}
     };
 
@@ -68,6 +67,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
         if (!run || PauseMenu.IsPaused || !Application.isFocused) return;
         UpdatePickup();
         UpdateGraduate();
+        UpdateFrogEnding();
         if (run.Phase != DeliveryPhase.Playing || beatStage != run.Stage || beatStage == 0) return;
         var script = ridingLines[beatStage - 1];
         if (beatIndex >= script.Length) return;
@@ -82,8 +82,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
         StopPickup();
         CloseCafe();
         CloseActor();
-        RemoveWaitingCustomer();
-        ClearBoss();
+        ClearFrogEnding();
     }
 
     internal static Vector3 Ground(Vector3 p)

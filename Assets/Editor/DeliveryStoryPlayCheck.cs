@@ -28,8 +28,8 @@ static partial class DeliveryStoryPlayCheck
     static int tutorial;
     static readonly string[] StoryKeys =
     {
-        "Order","Counter","PickedUp","Graduate","GraduateReply0","GraduateReply1","BossReveal",
-        "BossTitle","BossResult","MenuRestored","OneMoreOrder","Credits"
+        "Order","Counter","PickedUp","Graduate","GraduateReply0","GraduateReply1",
+        "FrogReveal","FrogFeed","FrogPrice","FrogNextOrder","Credits"
     };
     static int[] seen;
     static DeliveryStoryPlayCheck() => EditorApplication.update += Poll;
@@ -74,15 +74,14 @@ static partial class DeliveryStoryPlayCheck
             for (int i=0;i<seen.Length;i++)
                 if (seen[i] < 0) PlayerPrefs.DeleteKey("DeliveryStory."+StoryKeys[i]);
                 else PlayerPrefs.SetInt("DeliveryStory."+StoryKeys[i],seen[i]);
-        EndBossInput();
+        RemoveTestInput();
         File.WriteAllText(Work+"result.txt",report+final);
         step = 0;
         next = 0;
         report = "";
         EditorApplication.isPlaying = false;
     }
-    // Dialogues followed right away by play: their last button reads 開始遊戲 (DeliveryStoryView.StartGame).
-    static readonly HashSet<string> StartsGame = new() { "Order","Counter","PickedUp","GraduateReply0","GraduateReply1","BossTitle" };
+    static readonly HashSet<string> SkippableToPlay = new() { "Order","Counter","PickedUp","GraduateReply0","GraduateReply1" };
 
     static void ReadDialogue(int clicks = 64)
     {
@@ -96,10 +95,19 @@ static partial class DeliveryStoryPlayCheck
                 if (!char.IsWhiteSpace(ch)) CheckGlyph(message.font,ch);
             string key = Read<string>(view,"seenKey").Substring("DeliveryStory.".Length);
             var button = Read<Button>(view,"next").GetComponentInChildren<TMP_Text>();
-            string want = index < lines.Length-1 ? "下一句" : StartsGame.Contains(key) ? DeliveryStoryView.StartGame :
-                          key == "MenuRestored" ? "完成訂單" : "下一句";
+            bool offersSkip = SkippableToPlay.Contains(key);
+            string want = index < lines.Length-1 ? "下一句" : offersSkip ? "開始" :
+                          key == "FrogPrice" ? "完成配送" : key == "FrogFeed" ? "把豬排給牠" : "下一句";
             if (button.text != want) throw new Exception($"{key} line {index+1} button reads {button.text}, expected {want}");
-            foreach (char ch in button.text) CheckGlyph(button.font,ch);
+            if (offersSkip || key == "Graduate")
+            {
+                var skip = Read<Button>(view,"skip");
+                if (skip.gameObject.activeSelf != (index < lines.Length-1 || key == "Graduate") ||
+                    (skip.gameObject.activeSelf && skip.GetComponentInChildren<TMP_Text>().text != "跳過"))
+                    throw new Exception($"{key} line {index+1} has the wrong shortcut button");
+            }
+            foreach (char ch in line.Speaker + button.text)
+                if (!char.IsWhiteSpace(ch)) CheckGlyph(button.font,ch);
             if (index == lines.Length-1 && Read<bool>(view,"fullyShown")) Check(true,$"{key} last button reads {want}");
             view.GetType().GetField("lastInputFrame",Hidden).SetValue(view,-1);
             Call(view,"Next");
@@ -158,10 +166,10 @@ static partial class DeliveryStoryPlayCheck
             var distance = Read<TMP_Text>(hud,"finishDistance");
             Check(objective.isActiveAndEnabled && objective.text == "a咖牛排" && distance.text.StartsWith("先取餐"),
                 "The visible HUD keeps directing the rider to pickup even at the gate");
-            var clock = Read<TMP_Text>(hud,"clock");
+            var timer = Read<RectTransform>(hud,"timePanel");
             var boxes = Read<List<RectTransform>>(hud,"boxes");
-            Check(clock.isActiveAndEnabled && clock.text == "00:40" && boxes.Count == 10 && boxes[0].gameObject.activeInHierarchy &&
-                run.Remaining == run.Duration,"The first ride shows the full timer and meal health before pickup");
+            Check(!timer.gameObject.activeInHierarchy && boxes.Count == 10 && boxes[0].gameObject.activeInHierarchy &&
+                run.Remaining == run.Duration,"The first ride hides the timer tile and keeps meal health visible before pickup");
             foreach (char ch in "先取餐按下車") CheckGlyph(distance.font,ch);
             var nav = UnityEngine.Object.FindAnyObjectByType<DeliveryNavigation>();
             Vector3 pickup = Read<Vector3>(nav,"goal");
@@ -226,7 +234,62 @@ static partial class DeliveryStoryPlayCheck
         }
         else if (step == 25)
         {
-            Call(story,"CounterDialogue");
+            QueueInteractionInput();
+            step = 40;
+            Wait(.25);
+        }
+        else if (step == 40)
+        {
+            RemoveTestInput();
+            Check(run.Phase == DeliveryPhase.PickupWalk && !view.Talking,"Pressing the interaction button by the door cannot pick up the order");
+            var cafe = Read<Transform>(story,"cafeInterior");
+            var clerk = Read<Pedestrian>(story,"cafeClerk");
+            var cam = Read<Camera>(story,"walkCamera");
+            Check(clerk && clerk.transform.IsChildOf(cafe) && clerk.transform.localPosition.z > 7.56f &&
+                clerk.GetComponentInChildren<Renderer>() &&
+                System.Array.TrueForAll(clerk.GetComponentsInChildren<Collider>(true),c => !c.enabled),
+                "The clerk stands behind the counter without blocking the walking path");
+            Vector3 feet = cam.transform.position-Vector3.up*1.59f;
+            Vector3 forward = cafe.TransformDirection(Vector3.forward);
+            for (int i = 0; i < 55; i++) feet = (Vector3)Call(story,"TryWalk",feet,forward*.10f);
+            cam.transform.position = feet+Vector3.up*1.59f;
+            step = 41;
+            Wait(.27);
+        }
+        else if (step == 41)
+        {
+            var cam = Read<Camera>(story,"walkCamera");
+            var clerk = Read<Pedestrian>(story,"cafeClerk");
+            var point = clerk.head.position+Vector3.up*.10f;
+            Vector3 image = cam.WorldToViewportPoint(point);
+            Check(image.z > 0 && image.x > .2f && image.x < .8f && image.y > .4f && image.y < .86f &&
+                !Physics.Linecast(cam.transform.position,point,~0,QueryTriggerInteraction.Ignore),
+                "The customer's first-person view has a clear sightline to the clerk");
+            var hint = Read<TMP_Text>(story,"walkHint");
+            Check(hint.isActiveAndEnabled && hint.text == "按 E / A 向店員取餐","The counter identifies the clerk and shows the original interaction controls");
+            Check(!Read<Image>(view,"subtitleBacking").gameObject.activeSelf,"The clerk prompt replaces the earlier out-of-range message");
+            foreach (char ch in "向店員取餐") CheckGlyph(hint.font,ch);
+            ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"cafe-clerk.png"));
+            step = 42;
+            Wait(.25);
+        }
+        else if (step == 42)
+        {
+            QueueInteractionInput();
+            step = 43;
+            Wait(.29);
+        }
+        else if (step == 43)
+        {
+            RemoveTestInput();
+            Check(run.Phase == DeliveryPhase.Story && view.Talking && Read<string>(view,"seenKey") == "DeliveryStory.Counter",
+                "The interaction button by the clerk opens the existing pickup conversation");
+            ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"cafe-clerk-dialogue.png"));
+            step = 44;
+            Wait(.25);
+        }
+        else if (step == 44)
+        {
             ReadDialogue();
             Check(run.Phase == DeliveryPhase.PickupGame && Time.timeScale == 0,"Counter dialogue opens the rightward pickup challenge");
             for (int i = 0; i < 90 && Read<int>(story,"failedAttempts") == 0; i++) Call(story,"StepPickup",.02f,0f);
@@ -244,7 +307,7 @@ static partial class DeliveryStoryPlayCheck
         }
         else if (step == 36)
         {
-            EndBossInput();
+            RemoveTestInput();
             Check(run.Phase == DeliveryPhase.Playing && GameProgress.InLevel && Time.timeScale == 1 &&
                 run.CountdownText.Length == 0 && run.Remaining > run.Duration-2,
                 "Pressing gamepad A near the bike after pickup starts delivery immediately");
@@ -256,6 +319,11 @@ static partial class DeliveryStoryPlayCheck
         else if (step == 2 && run.Phase == DeliveryPhase.Playing)
         {
             Check(GameProgress.InLevel && run.Stage == 1,"Remount starts the first delivery");
+            var hud = UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>();
+            var clock = Read<TMP_Text>(hud,"clock");
+            Check(clock.isActiveAndEnabled && clock.text.StartsWith("00:") && run.Remaining < run.Duration,
+                "The delivery timer appears and runs after pickup and remount");
+            ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"pickup-timer-active.png"));
             var heading = (DeliveryRoute.Goal-DeliveryRoute.Points[^2]).normalized;
             Call(story,"PutBike",DeliveryRoute.Goal-heading*6+Vector3.up*.09f,Quaternion.LookRotation(heading));
             step = 32;

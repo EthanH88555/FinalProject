@@ -8,6 +8,8 @@ public sealed partial class DeliveryStory
     // The stop covers the road in front of the storefront (the eastbound half of 神農一街), in the cafe's frame:
     // along the facade from the door, and out from the facade line (local z 0, the shop faces local -z).
     const float StopHalfLength = 4.5f, StopNear = .35f, StopFar = 7.2f, StopSpeedKmh = 4f, StopOut = 2.6f;
+    const string WalkInHint = "WASD 步行 · 滑鼠轉頭 · 走進 a咖，在櫃檯按 E / A 取餐";
+    const string ClerkHint = "按 E / A 向店員取餐";
     readonly RaycastHit[] walkHits = new RaycastHit[16];
     readonly List<GameObject> riderParts = new();
     Camera walkCamera, bikeCamera;
@@ -69,7 +71,7 @@ public sealed partial class DeliveryStory
         SetRiderVisible(false);
         pickupActionFrame = Time.frameCount;
         run.SetStoryPhase(DeliveryPhase.PickupWalk);
-        ShowPickupHint("WASD 步行 · 滑鼠轉頭 · 走進 a咖，在櫃檯按 E / A 取餐");
+        ShowPickupHint(WalkInHint);
     }
 
     void SetRiderVisible(bool visible)
@@ -123,13 +125,20 @@ public sealed partial class DeliveryStory
         }
         cam.rotation = Quaternion.Euler(walkPitch,walkHeading,0);
 
+        bool nearCounter = !hasFood && (feet-CafeCounter).sqrMagnitude < 2.6f && InCafe(feet);
+        if (!hasFood)
+        {
+            string hint = nearCounter && cafeClerk ? ClerkHint : WalkInHint;
+            if (hint == ClerkHint && (!walkHint || walkHint.text != ClerkHint)) view.Subtitle("",0);
+            ShowPickupHint(hint);
+        }
         if (Time.frameCount == pickupActionFrame || !Interact) return;
         if (hasFood && (feet-transform.position).sqrMagnitude < 4.5f)
         {
             StopPickup();
             run.FinishPickup();
         }
-        else if (!hasFood && (feet-CafeCounter).sqrMagnitude < 2.6f && InCafe(feet)) CounterDialogue();
+        else if (nearCounter) CounterDialogue();
         else view.Subtitle(hasFood ? "走回 a咖 門口的機車旁，按 E / A 上車。" : "走進 a咖，靠近櫃檯再按 E / A。",2.4f);
     }
 

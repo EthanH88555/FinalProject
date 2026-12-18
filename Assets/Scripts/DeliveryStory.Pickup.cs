@@ -31,6 +31,7 @@ public sealed partial class DeliveryStory
 
     void UpdatePickup()
     {
+        UpdateCafeClerk();
         if (run.Phase == DeliveryPhase.PickupRide) UpdateCafeStop();
         else if (run.Phase == DeliveryPhase.PickupWalk) Walk();
         else if (run.Phase == DeliveryPhase.PickupGame && tokenX < FinishX)
@@ -66,6 +67,7 @@ public sealed partial class DeliveryStory
 
     void CounterDialogue()
     {
+        clerkGreeting = .62f;
         walkHint.gameObject.SetActive(false);
         run.SetStoryPhase(DeliveryPhase.Story);
         view.Say("Counter",new Line[]
@@ -77,7 +79,7 @@ public sealed partial class DeliveryStory
             new("店員","你等一下就知道了"),
             new("店員","餐好了，確認一下就能拿喔"),
             new("主角","你們的確認一下是不是有點複雜？")
-        }, OpenPickupCourse, StartGame);
+        }, OpenPickupCourse, StartActionLabel);
     }
 
     void OpenPickupCourse()
@@ -147,6 +149,7 @@ public sealed partial class DeliveryStory
         Destroy(pickupPanel.gameObject);
         pickupPanel = null;
         hasFood = true;
+        clerkGreeting = .62f;
         run.SetStoryPhase(DeliveryPhase.Story);
         view.Say("PickedUp",new Line[] {new("店員","拿好，小心不要翻喔"),new("主角","0.0")}, () =>
         {
@@ -154,7 +157,7 @@ public sealed partial class DeliveryStory
             walkHint.text = "餐點已取，回到機車旁按 E / A 上車";
             walkHint.gameObject.SetActive(true);
             run.SetStoryPhase(DeliveryPhase.PickupWalk);
-        }, StartGame);
+        }, StartActionLabel);
     }
 
     void StopPickup()
