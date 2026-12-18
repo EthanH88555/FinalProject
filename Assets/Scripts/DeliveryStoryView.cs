@@ -14,6 +14,9 @@ public sealed class DeliveryStoryView : MonoBehaviour
         public Line(string speaker, string text, Action cue = null) { Speaker = speaker; Text = text; Cue = cue; }
     }
 
+    // The last line's button when the game goes on right after the dialogue (riding, the pickup game, walking back to
+    // the scooter, the boss race); every other line keeps 下一句 (2026/12/18, asked for).
+    public const string StartGame = "開始遊戲";
     public static readonly Color Paper = new(.97f,.95f,.89f);
     public static readonly Color Ink = new(.08f,.15f,.14f);
     public static readonly Color Accent = new(.65f,.23f,.16f);
@@ -27,10 +30,11 @@ public sealed class DeliveryStoryView : MonoBehaviour
     Button next, skip;
     Button[] choices;
     Line[] lines;
-    Action complete;
+    Action complete, skipped;
     Action<int> choose;
     string seenKey;
     string finalAction;
+    bool toGame;   // play follows this dialogue (its last line or skipTo starts it)
     int index, lastInputFrame;
     float reveal, subtitleLeft;
     bool fullyShown;
@@ -63,7 +67,7 @@ public sealed class DeliveryStoryView : MonoBehaviour
         speaker = Label(panel, "說話者", new(.5f,.5f), new(0,115), new(1188,49), 31, Gold);
         message = Label(panel, "台詞", new(.5f,.5f), new(0,26), new(1188,128), 37, Paper);
         next = MakeButton(panel, "下一句", new(483,-100), new(210,60), Next);
-        skip = MakeButton(panel, "跳過已讀", new(234,-100), new(250,60), Skip);
+        skip = MakeButton(panel, StartGame, new(254,-100), new(210,60), Skip);
         choices = new[]
         {
             MakeButton(panel, "", new(-300,-100), new(540,68), () => Pick(0)),
@@ -115,27 +119,31 @@ public sealed class DeliveryStoryView : MonoBehaviour
         return button;
     }
 
-    public void Say(string key, Line[] script, Action done, string lastButton = null)
+    // skipTo: where 開始遊戲 goes when the dialogue is followed by more story before play (a choice, a title card); it
+    // starts the game directly (2026/12/18, asked for). Without it, skipping ends the dialogue like its last line.
+    public void Say(string key, Line[] script, Action done, string lastButton = null, Action skipTo = null)
     {
         Subtitle("",0);
         choose = null;
         lines = script;
         complete = done;
+        skipped = skipTo;
         seenKey = "DeliveryStory." + key;
         finalAction = lastButton;
         index = 0;
         panel.gameObject.SetActive(true);
         next.gameObject.SetActive(true);
-        skip.gameObject.SetActive(PlayerPrefs.GetInt(seenKey) == 1);
+        toGame = skipTo != null || lastButton == StartGame;
         foreach (var choice in choices) choice.gameObject.SetActive(false);
         lastInputFrame = Time.frameCount;
         Present();
         MenuInput.SelectFirst(next);
     }
 
-    public void ChapterCard(string key, Line line, Action done)
+    public void ChapterCard(string key, Line line, Action done, string button = null)
     {
-        Say(key,new[] {line},done);
+        Say(key,new[] {line},done,button);
+        skip.gameObject.SetActive(false);   // one line: its own button already does what skipping would
         backdrop.gameObject.SetActive(true);
         panel.anchoredPosition = new Vector2(0,450);
     }
@@ -146,6 +154,11 @@ public sealed class DeliveryStoryView : MonoBehaviour
         speaker.text = line.Speaker;
         message.text = line.Text;
         next.GetComponentInChildren<TMP_Text>().text = index == lines.Length-1 && finalAction != null ? finalAction : "下一句";
+        // Before play: while story is left (more lines, or a choice / title card after them) 開始遊戲 sits beside 下一句 and
+        // jumps straight into play; on the last line only 開始遊戲 is left (2026/12/18, asked for). The ending has no play
+        // after it and keeps 跳過已讀 for dialogues already seen.
+        skip.gameObject.SetActive(toGame ? index < lines.Length-1 || skipped != null : PlayerPrefs.GetInt(seenKey) == 1);
+        skip.GetComponentInChildren<TMP_Text>().text = toGame ? StartGame : "跳過已讀";
         message.maxVisibleCharacters = 0;
         message.ForceMeshUpdate();
         reveal = 0;
@@ -192,7 +205,11 @@ public sealed class DeliveryStoryView : MonoBehaviour
         if (lines == null || !skip.gameObject.activeSelf) return;
         // Cues (e.g. boss music) still run when replaying with skip.
         for (int i = index + 1; i < lines.Length; i++) lines[i].Cue?.Invoke();
-        Finish();
+        if (skipped == null) { Finish(); return; }
+        var callback = skipped;
+        PlayerPrefs.SetInt(seenKey, 1);
+        Clear();
+        callback();
     }
 
     void Finish()
@@ -207,7 +224,7 @@ public sealed class DeliveryStoryView : MonoBehaviour
     {
         choose = null;
         lines = null;
-        complete = null;
+        complete = skipped = null;
         backdrop.gameObject.SetActive(false);
         panel.anchoredPosition = new Vector2(0,179);
         panel.gameObject.SetActive(false);

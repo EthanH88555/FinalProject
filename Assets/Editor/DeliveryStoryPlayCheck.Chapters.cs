@@ -39,8 +39,14 @@ static partial class DeliveryStoryPlayCheck
             Call(run,"Update");
             Check(run.Stage == 3 && run.Phase == DeliveryPhase.Story && !GameProgress.InLevel && run.Remaining == 55,
                 "Reaching the 活動中心 starts the conversation with a frozen 55 seconds");
-            Check(Read<Pedestrian>(story,"actor") && Vector3.Distance(run.transform.position,new Vector3(106.96f,0,432.98f)) < 2,
-                "Student actor meets the rider at the 活動中心 stop");
+            var student = Read<Pedestrian>(story,"actor");
+            var shot = Read<Camera>(story,"dialogueCamera");
+            var turn = new Vector3(155.7f,0,494.2f);
+            Vector3 Flat(Vector3 p) => new(p.x,0,p.z);
+            Check(student && Vector3.Distance(Flat(student.transform.position),turn) < 12 &&
+                  shot && Vector3.Distance(Flat(shot.transform.position),turn) < 4 &&
+                  Vector3.Distance(run.transform.position,new Vector3(106.96f,0,432.98f)) < 2,
+                "Student scene is shot at the original right-turn corner while the rider waits at the 活動中心 stop");
             step = 5;
             Wait(.4);
         }

@@ -13,6 +13,7 @@ public sealed partial class DeliveryStory
     bool mapVisible;
     Image fade;
     Vector3 walkFrom, walkTo;
+    Vector3 viewFrom, viewForward;   // where the scene is watched from (the rider, or the graduate's corner)
     float arrivalTime;
     bool graduateApproaching;
 
@@ -42,6 +43,16 @@ public sealed partial class DeliveryStory
         actor = boss ? dialogueCast.right : dialogueCast.left;
         Vector3 direction = transform.forward;
         Vector3 right = transform.right;
+        Vector3 origin = transform.position;
+        if (!boss && !atEntrance)
+        {
+            // The graduate is met at the original right-turn corner, looking east, while the bike waits at the 活動中心.
+            direction = DeliveryRoute.Eastbound;
+            right = Vector3.Cross(Vector3.up,direction);
+            origin = Ground(DeliveryRoute.GraduateScene);
+        }
+        viewFrom = origin;
+        viewForward = direction;
         if (atEntrance)
         {
             walkFrom = walkTo = actor.transform.position;
@@ -49,10 +60,9 @@ public sealed partial class DeliveryStory
         }
         else
         {
-            walkTo = Ground(transform.position + direction * 5.8f + right * 1.2f);
-            // The student walks back down the right edge of the northbound carriageway, short of the planted islands.
-            var north = DeliveryRoute.AvenueNorth;
-            walkFrom = Ground(boss ? walkTo : DeliveryRoute.GraduateStop + north * 12 + Vector3.Cross(Vector3.up,north)*2.6f);
+            walkTo = Ground(origin + direction * 5.8f + right * 1.2f);
+            // The student crosses from the right side of the east road, as in the first design.
+            walkFrom = Ground(boss ? walkTo : DeliveryRoute.GraduateScene + direction * 4 + right * 8.5f);
             actor.transform.SetPositionAndRotation(walkFrom,Quaternion.LookRotation(-direction));
         }
         savedCamera = GetComponentInChildren<Camera>();
@@ -108,7 +118,7 @@ public sealed partial class DeliveryStory
     void FrameActor(Vector3 at)
     {
         if (!dialogueCamera) return;
-        var pos = transform.position + Vector3.up*1.6f + transform.forward * 2f;
+        var pos = viewFrom + Vector3.up*1.6f + viewForward * 2f;
         dialogueCamera.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(at + Vector3.up*1.08f-pos));
     }
 
@@ -136,7 +146,7 @@ public sealed partial class DeliveryStory
         arrivalTime += dt;
         float u = Mathf.Clamp01((arrivalTime-.24f)/2.2f);
         Vector3 p = Vector3.Lerp(walkFrom,walkTo,Mathf.SmoothStep(0,1,u));
-        actor.transform.SetPositionAndRotation(p,Quaternion.LookRotation(u < .9f ? walkTo-walkFrom : transform.position-walkTo));
+        actor.transform.SetPositionAndRotation(p,Quaternion.LookRotation(u < .9f ? walkTo-walkFrom : viewFrom-walkTo));
         actor.Animate(u < 1 ? 2.2f : 0,dt);
         FrameActor(p);
         fade.color = new Color(0,0,0,1-Mathf.Clamp01(arrivalTime/.65f));
@@ -156,7 +166,8 @@ public sealed partial class DeliveryStory
             new("主角","新老闆是誰？說出來讓大家開心一下"),
             new("美食研究所碩士學生","我怎麼知道@@", () => Pose(-3,15)),
             new("主角內心","你不知道還講得這麼完整？")
-        }, () => view.Choose("你要怎麼回應？","我是外送員，你跟我講幹嘛？","所以你要不要幫我送？", AnswerGraduate));
+        }, () => view.Choose("你要怎麼回應？","我是外送員，你跟我講幹嘛？","所以你要不要幫我送？", AnswerGraduate),
+        null, EndGraduate);   // 開始遊戲 beside 下一句 skips the choice and goes straight into stage 3's countdown
     }
 
     void AnswerGraduate(int answer)
@@ -165,7 +176,14 @@ public sealed partial class DeliveryStory
         {
             new("美食研究所碩士學生",answer == 0 ? "我只是提供學術上的意見" : "我還有論文要寫"),
             new("配送目標","把餐送到資工館側門")
-        }, () => { CloseActor(); PlaceWaitingCustomer(); run.FinishGraduateDialogue(); });
+        }, EndGraduate, StartGame);
+    }
+
+    void EndGraduate()
+    {
+        CloseActor();
+        PlaceWaitingCustomer();
+        run.FinishGraduateDialogue();
     }
 
     void Pose(float pitch, float roll = 0)
@@ -210,7 +228,7 @@ public sealed partial class DeliveryStory
         }, () =>
         {
             CloseActor();
-            view.ChapterCard("BossTitle",new Line("最終配送","資工某的最佳解"),start);
-        });
+            view.ChapterCard("BossTitle",new Line("最終配送","資工某的最佳解"),start,StartGame);
+        }, null, () => { CloseActor(); start(); });   // 開始遊戲 beside 下一句 skips the title card and starts the race
     }
 }

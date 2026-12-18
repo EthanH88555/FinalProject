@@ -81,14 +81,26 @@ static partial class DeliveryStoryPlayCheck
         report = "";
         EditorApplication.isPlaying = false;
     }
+    // Dialogues followed right away by play: their last button reads 開始遊戲 (DeliveryStoryView.StartGame).
+    static readonly HashSet<string> StartsGame = new() { "Order","Counter","PickedUp","GraduateReply0","GraduateReply1","BossTitle" };
+
     static void ReadDialogue(int clicks = 64)
     {
         for (int pass = 0; pass < clicks && Read<DeliveryStoryView.Line[]>(view,"lines") != null; pass++)
         {
-            var line = Read<DeliveryStoryView.Line[]>(view,"lines")[Read<int>(view,"index")];
+            var lines = Read<DeliveryStoryView.Line[]>(view,"lines");
+            int index = Read<int>(view,"index");
+            var line = lines[index];
             var message = Read<TMP_Text>(view,"message");
             foreach (char ch in System.Text.RegularExpressions.Regex.Replace(line.Text,"<[^>]+>",""))
                 if (!char.IsWhiteSpace(ch)) CheckGlyph(message.font,ch);
+            string key = Read<string>(view,"seenKey").Substring("DeliveryStory.".Length);
+            var button = Read<Button>(view,"next").GetComponentInChildren<TMP_Text>();
+            string want = index < lines.Length-1 ? "下一句" : StartsGame.Contains(key) ? DeliveryStoryView.StartGame :
+                          key == "MenuRestored" ? "完成訂單" : "下一句";
+            if (button.text != want) throw new Exception($"{key} line {index+1} button reads {button.text}, expected {want}");
+            foreach (char ch in button.text) CheckGlyph(button.font,ch);
+            if (index == lines.Length-1 && Read<bool>(view,"fullyShown")) Check(true,$"{key} last button reads {want}");
             view.GetType().GetField("lastInputFrame",Hidden).SetValue(view,-1);
             Call(view,"Next");
         }

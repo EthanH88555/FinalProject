@@ -20,9 +20,9 @@ public sealed partial class DeliveryStory : MonoBehaviour
     {
         view.Say("Order", new Line[]
         {
-            new("主角","好累..這應該是最後一份了"),
+            new("主角","好累...就接最後一份訂單了"),
             new("主角","資工館……好")
-        }, BeginPickup);
+        }, BeginPickup, StartGame);
     }
 
     public void GateConfirmed()
@@ -57,7 +57,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
     float beatClock;
     static readonly string[][] ridingLines =
     {
-        new[] {"顧客：系統顯示你已取餐，請維持最佳配送速度","主角：我差點撞到人=="},
+        new[] {"顧客：系統顯示你已取餐，請維持最佳配送速度"},
         new[] {"顧客：你剛才停留時間異常，請說明原因","主角：前面差點出車禍","顧客：導航資料沒有顯示事故",
             "主角：因為它就發生在我面前啊！","沿著大道往前騎，到活動中心"},
         new[] {"顧客：最後一段，請按照系統建議路線行駛","主角：我已經看得到你那棟樓了"}

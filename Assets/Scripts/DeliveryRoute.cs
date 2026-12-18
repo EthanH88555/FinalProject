@@ -11,6 +11,11 @@ public static class DeliveryRoute
     // where the graduate student also steps out.
     internal static readonly Vector3 GraduateStop = P(106.96f,432.98f);
     internal static readonly Vector3 AvenueNorth = new(.3420201f,0,.9396926f);
+    // The graduate's scene is shot where it was first designed (2026/12/15 plan): the right turn east at the crossroads
+    // past the 活動中心, seen as if riding into it eastbound. Reaching GraduateStop starts it; the rider stays there and
+    // stage 3 goes on from GraduateStop once it ends (2026/12/18, asked for).
+    internal static readonly Vector3 GraduateScene = P(155.7f,494.2f);
+    internal static readonly Vector3 Eastbound = new(.9396926f,0,-.3420201f);
     // engBuilding frame: the yellow loading box by the CSIE side door runs along the north road's kerb (z 302).
     static Quaternion engineeringRotation = Quaternion.Euler(0,20,0);
     /// <summary>Where the customer waits: on the walk in front of the side door's steps, facing the loading box.</summary>
