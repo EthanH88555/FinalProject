@@ -109,26 +109,27 @@ public static class DeliveryRules
     static Encounter ShennongZ(EventKind kind, float z, float chance) => new Encounter(kind, z, true, chance);
     static Encounter RouteMetres(EventKind kind, float metres, float chance) => new Encounter(kind, metres, false, chance);
 
-    /// <summary>z of the junction whose signal the red-light runner reads (公園北).</summary>
-    internal const float RedLightJunctionZ = -71f;
+    /// <summary>z of the junction whose signal the red-light runner reads (大學路口, the only signal on stage 1's route).</summary>
+    internal const float RedLightJunctionZ = 161.7f;
 
     // South crossing at the gate junction, by the 鍋序 sign.
     internal const float ParkedCrosswalkZ = 71.9f;
-    internal const float RunnerChance = .60f;
+    internal const float RunnerChance = .90f;
     internal const float EncounterRearmMetres = 70f;
     internal const float EncounterRearmSeconds = 9f;
 
     static readonly Encounter[][] Encounters =
     {
-        // stage 1 runs along Shennong: real junction centres for crossing traffic
+        // stage 1 runs from the a咖 door up Shennong to the gate: real junction centres for crossing traffic. Since the
+        // route starts at a咖 (2026/12/17) the slots south of it (公園路南 turn, oncoming e-bike, 公園北 red light)
+        // projected onto metre 0 and never fired; the red light moved to the 大學路口 and the chances went up to 90%
+        // (2026/12/18, asked for). Keep the slots ~40 m+ apart: closer ones are swallowed by the 3 s cooldown at speed.
         new[]
         {
-            ShennongZ(EventKind.UnsignalledTurn, -189.5f, .50f),
-            ShennongZ(EventKind.OncomingEBike, -135f, .60f),
-            ShennongZ(EventKind.RedLightRunner, RedLightJunctionZ, .50f),
-            ShennongZ(EventKind.SuddenRightVehicle, 0f, .50f),
+            ShennongZ(EventKind.SuddenRightVehicle, 0f, .90f),
             ShennongZ(EventKind.PedestrianFromParkedVehicle, ParkedCrosswalkZ, 1f),
-            ShennongZ(EventKind.PedestrianFromMedian, 128f, .50f),
+            ShennongZ(EventKind.PedestrianFromMedian, 115f, .90f),
+            ShennongZ(EventKind.RedLightRunner, RedLightJunctionZ, .90f),
         },
         // stage 2: roundabout toward the campus right turn
         new[]
