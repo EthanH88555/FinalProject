@@ -15,8 +15,10 @@ public sealed class DeliveryStoryView : MonoBehaviour
     }
 
     // The last line's button when the game goes on right after the dialogue (riding, the pickup game, walking back to
-    // the scooter, the boss race); every other line keeps 下一句 (2026/12/18, asked for).
+    // the scooter, the boss race); every other line keeps 下一句 (2026/12/18, asked for). Only the first, the order
+    // before riding to a咖, reads 開始遊戲; every later one reads 繼續遊戲 (2026/12/18, asked for).
     public const string StartGame = "開始遊戲";
+    public const string ContinueGame = "繼續遊戲";
     public static readonly Color Paper = new(.97f,.95f,.89f);
     public static readonly Color Ink = new(.08f,.15f,.14f);
     public static readonly Color Accent = new(.65f,.23f,.16f);
@@ -35,6 +37,7 @@ public sealed class DeliveryStoryView : MonoBehaviour
     string seenKey;
     string finalAction;
     bool toGame;   // play follows this dialogue (its last line or skipTo starts it)
+    string playLabel;   // 開始遊戲 / 繼續遊戲 on the button that jumps into play
     int index, lastInputFrame;
     float reveal, subtitleLeft;
     bool fullyShown;
@@ -119,7 +122,7 @@ public sealed class DeliveryStoryView : MonoBehaviour
         return button;
     }
 
-    // skipTo: where 開始遊戲 goes when the dialogue is followed by more story before play (a choice, a title card); it
+    // skipTo: where 開始遊戲／繼續遊戲 goes when the dialogue is followed by more story before play (a choice, a title card); it
     // starts the game directly (2026/12/18, asked for). Without it, skipping ends the dialogue like its last line.
     public void Say(string key, Line[] script, Action done, string lastButton = null, Action skipTo = null)
     {
@@ -133,7 +136,8 @@ public sealed class DeliveryStoryView : MonoBehaviour
         index = 0;
         panel.gameObject.SetActive(true);
         next.gameObject.SetActive(true);
-        toGame = skipTo != null || lastButton == StartGame;
+        toGame = skipTo != null || lastButton == StartGame || lastButton == ContinueGame;
+        playLabel = lastButton == StartGame ? StartGame : ContinueGame;
         foreach (var choice in choices) choice.gameObject.SetActive(false);
         lastInputFrame = Time.frameCount;
         Present();
@@ -154,11 +158,11 @@ public sealed class DeliveryStoryView : MonoBehaviour
         speaker.text = line.Speaker;
         message.text = line.Text;
         next.GetComponentInChildren<TMP_Text>().text = index == lines.Length-1 && finalAction != null ? finalAction : "下一句";
-        // Before play: while story is left (more lines, or a choice / title card after them) 開始遊戲 sits beside 下一句 and
-        // jumps straight into play; on the last line only 開始遊戲 is left (2026/12/18, asked for). The ending has no play
+        // Before play: while story is left (more lines, or a choice / title card after them) 開始遊戲／繼續遊戲 sits beside
+        // 下一句 and jumps straight into play; on the last line only that button is left (2026/12/18, asked for). The ending has no play
         // after it and keeps 跳過已讀 for dialogues already seen.
         skip.gameObject.SetActive(toGame ? index < lines.Length-1 || skipped != null : PlayerPrefs.GetInt(seenKey) == 1);
-        skip.GetComponentInChildren<TMP_Text>().text = toGame ? StartGame : "跳過已讀";
+        skip.GetComponentInChildren<TMP_Text>().text = toGame ? playLabel : "跳過已讀";
         message.maxVisibleCharacters = 0;
         message.ForceMeshUpdate();
         reveal = 0;

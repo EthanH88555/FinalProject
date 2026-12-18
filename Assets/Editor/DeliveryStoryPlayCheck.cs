@@ -81,8 +81,10 @@ static partial class DeliveryStoryPlayCheck
         report = "";
         EditorApplication.isPlaying = false;
     }
-    // Dialogues followed right away by play: their last button reads 開始遊戲 (DeliveryStoryView.StartGame).
-    static readonly HashSet<string> StartsGame = new() { "Order","Counter","PickedUp","GraduateReply0","GraduateReply1","BossTitle" };
+    // Dialogues followed right away by play: the first one's last button reads 開始遊戲 (DeliveryStoryView.StartGame),
+    // every later one's 繼續遊戲 (ContinueGame).
+    static readonly HashSet<string> StartsGame = new() { "Order" };
+    static readonly HashSet<string> ContinuesGame = new() { "Counter","PickedUp","GraduateReply0","GraduateReply1","BossTitle" };
 
     static void ReadDialogue(int clicks = 64)
     {
@@ -97,9 +99,18 @@ static partial class DeliveryStoryPlayCheck
             string key = Read<string>(view,"seenKey").Substring("DeliveryStory.".Length);
             var button = Read<Button>(view,"next").GetComponentInChildren<TMP_Text>();
             string want = index < lines.Length-1 ? "下一句" : StartsGame.Contains(key) ? DeliveryStoryView.StartGame :
-                          key == "MenuRestored" ? "完成訂單" : "下一句";
+                          ContinuesGame.Contains(key) ? DeliveryStoryView.ContinueGame : key == "MenuRestored" ? "完成訂單" : "下一句";
             if (button.text != want) throw new Exception($"{key} line {index+1} button reads {button.text}, expected {want}");
             foreach (char ch in button.text) CheckGlyph(button.font,ch);
+            var skip = Read<Button>(view,"skip");
+            if (skip.gameObject.activeSelf)
+            {
+                var skipText = skip.GetComponentInChildren<TMP_Text>();
+                string skipWant = !Read<bool>(view,"toGame") ? "跳過已讀" :
+                                  StartsGame.Contains(key) ? DeliveryStoryView.StartGame : DeliveryStoryView.ContinueGame;
+                if (skipText.text != skipWant) throw new Exception($"{key} line {index+1} side button reads {skipText.text}, expected {skipWant}");
+                foreach (char ch in skipText.text) CheckGlyph(skipText.font,ch);
+            }
             if (index == lines.Length-1 && Read<bool>(view,"fullyShown")) Check(true,$"{key} last button reads {want}");
             view.GetType().GetField("lastInputFrame",Hidden).SetValue(view,-1);
             Call(view,"Next");

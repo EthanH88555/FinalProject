@@ -40,16 +40,17 @@ public static partial class CampusAvenueBuilder
 
     static readonly Vector2 Origin = new Vector2(14.5f, 189.9f);
     static readonly float Sin = Mathf.Sin(20f * Mathf.Deg2Rad), Cos = Mathf.Cos(20f * Mathf.Deg2Rad);
-    const float HalfRoad = 7.5f, OriginalEdge = 11.5f, BikeOuter = OriginalEdge + 1.2f, LaneOff = 3.75f;
-    const float Start = 32f, End = 567.04f;              // north edge of Campus_Ground_Extension
+    const float HalfRoad = 7.5f, OriginalEdge = 11.5f, BikeOuter = OriginalEdge + 1.2f;
+    const float End = 567.04f;              // north edge of Campus_Ground_Extension
     const float DashLen = 4f, DashStep = 10f;
 
     // junctions and other places along the avenue (a)
-    const float SideC = 48f, SideHw = 5.5f, SideEnd = -56f;              // side road to the west by the gate
+    internal const float SideC = 44f, SideHw = 5.5f;
+    const float SideEnd = -56f;              // side road to the west by the gate
     // Crosswalk south of the bridge ramp (a 70), off the ramp as in the 2025/8 Street View screenshots of 2026-12-18
     // (until then it was at a 73.5–76.5). Going south: the stop line, the crosswalk, the yellow hatching, a bicycle
     // crossing from kerb to kerb (see BikeXing), then the northbound stop line.
-    const float BridgeCw0 = 67f, BridgeCw1 = 70f;
+    const float BridgeCw0 = SideC + 12.5f, BridgeCw1 = BridgeCw0 + 3f;
     const float BikeXingA1 = BridgeCw0 - 2.2f, BikeXingA0 = BikeXingA1 - 3.3f, NorthStopA = BikeXingA0 - 1f;
     const float GateMedianHi = 41.55f;                                    // north end of the guard median's kerb
     const float XC = 341f, XHw = 9f, XArmEnd = 120f;                     // campus crossroad, arms out to |b| 120
@@ -65,8 +66,8 @@ public static partial class CampusAvenueBuilder
     const float GateBikeA0 = 18f, GateRedA0 = 33f;
     const float GateBikeDash = 1f, GateBikeGap = .5f;
     const float BikeLaneC = (HalfRoad + BikeOuter) / 2f;
-    static readonly float[] GateBikeSymbolsNorth = { 18f, 44f, 53f };            // where each arrow starts (a)
-    static readonly float[] GateBikeSymbolsSouth = { 59.5f, 38f, 23f };
+    static readonly float[] GateBikeSymbolsNorth = { 18f, 39.4f, BikeXingA0 - 5.5f };            // where each arrow starts (a)
+    static readonly float[] GateBikeSymbolsSouth = { SideC - 6.5f, 23f };
     const float GateBikeTextNear = 23f, GateBikeTextStep = 3.3f;           // 用 begins at a 23, 自 farthest
 
     // the old painted lines on the avenue (switched off, not deleted), and the old black-and-yellow hump across the
@@ -196,22 +197,11 @@ public static partial class CampusAvenueBuilder
     static void Avenue(MB mb)
     {
         const float paintEnd = XCwS0 - 1.6f;
-        var cutAll = new List<(float, float)> { (NorthStopA, BridgeCw1 + 2.4f) };
-        var cutWest = new List<(float, float)>(cutAll) { (SideC - SideHw, SideC + SideHw) };
-
-        // double yellow centre line, from the guard median's yellow outline at its nose (asked for 2026/12/18: past
-        // the side road's mouth, no longer starting at its north edge)
+        // Keep the junction clear between the guard island and the cycle crossing.
         foreach (int s in new[] { -1, 1 })
-            foreach (var (lo, hi) in Subtract(GateMedianHi + .2f, paintEnd, cutAll)) Strip(mb, yellow, lo, hi, s * .08f, s * .23f);
+            Strip(mb, yellow, BridgeCw1 + 2.4f, paintEnd, s * .08f, s * .23f);
         GateBikeLanes(mb);
 
-        // Two lanes per direction by the gate, one across the bridge.
-        foreach (int s in new[] { -1, 1 })
-        {
-            foreach (var (lo, hi) in Subtract(Start, BridgeCw1, s < 0 ? cutWest : cutAll))
-                for (float d = lo + (s > 0 ? 1f : 3f); d + DashLen <= hi - 1f; d += DashStep)
-                    Strip(mb, white, d, d + DashLen, s * LaneOff - .075f, s * LaneOff + .075f);
-        }
         BridgeLines(mb);
 
         // crosswalk south of the bridge ramp: southbound stop line 2 m before it; northbound the stop line is before
@@ -221,11 +211,9 @@ public static partial class CampusAvenueBuilder
         Strip(mb, white, BridgeCw1 + 2f, BridgeCw1 + 2.4f, -HalfRoad + .15f, -.3f);
         BikeXing(mb);
 
-        // the side road by the gate (to the west): northbound turns left from the inner lane, southbound right from the
-        // outer one; the bike lane crosses its mouth
-        ArrowShape(mb,new(Start+1,2.55f),Vector2.right,false,true,false);
-        ArrowShape(mb,new(Start+1,5.55f),Vector2.right,true,false,false);
-        Arrows(mb, NorthStopA, -1, straightIn: true, leftIn: false, straightOut: true, rightOut: true);
+        // One shared through/turn lane on each side of the guard island.
+        ArrowShape(mb, new(SideC - 11f, 4.8f), Vector2.right, true, true, false);
+        ArrowShape(mb, new(NorthStopA, -HalfRoad / 2f), Vector2.left, true, false, true);
         BikeCrossing(mb, SideC - SideHw, SideC + SideHw, -HalfRoad - .25f, -BikeOuter + .25f, alongAvenue: true);
 
         // The main approach splits left and right at the campus crossroad.
@@ -302,14 +290,6 @@ public static partial class CampusAvenueBuilder
         // traffic coming out drives east (+b), keeping right: the south half (a < SideC)
         Rect(mb, white, SideC - SideHw + .3f, SideC - .3f, near - .4f, near);
         ArrowShape(mb, new Vector2(SideC - SideHw / 2f, near - 2.4f - 4.1f), new Vector2(0f, 1f), false, true, true);
-    }
-
-    // Arrows for the two lanes of one direction (dir +1 = northbound, on the east half), base at a.
-    static void Arrows(MB mb, float a, int dir, bool straightIn, bool leftIn, bool straightOut, bool rightOut)
-    {
-        var d = new Vector2(dir, 0f);
-        ArrowShape(mb, new Vector2(a, dir * (LaneOff / 2f + .1f)), d, straightIn, leftIn, false);
-        ArrowShape(mb, new Vector2(a, dir * (LaneOff * 1.5f - .1f)), d, straightOut, false, rightOut);
     }
 
     // zebra crosswalk across the avenue between a0 and a1, bars 0.45 m every 0.85 m

@@ -77,7 +77,7 @@ public sealed partial class DeliveryStory
             new("店員","你等一下就知道了"),
             new("店員","餐好了，確認一下就能拿喔"),
             new("主角","你們的確認一下是不是有點複雜？")
-        }, OpenPickupCourse, StartGame);
+        }, OpenPickupCourse, ContinueGame);
     }
 
     void OpenPickupCourse()
@@ -154,7 +154,7 @@ public sealed partial class DeliveryStory
             walkHint.text = "餐點已取，回到機車旁按 E / A 上車";
             walkHint.gameObject.SetActive(true);
             run.SetStoryPhase(DeliveryPhase.PickupWalk);
-        }, StartGame);
+        }, ContinueGame);
     }
 
     void StopPickup()

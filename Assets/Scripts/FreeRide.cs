@@ -53,7 +53,7 @@ public sealed class FreeRide : MonoBehaviour
     {
         // The same overlay as the challenge, with only the riding dial enabled.
         new GameObject("FreeRideHUD", typeof(RectTransform), typeof(DeliveryHUD));
-        // on its own object: a second AudioSource on the bike would clash with EngineAudio's filter callback
+        // on its own object, like the challenge's horn
         if (!GetComponentInChildren<DeliveryHorn>())
         {
             var horn = new GameObject("Horn");

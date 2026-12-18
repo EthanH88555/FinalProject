@@ -24,6 +24,8 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
     Canvas mapCanvas;
     bool mapWasEnabled;
     GateEntranceCast cast;
+    TrafficSystem hiddenTraffic;   // off the map while the cast plays, so nobody walks through a frozen car
+    const float ClearOnResume = 30f;   // m around the bike kept free of traffic when the ride resumes
     Vector3 origin, forward, right;
     float elapsed;
     int originalMeals, lastLost;
@@ -67,6 +69,8 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
             ~0, QueryTriggerInteraction.Ignore)) origin.y = ground.point.y;
         cast = Instantiate(prefab);
         cast.name = "GateEntrance_Actors_Runtime";
+        hiddenTraffic = TrafficSystem.Instance;
+        if (hiddenTraffic) hiddenTraffic.HideForCutscene();
         if (finalResult != null) cast.right.gameObject.SetActive(false);
         cameraWasEnabled = riderCamera.enabled;
         var minimap = FindAnyObjectByType<Minimap>();
@@ -291,6 +295,8 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
         if (mapCanvas) mapCanvas.enabled = mapWasEnabled;
         if (shotCamera) { shotCamera.enabled = false; Destroy(shotCamera.gameObject); }
         if (cast) Destroy(cast.gameObject);
+        if (hiddenTraffic) hiddenTraffic.ShowAfterCutscene(bike ? bike.transform.position : origin, ClearOnResume);
+        hiddenTraffic = null;
         DestroyView();
         CursorLock.Set(false);
     }

@@ -29,10 +29,12 @@ public static class DeliveryRules
     // Stage 1's circle sits on the roundabout's lane divider and spans both lanes (ring b 11.3–20.7). Stage 2's spans
     // the avenue's northbound carriageway (7.5 m) by the 活動中心. At 資工館 the radius is the short half-extent of the
     // loading box (DeliveryRoute.LoadingBay).
+    // Stage 1 (a咖 → roundabout, 220 m) and stage 2 (→ 活動中心, 262 m) get 25 s each. A full
+    // throttle run in a straight line takes about 15.8 s and 18.3 s.
     static readonly StageRule[] Stages =
     {
-        new StageRule(40f, 4.7f),
-        new StageRule(35f, 3.75f),
+        new StageRule(25f, 4.7f),
+        new StageRule(25f, 3.75f),
         new StageRule(55f, LoadingWidth * .5f),
     };
 

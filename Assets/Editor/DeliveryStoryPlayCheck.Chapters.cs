@@ -11,7 +11,7 @@ static partial class DeliveryStoryPlayCheck
         }
         else if (step == 4 && run.Phase == DeliveryPhase.Playing)
         {
-            Check(run.Stage == 2 && run.Remaining > 33,"Bridge delivery starts with time to reach the corner");
+            Check(run.Stage == 2 && run.Remaining > DeliveryRules.ForStage(2).Seconds-2,"Bridge delivery starts with time to reach the corner");
             PlayerStats.AddDeliveries(Mathf.Max(0,8-PlayerStats.Deliveries));
             var north = new Vector3(.3420201f,0,.9396926f);
             var centre = new Vector3(106.96f,.038f,432.98f);
