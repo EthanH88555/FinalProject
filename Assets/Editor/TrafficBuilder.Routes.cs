@@ -155,6 +155,10 @@ public static partial class TrafficBuilder
         RingArc(140f, 235f),
         Curve(V3(RingPoint(235f)), V3(RingTangent(235f)), V3(DW(-3f, 23f)), V3(-DaxueNorth), Turn.Right));
 
+    // Westbound half of the campus crossroad's west arm (opposite to CampusOutPath's eastbound entry).
+    static List<Vector3> CampusWestArmOutboundPath() =>
+        Line(DW(-22f, RingZ + 343f), DW(-151f, RingZ + 343f), 4f);
+
     // where the NPCs should be thickest: the shop street coming out of the roundabout (神農路 from 大學路 down to the
     // origin) and the roundabout / campus gate itself. Spawning, route choice and pedestrians' way choice use it.
     static float Busy(Vector3 p)
@@ -292,30 +296,35 @@ public static partial class TrafficBuilder
         lines.Add(new PedLine { A = DW(-281f, SouthWalk), B = lCorner, HalfWidth = .55f, Shops = new Vector2(-Sin, -Cos) });
         lines.Add(new PedLine { A = lCorner, B = new Vector2(YunongWalkX, 86.5f), HalfWidth = .55f, Shops = new Vector2(-1f, 0f) });
 
-        // Free rides also populate the quieter sidewalks. Keep each run on one side
-        // of the street, ending before the junction rather than crossing live traffic.
-        void Walk(Vector2 a, Vector2 b, float width = .4f) =>
-            lines.Add(new PedLine { A = a, B = b, HalfWidth = width, FreeOnly = true });
+        // Free rides also populate the quieter stretches of 大學路.
+        void Walk(Vector2 a, Vector2 b, float width = .4f, bool freeOnly = true) =>
+            lines.Add(new PedLine { A = a, B = b, HalfWidth = width, FreeOnly = freeOnly });
         Walk(DW(-153, SouthWalk), DW(-70, SouthWalk));
         Walk(DW(-269, NorthWalk), DW(-70, NorthWalk));
         Walk(DW(70, SouthWalk), DW(163, SouthWalk));
         Walk(DW(70, NorthWalk), DW(190, NorthWalk));
 
+        // Campus sidewalks (active in both delivery mode and free ride): bridge pavement, activity centre,
+        // east/west arms, brick promenade, and engineering / CSIE walkways.
         Vector2 Campus(float b, float a) => DW(b, RingZ + a);
         foreach (int side in new[] { -1, 1 })
         {
-            // Bridge pavement, activity centre, east/west arms and the brick promenade.
             // Keep the walking line between the 12.7 m kerb and lamp bases at 13.8 m.
             // The lake boundary cuts diagonally into the pavement on the north ramp.
-            Walk(Campus(side*13.13f, 79), Campus(side*13.13f, 202), .12f);
-            Walk(Campus(side*13.13f, 210), Campus(side*13.13f, 323), .12f);
-            Walk(Campus(side*23, 329), Campus(side*105, 329));
-            Walk(Campus(side*23, 353), Campus(side*105, 353));
-            Walk(Campus(side*4, 365), Campus(side*4, 450), .8f);
+            Walk(Campus(side*13.13f, 79), Campus(side*13.13f, 202), .12f, false);
+            Walk(Campus(side*13.13f, 210), Campus(side*13.13f, 323), .12f, false);
+            Walk(Campus(side*23, 329), Campus(side*105, 329), .4f, false);
+            Walk(Campus(side*23, 353), Campus(side*105, 353), .4f, false);
+            Walk(Campus(side*4, 365), Campus(side*4, 450), .8f, false);
         }
-        // engBuilding local origin is b=137.5, a=341. Walk behind the tree pits.
+        // engBuilding local origin is b=137.5, a=341. Walk behind the tree pits on the north and east roads.
         Vector2 Eng(float x, float z) => Campus(137.5f + x, 341 + z);
-        Walk(Eng(8.5f,304.5f), Eng(101.5f,304.5f));
-        Walk(Eng(109.4f,310), Eng(109.4f,374));
+        Walk(Eng(8.5f,304.5f), Eng(101.5f,304.5f), .4f, false);
+        Walk(Eng(109.4f,310), Eng(109.4f,374), .4f, false);
+        Walk(Eng(110.2f,65f), Eng(110.2f,168f), .4f, false);
+        Walk(Eng(110.2f,190f), Eng(110.2f,285f), .4f, false);
+        Walk(Eng(131.5f,65f), Eng(131.5f,168f), .4f, false);
+        Walk(Eng(131.5f,190f), Eng(131.5f,285f), .4f, false);
+        Walk(Eng(131.5f,305f), Eng(131.5f,374f), .4f, false);
     }
 }

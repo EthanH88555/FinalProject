@@ -26,10 +26,10 @@ static partial class DeliveryStoryPlayCheck
     static DeliveryStoryView view;
     static string mode;
     static int tutorial;
+    static Gamepad testPad;
     static readonly string[] StoryKeys =
     {
-        "Order","Counter","PickedUp","Graduate","GraduateReply0","GraduateReply1","BossReveal",
-        "BossTitle","BossResult","MenuRestored","OneMoreOrder","Credits"
+        "Order","Counter","PickedUp","Graduate","GraduateReply0","GraduateReply1"
     };
     static int[] seen;
     static DeliveryStoryPlayCheck() => EditorApplication.update += Poll;
@@ -66,6 +66,12 @@ static partial class DeliveryStoryPlayCheck
         if (!result) throw new Exception(description);
         report += "PASS " + description + "\n";
     }
+    static void EndTestPad()
+    {
+        if (testPad != null && testPad.added) InputSystem.RemoveDevice(testPad);
+        testPad = null;
+    }
+
     static void End(string final)
     {
         if (tutorial < 0) PlayerPrefs.DeleteKey("DeliveryRun.TutorialSeen");
@@ -74,7 +80,7 @@ static partial class DeliveryStoryPlayCheck
             for (int i=0;i<seen.Length;i++)
                 if (seen[i] < 0) PlayerPrefs.DeleteKey("DeliveryStory."+StoryKeys[i]);
                 else PlayerPrefs.SetInt("DeliveryStory."+StoryKeys[i],seen[i]);
-        EndBossInput();
+        EndTestPad();
         File.WriteAllText(Work+"result.txt",report+final);
         step = 0;
         next = 0;
@@ -84,7 +90,7 @@ static partial class DeliveryStoryPlayCheck
     // Dialogues followed right away by play: the first one's last button reads 開始遊戲 (DeliveryStoryView.StartGame),
     // every later one's 繼續遊戲 (ContinueGame).
     static readonly HashSet<string> StartsGame = new() { "Order" };
-    static readonly HashSet<string> ContinuesGame = new() { "Counter","PickedUp","GraduateReply0","GraduateReply1","BossTitle" };
+    static readonly HashSet<string> ContinuesGame = new() { "Counter","PickedUp","GraduateReply0","GraduateReply1" };
 
     static void ReadDialogue(int clicks = 64)
     {
@@ -99,7 +105,7 @@ static partial class DeliveryStoryPlayCheck
             string key = Read<string>(view,"seenKey").Substring("DeliveryStory.".Length);
             var button = Read<Button>(view,"next").GetComponentInChildren<TMP_Text>();
             string want = index < lines.Length-1 ? "下一句" : StartsGame.Contains(key) ? DeliveryStoryView.StartGame :
-                          ContinuesGame.Contains(key) ? DeliveryStoryView.ContinueGame : key == "MenuRestored" ? "完成訂單" : "下一句";
+                          ContinuesGame.Contains(key) ? DeliveryStoryView.ContinueGame : "下一句";
             if (button.text != want) throw new Exception($"{key} line {index+1} button reads {button.text}, expected {want}");
             foreach (char ch in button.text) CheckGlyph(button.font,ch);
             var skip = Read<Button>(view,"skip");
@@ -255,7 +261,7 @@ static partial class DeliveryStoryPlayCheck
         }
         else if (step == 36)
         {
-            EndBossInput();
+            EndTestPad();
             Check(run.Phase == DeliveryPhase.Playing && GameProgress.InLevel && Time.timeScale == 1 &&
                 run.CountdownText.Length == 0 && run.Remaining > run.Duration-2,
                 "Pressing gamepad A near the bike after pickup starts delivery immediately");

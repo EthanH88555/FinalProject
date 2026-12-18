@@ -27,14 +27,17 @@ public sealed class DeliveryHUD : MonoBehaviour
     Sprite round;
     Texture2D corners, gradient, discTexture, thinTexture, thickTexture;
     Sprite disc, thinRing, thickRing;
-    RectTransform overlay, ride, destinationPanel, meals, modal, toast;
-    TMP_Text destination, finishDistance, clock, countdown, title, body, action, notice, damage, empty;
+    RectTransform overlay, ride, destinationPanel, meals, modal, toast, protectBanner;
+    CanvasGroup protectGroup;
+    TMP_Text destination, finishDistance, clock, countdown, title, body, action, notice, damage, protectNotice, empty;
     Button button, firedButton, firstButton, wonRideButton;
     RectTransform card, fired;
     GameObject timeUp, mealsShort;
     TMP_Text firedReason;
     Image dim;
-    RawImage edges;
+    RawImage edges, protectEdges;
+    AudioSource sfxSource;
+    AudioClip shieldClip, bounceClip, dodgeClip;
     DeliveryRun run;
     readonly List<RectTransform> boxes = new();
     readonly List<EffectRow> effects = new();
@@ -72,7 +75,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     // look already shown and the order card would never be filled in
     DeliveryPhase? phase;
     int lastMeals = -1, second = -1, lastFrame = -1;
-    float toastLeft, hitLeft;
+    float toastLeft, hitLeft, protectLeft, protectFlash;
     RectTransform grace;
     UnityEngine.UI.Image graceRing;
     TMP_Text graceTime;
@@ -214,10 +217,15 @@ public sealed class DeliveryHUD : MonoBehaviour
             TreasureInventory.Added -= Added;
             TreasureInventory.Changed -= Refresh;
         }
-        if (run) run.Damaged -= OnDamage;
+        if (run)
+        {
+            run.Damaged -= OnDamage;
+            run.Protected -= OnProtected;
+        }
         Destroy(round);
         Destroy(corners);
         Destroy(gradient);
+        foreach (var clip in new[] { shieldClip, bounceClip, dodgeClip }) if (clip) Destroy(clip);
         foreach (var sprite in new[] { disc, thinRing, thickRing }) Destroy(sprite);
         Destroy(discTexture);
         Destroy(thinTexture);
@@ -237,9 +245,13 @@ public sealed class DeliveryHUD : MonoBehaviour
         for (int y=0;y<128;y++) for (int x=0;x<128;x++)
         {
             float d = Mathf.Max(Mathf.Abs(x-63.5f), Mathf.Abs(y-63.5f));
-            gradient.SetPixel(x,y,new Color(Red.r,Red.g,Red.b,Mathf.Pow(Mathf.InverseLerp(49,64,d),2)));
+            gradient.SetPixel(x,y,new Color(1,1,1,Mathf.Pow(Mathf.InverseLerp(49,64,d),2)));
         }
         gradient.Apply(false,true);
+        protectEdges = Full(ride,"ProtectionGlow").gameObject.AddComponent<RawImage>();
+        protectEdges.texture = gradient;
+        protectEdges.raycastTarget = false;
+        protectEdges.enabled = false;
         edges = Full(ride,"Urgency").gameObject.AddComponent<RawImage>();
         edges.texture = gradient;
         edges.raycastTarget = false;
@@ -260,6 +272,13 @@ public sealed class DeliveryHUD : MonoBehaviour
         damage = Label(ride,"Damage",Mid,0,110,430,85,42,Red);
         damage.outlineWidth = .22f;
         damage.outlineColor = White;
+        protectBanner = Tile(ride,"Protection",Mid,0,126,440,66,new Color(Green.r,Green.g,Green.b,.92f));
+        protectGroup = protectBanner.gameObject.AddComponent<CanvasGroup>();
+        protectGroup.alpha = 0;
+        protectGroup.blocksRaycasts = false;
+        protectBanner.gameObject.SetActive(false);
+        protectNotice = Label(protectBanner,"Text",Mid,0,1,416,58,31,Gold);
+        BuildProtectionAudio();
         BuildHitGrace();
         countdown = Label(overlay,"Countdown",Mid,0,0,700,260,150,Red);
         countdown.outlineWidth = .18f;
@@ -496,12 +515,12 @@ public sealed class DeliveryHUD : MonoBehaviour
         countdown.gameObject.SetActive(starting);
         bool gate = current == DeliveryPhase.GateIntro || run.UsesStoryScreen;
         modal.gameObject.SetActive(!playing && !starting && !gate);
-        hitLeft = toastLeft = 0;
+        hitLeft = toastLeft = protectLeft = protectFlash = 0;
         arrivals.Clear();
         second = -1;
         refresh = true;
         destinationPanel.gameObject.SetActive(pickup || playing || starting);
-        destination.text = pickup ? Stops[0] : current == DeliveryPhase.Boss ? "最終配送" : Stops[stage];
+        destination.text = pickup ? Stops[0] : Stops[stage];
         bool showFinishDistance = pickup || current == DeliveryPhase.Playing || starting;
         destination.rectTransform.anchoredPosition = new Vector2(38,showFinishDistance ? 8 : 0);
         finishDistance.gameObject.SetActive(showFinishDistance);
@@ -534,7 +553,7 @@ public sealed class DeliveryHUD : MonoBehaviour
                 var reward = run.Reward;
                 body.text = $"用時 {run.Duration-run.Remaining:0.0} 秒     剩餘 {PlayerStats.Deliveries} 份" +
                     (reward ? $"\n<color={Accent}>過關獎勵   {reward.displayName}</color>\n{reward.description}" : "");
-                action.text = "進入校園";
+                action.text = stage == 1 ? "進入校園" : "繼續前進";
                 break;
             case DeliveryPhase.Won:
                 title.text = "外送完成！";
@@ -703,10 +722,88 @@ public sealed class DeliveryHUD : MonoBehaviour
         speedText.SetText("{0}", value);
     }
 
+    void BuildProtectionAudio()
+    {
+        sfxSource = gameObject.AddComponent<AudioSource>();
+        sfxSource.playOnAwake = false;
+        const int rate = 22050;
+
+        // Rising triad chime for shield / charm / invincibility protection
+        var chime = new float[(int)(rate * .36f)];
+        for (int i = 0; i < chime.Length; i++)
+        {
+            float t = i / (float)rate;
+            float env = Mathf.Clamp01(t * 90f) * Mathf.Exp(-t * 6.5f);
+            float n1 = Mathf.Sin(2f * Mathf.PI * 523.25f * t);
+            float n2 = t > .045f ? Mathf.Sin(2f * Mathf.PI * 659.25f * (t - .045f)) * Mathf.Clamp01((t - .045f) * 80f) : 0f;
+            float n3 = t > .09f ? Mathf.Sin(2f * Mathf.PI * 783.99f * (t - .09f)) * Mathf.Clamp01((t - .09f) * 80f) : 0f;
+            chime[i] = env * .11f * (n1 + n2 * .9f + n3 * .95f);
+        }
+        shieldClip = AudioClip.Create("TreasureShield", chime.Length, 1, rate, false);
+        shieldClip.SetData(chime, 0);
+
+        // Elastic upward sweep for bounce-away protection
+        var bounce = new float[(int)(rate * .22f)];
+        float phase = 0f;
+        for (int i = 0; i < bounce.Length; i++)
+        {
+            float t = i / (float)rate;
+            float u = t / .22f;
+            float freq = Mathf.Lerp(260f, 740f, u * u);
+            phase += 2f * Mathf.PI * freq / rate;
+            float env = Mathf.Clamp01(t * 140f) * (1f - u) * (1f - u);
+            bounce[i] = env * .22f * Mathf.Sin(phase);
+        }
+        bounceClip = AudioClip.Create("TreasureBounce", bounce.Length, 1, rate, false);
+        bounceClip.SetData(bounce, 0);
+
+        // Light airy whoosh-ping for dodge and e-bike pass-through
+        var dodge = new float[(int)(rate * .16f)];
+        phase = 0f;
+        for (int i = 0; i < dodge.Length; i++)
+        {
+            float t = i / (float)rate;
+            float u = t / .16f;
+            float freq = Mathf.Lerp(740f, 1140f, u);
+            phase += 2f * Mathf.PI * freq / rate;
+            float env = Mathf.Clamp01(t * 120f) * Mathf.Exp(-t * 14f);
+            dodge[i] = env * .16f * Mathf.Sin(phase);
+        }
+        dodgeClip = AudioClip.Create("TreasureDodge", dodge.Length, 1, rate, false);
+        dodgeClip.SetData(dodge, 0);
+    }
+
     void OnDamage(int amount)
     {
+        protectLeft = 0;
         hitLeft = 1;
         damage.text = $"外送  -{amount}";
+    }
+
+    void OnProtected(HitResult result)
+    {
+        hitLeft = 0;
+        protectLeft = 1.4f;
+        protectFlash = .55f;
+        protectNotice.text = result switch
+        {
+            HitResult.Guarded => "平安符發動！無敵 10 秒",
+            HitResult.Shielded => "酥脆護盾擋下！",
+            HitResult.Bounced => "成功彈開！",
+            HitResult.Dodged => "閃避成功！",
+            HitResult.PassedThrough => "電動車穿透！",
+            HitResult.Invincible => "無敵免傷！",
+            HitResult.Locked => "免傷護體！",
+            _ => "免傷！"
+        };
+        if (!sfxSource) return;
+        AudioClip clip = result switch
+        {
+            HitResult.Bounced => bounceClip,
+            HitResult.Dodged or HitResult.PassedThrough => dodgeClip,
+            _ => shieldClip
+        };
+        if (clip) sfxSource.PlayOneShot(clip, result == HitResult.Guarded ? .95f : .75f);
     }
 
     void LateUpdate()
@@ -721,6 +818,7 @@ public sealed class DeliveryHUD : MonoBehaviour
             run = DeliveryRun.Instance;
             if (!run) return;
             run.Damaged += OnDamage;
+            run.Protected += OnProtected;
         }
         if (phase != run.Phase) Transition();
         if (PauseMenu.IsPaused) return;
@@ -750,7 +848,14 @@ public sealed class DeliveryHUD : MonoBehaviour
             refresh = true;
         }
         edges.enabled = now<=10;
-        if (edges.enabled) edges.color = new Color(1,1,1,.49f+.27f*Mathf.Sin(Time.time*7));
+        if (edges.enabled) edges.color = new Color(Red.r,Red.g,Red.b,.49f+.27f*Mathf.Sin(Time.time*7));
+        bool auraActive = PlayerStats.Invincible || PlayerStats.Has(TreasureAbility.LockHealth);
+        protectFlash = Mathf.Max(0, protectFlash - Time.deltaTime);
+        float protectAlpha = Mathf.Max(
+            protectFlash > 0 ? Mathf.Clamp01(protectFlash / .55f) * .82f : 0f,
+            auraActive ? .26f + .16f * Mathf.Sin(Time.time * 6f) : 0f);
+        protectEdges.enabled = protectAlpha > .01f;
+        if (protectEdges.enabled) protectEdges.color = new Color(Gold.r,Gold.g,Gold.b,protectAlpha);
         int count = PlayerStats.Deliveries;
         if (count != lastMeals) DrawMeals(count);
         meals.anchoredPosition = new Vector2(49+(count<DeliveryRules.MinMealsOnArrival ? 4*Mathf.Sin(Time.time*30) : 0),-145);
@@ -760,6 +865,17 @@ public sealed class DeliveryHUD : MonoBehaviour
         DrawSpeed();
         hitLeft -= Time.deltaTime;
         damage.alpha = Mathf.Clamp01(hitLeft*3);
+        protectLeft -= Time.deltaTime;
+        float protectFade = Mathf.Clamp01(protectLeft*2.5f);
+        protectBanner.gameObject.SetActive(protectFade > 0);
+        if (protectFade > 0)
+        {
+            protectGroup.alpha = protectFade;
+            float age = 1.4f - protectLeft;
+            float pop = age < .16f ? Mathf.Lerp(1.16f, 1f, age / .16f) : 1f;
+            protectBanner.localScale = Vector3.one * pop;
+            protectBanner.anchoredPosition = new Vector2(0, 126 + Mathf.Min(age, .4f) * 28f);
+        }
         toastLeft -= Time.deltaTime;
         if (toastLeft<=0 && arrivals.Count>0)
         {

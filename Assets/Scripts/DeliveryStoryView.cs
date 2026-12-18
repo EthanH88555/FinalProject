@@ -15,7 +15,7 @@ public sealed class DeliveryStoryView : MonoBehaviour
     }
 
     // The last line's button when the game goes on right after the dialogue (riding, the pickup game, walking back to
-    // the scooter, the boss race); every other line keeps 下一句 (2026/12/18, asked for). Only the first, the order
+    // the scooter); every other line keeps 下一句 (2026/12/18, asked for). Only the first, the order
     // before riding to a咖, reads 開始遊戲; every later one reads 繼續遊戲 (2026/12/18, asked for).
     public const string StartGame = "開始遊戲";
     public const string ContinueGame = "繼續遊戲";
@@ -207,7 +207,7 @@ public sealed class DeliveryStoryView : MonoBehaviour
     void Skip()
     {
         if (lines == null || !skip.gameObject.activeSelf) return;
-        // Cues (e.g. boss music) still run when replaying with skip.
+        // Cues still run when replaying with skip.
         for (int i = index + 1; i < lines.Length; i++) lines[i].Cue?.Invoke();
         if (skipped == null) { Finish(); return; }
         var callback = skipped;

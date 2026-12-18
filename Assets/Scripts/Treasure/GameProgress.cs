@@ -66,9 +66,6 @@ public static class GameProgress
     /// <summary>Stops treasure timers and drops when a delivery run fails.</summary>
     public static void StopLevel() => InLevel = false;
 
-    // The finale resumes effect timers without drawing another stage-start drop or reward.
-    internal static void ResumeFinalDelivery() => InLevel = true;
-
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {

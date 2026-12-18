@@ -440,6 +440,52 @@ public static partial class CampusAvenueBuilder
         return points;
     }
 
+    // Additional two-way lanes across the engineering area: the southbound half of the main east/south road
+    // (mirroring EngineeringInboundLane, with planted dividers and slow lane) plus both directions on the north
+    // (past the CSIE side door), middle and west roads.
+    internal static List<(string name, List<Vector3> pts, bool hasStrips)> EngineeringExtraLanes()
+    {
+        var eng = EngRoot(EditorSceneManager.GetActiveScene());
+        if (!eng) return new List<(string, List<Vector3>, bool)>();
+        List<Vector3> Sample((Vector2 p, float r)[] line, float offset, bool reverse, float trimStart = 0f, float trimEnd = 0f)
+        {
+            var raw = EngPath(line);
+            float total = raw[^1].s;
+            var pts = new List<Vector3>();
+            int start = reverse ? raw.Count - 1 : 0;
+            int end = reverse ? -1 : raw.Count;
+            int step = reverse ? -1 : 1;
+            for (int i = start; i != end; i += step)
+            {
+                var (p, tangent, s) = raw[i];
+                if (s < trimStart || s > total - trimEnd) continue;
+                var dir = reverse ? -tangent : tangent;
+                var right = new Vector2(dir.y, -dir.x);
+                var world = eng.TransformPoint(p.x + right.x * offset, 0f, p.y + right.y * offset);
+                if (pts.Count == 0 || (world - pts[^1]).sqrMagnitude >= 2.25f) pts.Add(world);
+            }
+            return pts;
+        }
+        var result = new List<(string, List<Vector3>, bool)>
+        {
+            // Southbound opposite half of the main road (east road -> bend -> south road back toward the crossroad).
+            ("工學院_東路南下", Sample(EngMainLine, EngEast.laneC, true, 2f, 4f), true),
+            // North road past the CSIE side door (offset 3.25 m clears the yellow loading bay at z 299.5–302).
+            ("工學院_北路西行", Sample(EngSideLines[1], 3.25f, true, 4f, 4f), false),
+            ("工學院_北路東行", Sample(EngSideLines[1], 3.25f, false, 4f, 4f), false),
+            // North road east of the east road.
+            ("工學院_北東路東行", Sample(EngSideLines[3], 3.5f, false, 2f, 4f), false),
+            ("工學院_北東路西行", Sample(EngSideLines[3], 3.5f, true, 2f, 4f), false),
+            // Middle road connecting west and east roads.
+            ("工學院_中路東行", Sample(EngSideLines[2], 3.5f, false, 2f, 2f), false),
+            ("工學院_中路西行", Sample(EngSideLines[2], 3.5f, true, 2f, 2f), false),
+            // West road (south half).
+            ("工學院_西路北上", Sample(EngSideLines[0], 3.5f, false, 4f, 2f), false),
+            ("工學院_西路南下", Sample(EngSideLines[0], 3.5f, true, 4f, 2f), false),
+        };
+        return result;
+    }
+
     static List<(Vector2 p, Vector2 t, float s)> EngPath((Vector2 p, float r)[] corners)
     {
         var pieces = new List<Vector2>();   // points along the path, bends sampled

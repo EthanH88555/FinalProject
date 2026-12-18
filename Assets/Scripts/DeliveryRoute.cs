@@ -18,9 +18,6 @@ public static class DeliveryRoute
     internal static readonly Vector3 Eastbound = new(.9396926f,0,-.3420201f);
     // engBuilding frame: the yellow loading box by the CSIE side door runs along the north road's kerb (z 302).
     static Quaternion engineeringRotation = Quaternion.Euler(0,20,0);
-    /// <summary>Where the customer waits: on the walk in front of the side door's steps, facing the loading box.</summary>
-    internal static Vector3 CsieEntrance { get; private set; }
-    internal static Vector3 CsieOutward { get; private set; } = Vector3.back;
     static readonly Vector3[][] Routes = {
         // From the a咖 door: back west along 神農一街, right onto Shennong, then into the roundabout. The finish is
         // centred on the ring's lane divider (campus frame b 16) so it spans both roundabout lanes.
@@ -56,9 +53,6 @@ public static class DeliveryRoute
         var stage3 = Routes[2];
         for (int i = 0; i < SideDoorApproach.Length; i++)
             stage3[stage3.Length - SideDoorApproach.Length + i] = Local(SideDoorApproach[i].x,SideDoorApproach[i].y);
-        // Side door (CsieFacade SideDoor, engBuilding x 73): its steps end near z 310, the walk spans z 302–308.
-        CsieEntrance = Local(73.5f,307.5f);
-        CsieOutward = engineeringRotation * Vector3.back;
     }
 
     /// <summary>The pickup stop: on the road in front of the cafe door, clear of the storefront.</summary>

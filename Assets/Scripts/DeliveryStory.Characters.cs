@@ -4,23 +4,22 @@ using static DeliveryStoryView;
 
 public sealed partial class DeliveryStory
 {
-    const string BossSpeaker = "資工某a.k.a.A咖新老闆";
     GateEntranceCast dialogueCast;
-    GateEntranceCast waitingCustomer;
+    TrafficSystem hiddenTraffic;
     Pedestrian actor;
     Camera dialogueCamera, savedCamera;
     Canvas savedMap;
     bool mapVisible;
     Image fade;
     Vector3 walkFrom, walkTo;
-    Vector3 viewFrom, viewForward;   // where the scene is watched from (the rider, or the graduate's corner)
+    Vector3 viewFrom, viewForward;   // where the scene is watched from (the graduate's corner)
     float arrivalTime;
     bool graduateApproaching;
 
     public void BeginGraduate()
     {
         view.Subtitle("",0);
-        OpenActor(false);
+        OpenActor();
         if (!actor) { GraduateDialogue(); return; }
         graduateApproaching = true;
         arrivalTime = 0;
@@ -30,41 +29,24 @@ public sealed partial class DeliveryStory
         fade.raycastTarget = true;
     }
 
-    void OpenActor(bool boss, bool atEntrance = false)
+    void OpenActor()
     {
-        if (atEntrance)
-        {
-            PlaceWaitingCustomer();
-            dialogueCast = waitingCustomer;
-            waitingCustomer = null;
-        }
-        else dialogueCast = CreateStoryCast(boss);
+        dialogueCast = CreateStoryCast();
         if (!dialogueCast) return;
-        actor = boss ? dialogueCast.right : dialogueCast.left;
-        Vector3 direction = transform.forward;
-        Vector3 right = transform.right;
-        Vector3 origin = transform.position;
-        if (!boss && !atEntrance)
-        {
-            // The graduate is met at the original right-turn corner, looking east, while the bike waits at the 活動中心.
-            direction = DeliveryRoute.Eastbound;
-            right = Vector3.Cross(Vector3.up,direction);
-            origin = Ground(DeliveryRoute.GraduateScene);
-        }
+        actor = dialogueCast.left;
+        // The graduate is met at the original right-turn corner, looking east, while the bike waits at the 活動中心.
+        Vector3 direction = DeliveryRoute.Eastbound;
+        Vector3 right = Vector3.Cross(Vector3.up,direction);
+        Vector3 origin = Ground(DeliveryRoute.GraduateScene);
         viewFrom = origin;
         viewForward = direction;
-        if (atEntrance)
-        {
-            walkFrom = walkTo = actor.transform.position;
-            actor.transform.rotation = FaceFlat(transform.position-walkTo);
-        }
-        else
-        {
-            walkTo = Ground(origin + direction * 5.8f + right * 1.2f);
-            // The student crosses from the right side of the east road, as in the first design.
-            walkFrom = Ground(boss ? walkTo : DeliveryRoute.GraduateScene + direction * 4 + right * 8.5f);
-            actor.transform.SetPositionAndRotation(walkFrom,Quaternion.LookRotation(-direction));
-        }
+        // Keep the graduate on the flat south sidewalk between the roadside trees (f 3.1 and 11.4), avoiding the
+        // 20 cm kerb drop and parked/frozen traffic in the bike lane.
+        walkTo = Ground(origin + direction * 5.8f + right * 2.75f);
+        walkFrom = Ground(origin + direction * 8.4f + right * 5.1f);
+        actor.transform.SetPositionAndRotation(walkFrom,Quaternion.LookRotation(walkTo - walkFrom));
+        hiddenTraffic = TrafficSystem.Instance;
+        if (hiddenTraffic) hiddenTraffic.HideForCutscene();
         savedCamera = GetComponentInChildren<Camera>();
         dialogueCamera = new GameObject("劇情鏡頭").AddComponent<Camera>();
         if (savedCamera)
@@ -79,40 +61,18 @@ public sealed partial class DeliveryStory
             mapVisible = savedMap.enabled;
             savedMap.enabled = false;
         }
-        if (atEntrance) FrameCustomerAtDoor();
-        else FrameActor(boss ? walkTo : walkFrom);
+        FrameActor(walkFrom);
     }
 
-    GateEntranceCast CreateStoryCast(bool boss)
+    GateEntranceCast CreateStoryCast()
     {
         var prefab = Resources.Load<GateEntranceCast>("GateEntranceCast");
         if (!prefab) return null;
         var cast = Instantiate(prefab);
-        cast.name = boss ? "資工某劇情演員" : "食評研究生劇情演員";
+        cast.name = "食評研究生劇情演員";
         cast.car.gameObject.SetActive(false);
-        (boss ? cast.left : cast.right).gameObject.SetActive(false);
+        cast.right.gameObject.SetActive(false);
         return cast;
-    }
-
-    void PlaceWaitingCustomer()
-    {
-        if (waitingCustomer) return;
-        waitingCustomer = CreateStoryCast(true);
-        if (!waitingCustomer) return;
-        waitingCustomer.right.transform.SetPositionAndRotation(Ground(DeliveryRoute.CsieEntrance),
-            FaceFlat(DeliveryRoute.CsieOutward));
-    }
-
-    void RemoveWaitingCustomer()
-    {
-        if (waitingCustomer) Destroy(waitingCustomer.gameObject);
-        waitingCustomer = null;
-    }
-
-    static Quaternion FaceFlat(Vector3 direction)
-    {
-        direction.y = 0;
-        return Quaternion.LookRotation(direction.sqrMagnitude > .001f ? direction : Vector3.forward);
     }
 
     void FrameActor(Vector3 at)
@@ -122,32 +82,17 @@ public sealed partial class DeliveryStory
         dialogueCamera.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(at + Vector3.up*1.08f-pos));
     }
 
-    void FrameCustomerAtDoor()
-    {
-        if (!dialogueCamera) return;
-        Vector3 outward = DeliveryRoute.CsieOutward;
-        Vector3 side = Vector3.Cross(outward,Vector3.up);
-        Vector3 target = walkTo + Vector3.up*1.1f;
-        Vector3 eye = Ground(walkTo+outward*5.4f)+Vector3.up*1.72f;
-        for (int i = 0; i < 3; i++)
-        {
-            Vector3 candidate = eye + side*(i == 1 ? -1.5f : i == 2 ? 1.5f : 0);
-            if (Physics.Linecast(candidate,target,~0,QueryTriggerInteraction.Ignore)) continue;
-            eye = candidate;
-            break;
-        }
-        dialogueCamera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
-    }
-
     void UpdateGraduate()
     {
         if (!graduateApproaching) return;
         float dt = Mathf.Min(Time.unscaledDeltaTime,.06f);
         arrivalTime += dt;
         float u = Mathf.Clamp01((arrivalTime-.24f)/2.2f);
-        Vector3 p = Vector3.Lerp(walkFrom,walkTo,Mathf.SmoothStep(0,1,u));
-        actor.transform.SetPositionAndRotation(p,Quaternion.LookRotation(u < .9f ? walkTo-walkFrom : viewFrom-walkTo));
-        actor.Animate(u < 1 ? 2.2f : 0,dt);
+        Vector3 p = Ground(Vector3.Lerp(walkFrom,walkTo,Mathf.SmoothStep(0,1,u)));
+        Vector3 facing = u < .9f ? walkTo - walkFrom : viewFrom - walkTo;
+        facing.y = 0;
+        actor.transform.SetPositionAndRotation(p,Quaternion.LookRotation(facing.sqrMagnitude > .001f ? facing : -viewForward));
+        actor.Animate(u < 1 ? 1.6f : 0,dt);
         FrameActor(p);
         fade.color = new Color(0,0,0,1-Mathf.Clamp01(arrivalTime/.65f));
         if (u >= 1) GraduateDialogue();
@@ -182,7 +127,6 @@ public sealed partial class DeliveryStory
     void EndGraduate()
     {
         CloseActor();
-        PlaceWaitingCustomer();
         run.FinishGraduateDialogue();
     }
 
@@ -199,36 +143,12 @@ public sealed partial class DeliveryStory
         if (savedCamera) savedCamera.enabled = true;
         if (savedMap) savedMap.enabled = mapVisible;
         if (dialogueCast) Destroy(dialogueCast.gameObject);
+        if (hiddenTraffic) hiddenTraffic.ShowAfterCutscene(transform.position, 30f);
+        hiddenTraffic = null;
         actor = null;
         savedCamera = null;
         savedMap = null;
         dialogueCamera = null;
         dialogueCast = null;
-    }
-
-    public void RevealBoss(System.Action music, System.Action start)
-    {
-        OpenActor(true,true);
-        view.Say("BossReveal",new Line[]
-        {
-            new("主角","外送到了，香煎豬排套餐"),
-            new("客人","比預估時間慢"),
-            new("主角","我路上差點被撞，過橋又被人攔住評論豬排"),
-            new("客人","我的系統計算過，這條路完全來得及"),
-            new("主角","你的系統??"),
-            new(BossSpeaker,"這筆訂單，是我安排的配送測試",music),
-            new(BossSpeaker,"定價、品項、出餐速度、配送路線，我都算過了"),
-            new("主角","你有算停紅燈、讓行人，還有取餐要等多久嗎？!"),
-            new(BossSpeaker,"……那是使用者操作問題"),
-            new("主角","不然你自己送一次"),
-            new(BossSpeaker,"好。最後一趟，你跟我的配送系統比"),
-            new(BossSpeaker,"照交通規則，把餐完整送到終點。你贏了，一百二十元黃金炸豬排恢復，並把價格調回調漲前"),
-            new("主角","這次輸了，不要再說是使用者問題"),
-            new(BossSpeaker,"亨，會贏喔")
-        }, () =>
-        {
-            CloseActor();
-            view.ChapterCard("BossTitle",new Line("最終配送","資工某的最佳解"),start,ContinueGame);
-        }, null, () => { CloseActor(); start(); });   // 繼續遊戲 beside 下一句 skips the title card and starts the race
     }
 }

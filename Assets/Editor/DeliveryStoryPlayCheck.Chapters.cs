@@ -37,8 +37,11 @@ static partial class DeliveryStoryPlayCheck
             var centre = new Vector3(106.96f,.038f,432.98f);
             Call(story,"PutBike",centre,Quaternion.LookRotation(north));
             Call(run,"Update");
+            Check(run.Stage == 2 && run.Phase == DeliveryPhase.Cleared && !GameProgress.InLevel && run.Reward != null,
+                "Reaching the 活動中心 shows the stage 2 cleared card and drawn reward first");
+            run.Advance();
             Check(run.Stage == 3 && run.Phase == DeliveryPhase.Story && !GameProgress.InLevel && run.Remaining == 55,
-                "Reaching the 活動中心 starts the conversation with a frozen 55 seconds");
+                "Advancing the stage 2 reward card starts the conversation with a frozen 55 seconds");
             var student = Read<Pedestrian>(story,"actor");
             var shot = Read<Camera>(story,"dialogueCamera");
             var turn = new Vector3(155.7f,0,494.2f);
@@ -78,10 +81,6 @@ static partial class DeliveryStoryPlayCheck
                 "Goal is the yellow loading box by the CSIE side door");
             Check(Vector3.Distance(run.transform.position,new Vector3(106.96f,0,432.98f))<2,
                 "Player resumes after the graduate without another teleport");
-            var customer = Read<GateEntranceCast>(story,"waitingCustomer");
-            Vector3 waiting = customer ? eng.InverseTransformPoint(customer.right.transform.position) : Vector3.zero;
-            Check(waiting.x>71 && waiting.x<77 && waiting.z>304 && waiting.z<309,
-                "The boss is waiting on the walk at the side door before the player arrives");
             Vector3 approach = DeliveryRoute.Goal + eng.right*14f;
             if (Physics.Raycast(approach+Vector3.up*4,Vector3.down,out var road,7,~0,QueryTriggerInteraction.Ignore))
                 approach.y = road.point.y;
@@ -109,21 +108,9 @@ static partial class DeliveryStoryPlayCheck
         else if (step == 28)
         {
             ReachDeliveryGoal();
-            Check(run.Phase == DeliveryPhase.Story && view.Talking && !GameProgress.Finished && Time.timeScale == 0,
-                "CSIE arrival opens identity reveal rather than the completion card");
-            if (mode == "chapters") { End("PASS stages 1–3 to reveal"); return; }
-            ReadDialogue(11);
-            ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-door.png"));
-            step = 26;
-            Wait(.38);
+            Check(run.Phase == DeliveryPhase.Won && GameProgress.Finished && Time.timeScale == 0,
+                "CSIE arrival completes the delivery and opens the completion card");
+            End("PASS stages 1–3 to completion card");
         }
-        else if (step == 26)
-        {
-            ReadDialogue();
-            step = 8;
-            Wait(.35);
-        }
-        else if (step >= 8) ContinueBossCheck();
     }
-    static partial void ContinueBossCheck();
 }

@@ -87,6 +87,12 @@ public class MotorcycleController : MonoBehaviour
         speed *= 1f - Mathf.Clamp01(reduction);
     }
 
+    /// <summary>Plays a light camera kick when a treasure blocks or bounces an impact.</summary>
+    public void PlayDeliveryProtectFeedback()
+    {
+        jolt = Mathf.Max(jolt, .28f);
+    }
+
     /// <summary>Plays the short delivery-impact shake and collision sound.</summary>
     public void PlayDeliveryHitFeedback()
     {

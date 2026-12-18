@@ -121,6 +121,28 @@ public static partial class TrafficBuilder
             };
             SetLine(outOf, CampusOutPath());
             daxue.In[(arm, 1)] = new[] { segs.Count }; segs.Add(outOf);
+
+            // Additional two-way lanes inside the campus (west arm outbound + engineering area roads).
+            void AddCampusLane(string laneName, List<Vector3> pts, float shift = 0f, float leftLim = TrafficNetwork.NoBikeLeft)
+            {
+                if (pts == null || pts.Count < 2) return;
+                var seg = new TrafficNetwork.Segment
+                {
+                    name = laneName, speed = arm.Speed, laneIndex = 0, laneCount = 1, rank = 3, node = -1,
+                    sink = true, signalGroup = -1, noScooter = true,
+                };
+                SetLine(seg, pts);
+                if (shift > 0f)
+                {
+                    seg.bikeShift = Enumerable.Repeat(shift, seg.p.Length).ToArray();
+                    if (leftLim > TrafficNetwork.NoBikeLeft)
+                        seg.bikeLeft = Enumerable.Repeat(leftLim, seg.p.Length).ToArray();
+                }
+                segs.Add(seg);
+            }
+            AddCampusLane("校內_西支線西行", CampusWestArmOutboundPath(), ArmBikeShift, ArmDividerLat);
+            foreach (var (laneName, pts, hasStrips) in CampusAvenueBuilder.EngineeringExtraLanes())
+                AddCampusLane(laneName, pts, hasStrips ? 4.65f : 0f, hasStrips ? 5.8f - 2.27f : TrafficNetwork.NoBikeLeft);
         }
 
         // ways through each junction
@@ -229,14 +251,14 @@ public static partial class TrafficBuilder
             };
             var pts = Line(l.A, l.B, 1f);
             // The bridge pavement is up to 1.17 m above ground.
-            float maxY = l.FreeOnly ? 1.3f : .4f;
+            float maxY = (l.FreeOnly || l.A.y > 220f || l.B.y > 220f) ? 1.3f : .4f;
             for (int i = 0; i < pts.Count; i++) pts[i] = Ground(pts[i], maxY, out _);
             e.p = pts.ToArray(); e.d = Cumulative(e.p); e.length = e.d[e.d.Length - 1];
             edges.Add(e);
         }
         var pnodes = pedNodes.Select((p, i) => new TrafficNetwork.PedNode
         {
-            pos = Ground(new Vector3(p.x, 0f, p.y), edges.Any(e => e.freeOnly && (e.a == i || e.b == i)) ? 1.3f : .4f, out _),
+            pos = Ground(new Vector3(p.x, 0f, p.y), (p.y > 220f || edges.Any(e => e.freeOnly && (e.a == i || e.b == i))) ? 1.3f : .4f, out _),
             edges = Enumerable.Range(0, edges.Count).Where(k => edges[k].a == i || edges[k].b == i).ToArray(),
         }).ToArray();
         var cws = cwDefs.Select(c => new TrafficNetwork.Crosswalk

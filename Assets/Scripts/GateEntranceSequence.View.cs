@@ -113,11 +113,11 @@ public sealed partial class GateEntranceSequence
         score = Words(balancePanel, "Saved", 0, -255, 1040, 40, 25, "餐點 3 / 3　　Esc 暫停", Ink);
 
         resultPanel = Box(ui, "Result", 0, 0, 1110, 630, Cream);
-        Words(resultPanel, "Eyebrow", 0, 242, 1000, 50, 27, finalResult != null ? "最後急煞 / 結算" : "校門口突發事件 / 結算", Accent);
+        Words(resultPanel, "Eyebrow", 0, 242, 1000, 50, 27, "校門口突發事件 / 結算", Accent);
         resultTitle = Words(resultPanel, "ResultTitle", 0, 152, 1020, 100, 46, "", Ink);
         resultBody = Words(resultPanel, "ResultBody", 0, 15, 1000, 160, 31, "", Ink);
         Choice(resultPanel, "Retry", -245, -178, "R 重試救餐", Retry);
-        continueButton = Choice(resultPanel, "Continue", 245, -178, finalResult != null ? "Enter 繼續最終配送" : "Enter 進入校園", Continue);
+        continueButton = Choice(resultPanel, "Continue", 245, -178, "Enter 進入校園", Continue);
         Words(resultPanel, "Footnote", 0, -260, 1030, 50, 24, "確認後才計算灑掉的份數 重試不扣餐點", Ink);
     }
 
@@ -155,10 +155,10 @@ public sealed partial class GateEntranceSequence
         switch (Current)
         {
             case Moment.Approach: subtitle.text = "快到了嗎？我在校內等"; break;
-            case Moment.NearMiss: subtitle.text = finalResult != null ? "" : "欸！！！"; break;
+            case Moment.NearMiss: subtitle.text = "欸！！！"; break;
             case Moment.Freeze: subtitle.text = "他們閃過了"; break;
             case Moment.Brake:
-                subtitle.text = finalResult != null ? "先讓行人通過！" : "換你了";
+                subtitle.text = "換你了";
                 hint.text = "按住 S 煞車，填滿黃色進度！";
                 break;
             case Moment.Ready:
@@ -176,8 +176,6 @@ public sealed partial class GateEntranceSequence
                     $"保住 {3 - Game.Lost} / 3 件餐點　　灑掉 {Game.Lost} 份\n確認後剩餘 {Mathf.Max(0, originalMeals - Game.Lost)} 份，進入校園。" +
                     (originalMeals < DeliveryRules.MinMealsOnArrival && Game.Lost == 0 ? "\n沿路撿寶物補餐，到站至少需要 6 份。" :
                     CanContinue ? "\n第二關與寶物倒數尚未開始。" : "\n第二關至少需要 6 份，請重試保住更多餐點。");
-                if (finalResult != null && !BrakeFailed)
-                    resultBody.text = $"灑掉 {Game.Lost} 份　　確認後剩餘 {Mathf.Max(0, originalMeals - Game.Lost)} 份。\n行人通過後，前往最後交付點。";
                 continueButton.interactable = CanContinue;
                 MenuInput.SelectFirst(continueButton.interactable ? continueButton : resultPanel.Find("Retry").GetComponent<Button>());
                 break;

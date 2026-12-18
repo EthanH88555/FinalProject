@@ -16,8 +16,7 @@ public enum DeliveryPhase
     Story,
     PickupRide,
     PickupWalk,
-    PickupGame,
-    Boss
+    PickupGame
 }
 
 /// <summary>Why a stage ended on the fired card.</summary>
@@ -31,7 +30,7 @@ public sealed class DeliveryRun : MonoBehaviour
     public static DeliveryRun Instance { get; private set; }
 
     public float HitGraceRemaining => Mathf.Max(0f, invulnerableUntil - Time.time);
-    public bool Running => Phase is DeliveryPhase.Playing or DeliveryPhase.Boss;
+    public bool Running => Phase == DeliveryPhase.Playing;
     public bool RidingToStory => Phase == DeliveryPhase.PickupRide;
     public bool WantsCursorLock => Running || RidingToStory || Phase == DeliveryPhase.PickupWalk;
     public bool UsesStoryScreen => Phase is DeliveryPhase.Story or DeliveryPhase.PickupRide or DeliveryPhase.PickupWalk or DeliveryPhase.PickupGame;
@@ -55,6 +54,7 @@ public sealed class DeliveryRun : MonoBehaviour
     public TreasureData Reward { get; private set; }
     public DeliveryFailure Failure { get; private set; }
     public event Action<int> Damaged;
+    public event Action<HitResult> Protected;
 
     MotorcycleController motorcycle;
     float countdownElapsed;
@@ -136,11 +136,6 @@ public sealed class DeliveryRun : MonoBehaviour
 
         if (!Running || PauseMenu.IsPaused) return;
 
-        if (Phase == DeliveryPhase.Boss)
-        {
-            story.TickBoss(Time.deltaTime);
-            return;
-        }
         if (story) story.RidingBeat();
 
         if (AtGoal())
@@ -172,7 +167,12 @@ public sealed class DeliveryRun : MonoBehaviour
                 Stage = Mathf.Clamp(GameProgress.Level, 1, GameProgress.LevelCount);
                 Remaining = DurationFor(Stage);
                 Reward = null;
-                BeginGateIntro();
+                if (Stage == 2) BeginGateIntro();
+                else
+                {
+                    SetStoryPhase(DeliveryPhase.Story);
+                    Story.BeginGraduate();
+                }
                 break;
             case DeliveryPhase.Countdown:
             case DeliveryPhase.Playing:
@@ -223,7 +223,8 @@ public sealed class DeliveryRun : MonoBehaviour
         HitResult result = PlayerStats.TakeHit(kind, impact.MealsLost);
         // Even a shield or a treasure effect that blocks this contact protects against a second overlapping collider.
         invulnerableUntil = Time.time + DeliveryRules.HitGraceSeconds;
-        if (result == HitResult.Bounced && actor)
+        bool pushAside = result is HitResult.Bounced or HitResult.Shielded or HitResult.Guarded or HitResult.Invincible;
+        if (pushAside && actor)
         {
             if (actor.TryGetComponent<DeliveryEventActor>(out var special))
                 special.YieldFrom(transform.position, 3);
@@ -231,15 +232,19 @@ public sealed class DeliveryRun : MonoBehaviour
                 TrafficSystem.Instance.BounceFromPlayer(actor);
         }
         if (result != HitResult.Dodged && result != HitResult.Bounced && result != HitResult.PassedThrough) React();
-        if (result != HitResult.Damaged) return;
+        if (result != HitResult.Damaged)
+        {
+            if (result is HitResult.Bounced or HitResult.Shielded or HitResult.Guarded)
+                motorcycle.PlayDeliveryProtectFeedback();
+            Protected?.Invoke(result);
+            return;
+        }
 
         int actualLoss = Mathf.Max(0, before - PlayerStats.Deliveries);
         if (actualLoss > 0) Damaged?.Invoke(actualLoss);
 
         motorcycle.ApplyDeliverySlow(impact.SlowFraction);
         motorcycle.PlayDeliveryHitFeedback();
-        if (PlayerStats.Deliveries <= 0 && Phase == DeliveryPhase.Boss)
-            story.LoseBoss("餐點全部損失。");
     }
 
     bool AtGoal()
@@ -273,21 +278,14 @@ public sealed class DeliveryRun : MonoBehaviour
         int justCompleted = Stage;
         if (justCompleted >= GameProgress.LevelCount)
         {
-            GameProgress.StopLevel();
-            SetStoryPhase(DeliveryPhase.Story);
-            Story.RevealBoss(() => Story.PlayBossMusic(), Story.EnterBoss);
+            if (story) story.GateConfirmed();
+            GameProgress.CompleteLevel();
+            SetPhase(DeliveryPhase.Won);
             return;
         }
 
+        if (story) story.GateConfirmed();
         Reward = GameProgress.CompleteLevel();
-        if (justCompleted == 2)
-        {
-            Stage = GameProgress.Level;
-            Remaining = DurationFor(Stage);
-            SetStoryPhase(DeliveryPhase.Story);
-            Story.BeginGraduate();
-            return;
-        }
         SetPhase(DeliveryPhase.Cleared);
     }
 
@@ -295,11 +293,6 @@ public sealed class DeliveryRun : MonoBehaviour
     {
         if (!Running) return;
         Failure = reason;
-        if (Phase == DeliveryPhase.Boss)
-        {
-            story.LoseBoss("餐點全部損失。");
-            return;
-        }
         GameProgress.StopLevel();
         SetPhase(DeliveryPhase.Failed);
     }
@@ -329,29 +322,6 @@ public sealed class DeliveryRun : MonoBehaviour
     }
 
     internal void FinishGraduateDialogue() => BeginCountdown();
-
-    internal void StartBossDriving(float seconds)
-    {
-        invulnerableUntil = Time.time + .6f;
-        Remaining = seconds;
-        GameProgress.ResumeFinalDelivery();
-        SetPhase(DeliveryPhase.Boss);
-    }
-
-    internal void SetBossTime(float seconds) => Remaining = Mathf.Max(0,seconds);
-
-    internal void EndBoss()
-    {
-        GameProgress.CompleteLevel();
-        SetPhase(DeliveryPhase.Won);
-    }
-
-    internal void AbortBoss()
-    {
-        var pause = FindAnyObjectByType<PauseMenu>();
-        if (pause) pause.BackToTitle();
-        else SceneManager.LoadScene("MainMenu");
-    }
 
     void BeginGateIntro()
     {

@@ -297,12 +297,32 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
             float trailing = (i / 3) * -2.2f;
             // On the engineering straight, entering from the shoulder would cut through a planted island.
             float entry = dividedRoad ? .45f : 4f;
-            Vector3 start = anchor + forward * (trailing - 3f) + right * (entry + lateral);
-            Vector3 merge = anchor + forward * trailing + right * lateral;
-            Vector3 end = anchor + forward * (25f + trailing) + right * lateral;
-            SpawnVehicle(parent, prefab, new[] { start, merge, end }, TrafficVehicle.PedalSpeed);
+            float halfLen = prefab.length * .5f, halfW = prefab.width * .5f;
+            // never inside traffic already there (工學院東路's lane is busy) or another encounter vehicle: a bicycle whose
+            // place is taken starts a little further on, in front of it (the vehicle behind then brakes for the pack),
+            // and stays out of the pack only when nothing there is free
+            for (int ahead = 0; ahead < PackPlaceTries; ahead++)
+            {
+                float along = trailing + ahead * PackPlaceStep;
+                Vector3 start = anchor + forward * (along - 3f) + right * (entry + lateral);
+                Vector3 merge = anchor + forward * along + right * lateral;
+                Vector3 heading = merge - start;
+                heading.y = 0f;
+                heading.Normalize();
+                if ((TrafficSystem.Instance && TrafficSystem.Instance.TrafficVehicleOverlaps(start, heading, halfLen, halfW, .5f))
+                    || DeliveryEventActor.VehicleOverlaps(start, heading, halfLen, halfW, PackClearance)) continue;
+                Vector3 end = anchor + forward * (25f + along) + right * lateral;
+                SpawnVehicle(parent, prefab, new[] { start, merge, end }, TrafficVehicle.PedalSpeed);
+                break;
+            }
         }
     }
+
+    const int PackPlaceTries = 4;
+    const float PackPlaceStep = 2.5f;   // m further on per try: the three after the first clear a car
+    // room kept from another encounter vehicle: under the pack's own spacing (.9 m across, rows 2.2 m apart, for
+    // 0.6 × 1.75 m bicycles), so one pack's bicycles don't push each other further on
+    const float PackClearance = .2f;
 
     void SpawnVehicle(Transform parent, TrafficVehicle prefab, Vector3[] path, float speed, float linger = 0f)
     {

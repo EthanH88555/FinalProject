@@ -34,8 +34,6 @@ public sealed partial class DeliveryStory : MonoBehaviour
     {
         StopPickup();
         CloseActor();
-        RemoveWaitingCustomer();
-        ClearBoss();
         beatStage = beatIndex = 0;
         view.Clear();
         view.Subtitle("", 0);
@@ -82,8 +80,6 @@ public sealed partial class DeliveryStory : MonoBehaviour
         StopPickup();
         CloseCafe();
         CloseActor();
-        RemoveWaitingCustomer();
-        ClearBoss();
     }
 
     internal static Vector3 Ground(Vector3 p)
