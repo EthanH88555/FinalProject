@@ -51,7 +51,7 @@
   - 材質在 `Assets/Materials/Campus/`：`CsieBrick`（程式畫的暗紅褐二丁掛貼圖 `Textures/CsieBrick.png`，依模型磚牆 UV（每公尺 0.25）設定縮放）、`CsieGlass`、`CsieGlass_Curtain`、`CsieTrim`、`CsieFrame`、`CsieAcCasing`、`CsieAcFront`（`Textures/CsieAcFront.png`）、`CsiePipe`
 - **長翼電機系入口**的模型座標為 `engBuilding` 座標減去 (12.1, 0, 312)，臨路外牆 z = 0。`MoveEntrance` 每次從原 FBX 複製，將 x 22.5～49.5 的門廊、穿堂、階梯、柱子、紅格柵與塔頂西移 9 m，原 x 13.5～22.5 的窗格移至 x 40.5～49.5，保留太陽能板、支架和屋頂樓梯間。副本寫入 `Assets/Road/Meshes/CsieBuilding.asset`，主場景的 MeshFilter 和非凸 MeshCollider 共用它。
 - **資工館正門**在短翼東面（模型 x 約 90、中心 z 28.5）。`CsieFacadeBuilder.Front.cs` 依正面照片加上淺粉褐直貼磚（`CsieFrontTile`）、白色圓柱、灰色柱腳、二樓米色走廊和欄杆、深色窗帶、金色楷書館名。館名沿用 `kaiu SDF`。建築網格複本去除舊紅格柵與菱形山牆，門廳玻璃連同碰撞後退 2.5 m。外側兩根新圓柱使用膠囊碰撞，內側兩根保留模型碰撞。
-- **兩面山牆**由 `CsieFacadeBuilder.Crowns.cs` 共用同一個透空菱形，紅色鋼架連接前後緣，進深 2.46 m。電機系側在入口上方的窗帶間設「電通館」深藍圓端金字牌，館名使用 `kaiu-CampusSigns SDF`，保留下方系名與公告欄。
+- **兩面山牆**由 `CsieFacadeBuilder.Crowns.cs` 共用同一個菱形山牆，紅色鋼架連接前後緣（進深 2.46 m），內含 3×3 紅色對角鋼架、整面天藍反光玻璃（`CsieCrownGlass`）及中央外凸 40 cm 的紅框玻璃窗盒（2026/12/19 依資工館照片補上）。電機系側在入口上方的窗帶間設「電通館」深藍圓端金字牌，館名使用 `kaiu-CampusSigns SDF`，保留下方系名與公告欄。
 - **電機工程學系招牌**位於模型 x 23.63～30.38 的兩柱間。下層格柵前有米色橫帶、深棕牌、金字及紅框公告欄。獨立的 `Assets/Fonts/kaiu-CampusSigns SDF.asset` 使用 `kaiu.ttf`，取樣字級 64、padding 6、512×512，加入字元後設為 Static。保留原「資工館」圖集。
 - **側門**中心在模型 x 60.75，磚塔寬 4.1 m、外凸 0.6 m、高 19.6 m。門寬 1.8 m、內凹 0.5 m，上方有雨遮，樓梯平台窄窗中心高度為 5.4、9、12.6、16.2 m。門前四階各深 0.3 m、寬 2.4 m。`SideDoor` 上的 10 個 BoxCollider 分別對應塔樓、門洞內壁與階梯。
 - **Tools → 校園 → 只重建資工館外牆 Prefab**：只更新上述網格、材質與 Prefab，不動場景。網格資產原地更新（刪掉重建會讓 Prefab 參照失效）。

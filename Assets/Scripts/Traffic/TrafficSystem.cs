@@ -78,6 +78,7 @@ public partial class TrafficSystem : MonoBehaviour
         // arrived: parked at a shop, gone once out of sight); else back to the campus
         public bool campus, outbound, arrived;
         public bool campusExtra;    // through traffic starting inside campus, never a lunch trip
+        public bool dachiExtra;     // extra riding bicycles along 大吃 (神農路), never parked on the sidewalk
         public float retrySpawn;
         public float eatLeft;
         // lunch in 大吃 (network.parkSpots): the spot it has picked (while still riding up to it, then parked there), what
@@ -125,8 +126,8 @@ public partial class TrafficSystem : MonoBehaviour
     float[] laneCum, pedEdgeCum;
     // campus bicycles: where they start (in = going back to the campus, out = from it to 大吃), and per lane how many
     // lanes it is to the campus (圓環_進校園) / to 大吃 (int.MaxValue = can't get there), and whether it is in 大吃
-    int[] campusInIds = new int[0], campusOutIds = new int[0], campusExtraIds = new int[0], campusDist, dachiDist;
-    float[] campusInCum, campusOutCum, campusExtraCum;
+    int[] campusInIds = new int[0], campusOutIds = new int[0], campusExtraIds = new int[0], dachiExtraIds = new int[0], campusDist, dachiDist;
+    float[] campusInCum, campusOutCum, campusExtraCum, dachiExtraCum;
     bool[] inDachi;
     // lunch parking: per lane, the spots ridden in from it (by inS); per lane, its outer lane (itself if it is one); who
     // has each spot; the people walking to and from the shops
@@ -140,6 +141,7 @@ public partial class TrafficSystem : MonoBehaviour
     const float WalkerRange = 70f, WalkSpeed = 1.25f;
     int campusInSeg = -1, campusOutSeg = -1, engSouthSeg = -1;
     const int ExtraCars = 12, ExtraCycles = 18;
+    const int ExtraDachiCycles = 45, FreeDachiCycles = 25;   // 2026/12/19: denser riding bicycles along 大吃 (神農路)
     // Engineering bends have a divider and kerb on either side of the 2.5 m cycle lane.
     const float EngBikeMin = -.1f, EngBikeMax = .95f;
     bool EngineeringLane(int seg, float s) =>
@@ -208,19 +210,24 @@ public partial class TrafficSystem : MonoBehaviour
         bool campusRoutes = campusInSeg >= 0 && campusOutSeg >= 0;
         var extraCars = AllotKinds(campusRoutes ? ExtraCars : 0, false, carsOnly: true);
         var extraCycles = AllotKinds(campusRoutes && anyBike ? ExtraCycles : 0, true);
+        var dachiCycles = AllotKinds(dachiExtraIds.Length > 0 && anyBike ? (freeRide ? FreeDachiCycles : ExtraDachiCycles) : 0, true);
         int regular = general + campusBikes;
-        cars = new Car[regular + extraCars.Length + extraCycles.Length];
+        int campusExtras = extraCars.Length + extraCycles.Length;
+        cars = new Car[regular + campusExtras + dachiCycles.Length];
         var kinds = AllotKinds(general, false);
         var bikeKinds = AllotKinds(campusBikes, true);
         for (int i = 0; i < cars.Length; i++)
         {
             bool campus = i >= general && i < regular;
             int extra = i - regular;
+            bool isDachiExtra = extra >= campusExtras;
+            bool isCampusExtra = extra >= 0 && !isDachiExtra;
             int kind = extra < 0 ? (campus ? bikeKinds[i - general] : kinds[i])
+                : isDachiExtra ? dachiCycles[extra - campusExtras]
                 : extra < extraCars.Length ? extraCars[extra] : extraCycles[extra - extraCars.Length];
             var view = Instantiate(vehiclePrefabs[kind], transform);
-            view.name = view.name.Replace("(Clone)", "") + (extra >= 0 ? "_校內_" : campus ? "_校園_" : "_") + i;
-            var c = new Car { view = view, tr = view.transform, halfLen = view.length / 2f, halfW = view.width / 2f, campus = campus, campusExtra = extra >= 0 };
+            view.name = view.name.Replace("(Clone)", "") + (isDachiExtra ? "_大吃_" : isCampusExtra ? "_校內_" : campus ? "_校園_" : "_") + i;
+            var c = new Car { view = view, tr = view.transform, halfLen = view.length / 2f, halfW = view.width / 2f, campus = campus, campusExtra = isCampusExtra, dachiExtra = isDachiExtra };
             if (view.bicycle && view.electric) { c.accMax = 1.5f; c.decComf = 3f; c.headway = 1.35f; c.minGap = 1.8f; }
             else if (view.bicycle) { c.accMax = 1f; c.decComf = 2.5f; c.headway = 1.35f; c.minGap = 1.8f; }
             else if (view.scooter) { c.accMax = 2.6f; c.decComf = 3.5f; c.headway = 1.2f; c.minGap = 2f; }
@@ -351,6 +358,7 @@ public partial class TrafficSystem : MonoBehaviour
         inDachi = new bool[n];
         int campusIn = -1, campusOut = -1, engSouth = -1;
         var extraIds = new List<int>(); var extraW = new List<float>();
+        var dachiIds = new List<int>(); var dachiW = new List<float>();
         for (int i = 0; i < n; i++)
         {
             var sg = segs[i];
@@ -364,11 +372,14 @@ public partial class TrafficSystem : MonoBehaviour
             int h = 0;
             Vector3 mid = TrafficNetwork.Sample(sg.p, sg.d, sg.length * .5f, ref h, out _);
             inDachi[i] = mid.z <= DachiNorth && mid.z >= DachiSouth && Mathf.Abs(mid.x) < DachiHalfWidth;
+            if (sg.length > 10f && mid.z >= DachiSouth && mid.z <= 145f && Mathf.Abs(mid.x) < DachiHalfWidth)
+            { dachiIds.Add(i); dachiW.Add(sg.length); }
         }
         campusInSeg = campusIn;
         campusOutSeg = campusOut;
         engSouthSeg = engSouth;
         campusExtraIds = extraIds.ToArray(); campusExtraCum = Cumulate(extraW);
+        dachiExtraIds = dachiIds.ToArray(); dachiExtraCum = Cumulate(dachiW);
         campusDist = LanesTo(i => i == campusIn);
         dachiDist = LanesTo(i => inDachi[i]);
 
@@ -715,7 +726,7 @@ public partial class TrafficSystem : MonoBehaviour
         if (laneIds.Length == 0) return false;
         // Extra slots can stay dormant far from both long campus lanes. Stagger
         // retries rather than searching the entire network for them every frame.
-        if (c.campusExtra)
+        if (c.campusExtra || c.dachiExtra)
         {
             if (Time.time < c.retrySpawn) return false;
             c.retrySpawn = Time.time + Rand(.25f, .55f);
@@ -735,12 +746,14 @@ public partial class TrafficSystem : MonoBehaviour
             foreach (var o in cars) if (o.active && o.campus) { around++; if (o.outbound) goingOut++; }
             wantOut = goingOut < OutboundShare * (around + 1);
         }
-        // campus bicycles try harder: their start lanes run the length of 大吃 and the campus avenue, mostly far from the player
-        for (int attempt = 0; attempt < (initial ? 40 : c.campusExtra ? 24 : c.campus ? 16 : 6); attempt++)
+        // campus & 大吃 bicycles try harder: their start lanes run the length of 大吃 and the campus avenue, mostly far from the player
+        for (int attempt = 0; attempt < (initial ? (c.dachiExtra ? 90 : 40) : c.dachiExtra ? 40 : c.campusExtra ? 24 : c.campus ? 16 : 6); attempt++)
         {
             int seg;
             bool outbound = false;
-            if (c.campusExtra)
+            if (c.dachiExtra)
+                seg = dachiExtraIds[PickCum(dachiExtraCum, Rand() * dachiExtraCum[dachiExtraCum.Length - 1])];
+            else if (c.campusExtra)
                 seg = campusExtraIds.Length > 0
                     ? campusExtraIds[PickCum(campusExtraCum, Rand() * campusExtraCum[campusExtraCum.Length - 1])]
                     : (Rand() < .6f ? campusInSeg : campusOutSeg);
@@ -758,8 +771,8 @@ public partial class TrafficSystem : MonoBehaviour
             }
             else seg = laneIds[PickCum(laneCum, Rand() * laneCum[laneCum.Length - 1])];
             var sg = segs[seg];
-            // bicycles start in the outer lane (students: in the lanes picked for them, 大吃's inner lane too)
-            if (c.view.bicycle && !c.campus && !sg.connection && sg.laneIndex != sg.laneCount - 1) continue;
+            // bicycles start in the outer lane (students & 大吃 bicycles: in the lanes picked for them, 大吃's inner lane too)
+            if (c.view.bicycle && !c.campus && !c.dachiExtra && !sg.connection && sg.laneIndex != sg.laneCount - 1) continue;
             if (c.view.scooter && !scooterOk[seg]) continue;                                       // 機車不能進校園
             // Keep the roundabout and its approaches clear of new spawns.
             float start = c.campusExtra && seg == campusInSeg ? 105f : c.halfLen + 2f;
@@ -769,34 +782,37 @@ public partial class TrafficSystem : MonoBehaviour
             Vector3 pos = TrafficNetwork.Sample(sg.p, sg.d, s, ref hint, out Vector3 dir);
             float dist = FlatDist(pos, playerPos);
             // students also turn up close behind the player (out of view), so the rush is round the player, not only far off
-            if (dist > vehicleRadius || dist < (initial ? 25f : c.campus ? 30f : 70f)) continue;
+            if (dist > vehicleRadius || dist < (initial ? 25f : c.campus || c.dachiExtra ? 30f : 70f)) continue;
             // in view only far off (a bicycle 90 m away is tiny, so students may appear there; at 萊爾富 there is no 大吃 behind the player)
-            if (!initial && dist < (c.campus ? 90f : 160f) && Visible(pos, 3f)) continue;
+            if (!initial && dist < (c.campus || c.dachiExtra ? 90f : 160f) && Visible(pos, 3f)) continue;
             bool outer = sg.laneIndex == sg.laneCount - 1;
             // Keep bicycles up to two abreast on the right half so motor traffic still has room to pass.
             bool narrow = c.view.bicycle && EngineeringLane(seg, s);
             bool cycleTrack = c.view.bicycle && sg.bikeShift != null && sg.bikeShift.Length > 0;
-            float lat = narrow ? Rand(EngBikeMin, EngBikeMax) : c.campus || cycleTrack ? (outer ? Rand(.15f, 1.25f) : Rand(-.75f, .85f)) : 0f;
+            float lat = narrow ? Rand(EngBikeMin, EngBikeMax) : c.campus || c.dachiExtra || cycleTrack ? (outer ? Rand(.15f, 1.25f) : Rand(-.75f, .85f)) : 0f;
             // where it would really be: over to its side (and into the cycle lane, where there is one)
-            float latAll = c.campus || cycleTrack ? lat + (sg.bikeShift == null ? 0f : TrafficNetwork.SampleValue(sg.bikeShift, sg.d, s, hint)) : 0f;
+            float latAll = c.campus || c.dachiExtra || cycleTrack ? lat + (sg.bikeShift == null ? 0f : TrafficNetwork.SampleValue(sg.bikeShift, sg.d, s, hint)) : 0f;
             Vector3 at = pos + new Vector3(dir.z, 0f, -dir.x).normalized * latAll;
             bool clear = true;
             int segSameKind = 0;
-            int segCap = c.view.bicycle ? Mathf.Max(3, Mathf.FloorToInt(sg.length / 10f)) : Mathf.Max(2, Mathf.FloorToInt(sg.length / 18f));
+            bool denseBike = c.view.bicycle && (c.dachiExtra || inDachi[seg]);
+            int segCap = c.view.bicycle
+                ? Mathf.Max(denseBike ? 8 : 3, Mathf.FloorToInt(sg.length / (denseBike ? 4f : 10f)))
+                : Mathf.Max(2, Mathf.FloorToInt(sg.length / 18f));
             foreach (var o in cars)
             {
-                if (!o.active || o == c) continue;
+                if (!o.active || o == c || o.lunch != Lunch.None) continue;
                 if (o.seg == seg && o.view.bicycle == c.view.bicycle && ++segSameKind >= segCap) { clear = false; break; }
                 // The motor lane and cycle track share a segment ID. Test their
                 // actual separation instead of reserving ten metres across a divider.
                 if (sg.bikeShift != null && sg.bikeShift.Length > 0 && o.seg == seg &&
                     c.view.bicycle != o.view.bicycle && Mathf.Abs(o.lateral - latAll) > c.halfW + o.halfW + .7f &&
                     (o.pos - at).sqrMagnitude > 16f) continue;
-                bool bunch = (c.campus || cycleTrack) && o.view.bicycle;
-                float gap = bunch ? 5f : 10f;
+                bool bunch = (c.campus || c.dachiExtra || cycleTrack) && o.view.bicycle;
+                float gap = denseBike && o.view.bicycle ? 3.2f : bunch ? 5f : denseBike ? 6f : 10f;
                 if (o.seg == seg && Mathf.Abs(o.s - s) < gap + o.halfLen + c.halfLen
                     && (!bunch || Mathf.Abs(o.lateral - latAll) < c.halfW + o.halfW + .5f)) { clear = false; break; }
-                float near = bunch ? 2.8f : gap;
+                float near = denseBike && o.view.bicycle ? 2.1f : bunch ? 2.8f : (denseBike && o.seg != seg) ? 3.2f : gap;
                 if ((o.pos - at).sqrMagnitude < near * near) { clear = false; break; }
             }
             if (clear && EventActorNear(at, c.halfLen + 4f)) clear = false;   // nor onto a delivery encounter (EventActors)
@@ -808,7 +824,7 @@ public partial class TrafficSystem : MonoBehaviour
             c.next = Choose(seg, c); c.after = Choose(c.next, c);
             c.factor = c.view.bicycle ? (c.view.electric ? Rand(.85f, 1.1f) : 1f) : c.view.scooter ? Rand(.95f, 1.15f) : Rand(.85f, 1.05f);
             // bicycles ride along the right edge; scooters keep to the right of the outer lane, or anywhere in an inner one
-            c.lateral = c.campus || cycleTrack ? lat : c.view.bicycle ? (outer ? Rand(.95f, 1.3f) : Rand(.6f, 1f))   // students: as picked above
+            c.lateral = c.campus || c.dachiExtra || cycleTrack ? lat : c.view.bicycle ? (outer ? Rand(.95f, 1.3f) : Rand(.6f, 1f))   // students: as picked above
                 : c.view.scooter ? (outer ? Rand(.5f, 1.1f) : Rand(-.6f, .6f)) : Rand(-.15f, .15f);
             c.baseLateral = c.lateral;
             c.bikeShift = 0f;

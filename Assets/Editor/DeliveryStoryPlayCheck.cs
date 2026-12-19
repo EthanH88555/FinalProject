@@ -81,10 +81,9 @@ static partial class DeliveryStoryPlayCheck
         report = "";
         EditorApplication.isPlaying = false;
     }
-    // Dialogues followed right away by play: the first one's last button reads 開始遊戲 (DeliveryStoryView.StartGame),
-    // every later one's 繼續遊戲 (ContinueGame). The frog ending names its own last buttons.
-    static readonly HashSet<string> StartsGame = new() { "Order" };
-    static readonly HashSet<string> ContinuesGame = new() { "Counter","PickedUp","GraduateReply0","GraduateReply1" };
+    // Dialogues followed right away by play end on 開始 (DeliveryStoryView.StartActionLabel) and offer 跳過 while story
+    // remains. The frog ending names its own last buttons.
+    static readonly HashSet<string> StartsPlay = new() { "Order","Counter","PickedUp","GraduateReply0","GraduateReply1" };
     static readonly Dictionary<string,string> EndingButtons = new() { {"FrogFeed","把豬排給牠"}, {"FrogPrice","完成配送"} };
 
     static void ReadDialogue(int clicks = 64)
@@ -99,8 +98,7 @@ static partial class DeliveryStoryPlayCheck
                 if (!char.IsWhiteSpace(ch)) CheckGlyph(message.font,ch);
             string key = Read<string>(view,"seenKey").Substring("DeliveryStory.".Length);
             var button = Read<Button>(view,"next").GetComponentInChildren<TMP_Text>();
-            string want = index < lines.Length-1 ? "下一句" : StartsGame.Contains(key) ? DeliveryStoryView.StartGame :
-                          ContinuesGame.Contains(key) ? DeliveryStoryView.ContinueGame :
+            string want = index < lines.Length-1 ? "下一句" : StartsPlay.Contains(key) ? DeliveryStoryView.StartActionLabel :
                           EndingButtons.TryGetValue(key,out var ending) ? ending : "下一句";
             if (button.text != want) throw new Exception($"{key} line {index+1} button reads {button.text}, expected {want}");
             foreach (char ch in line.Speaker + button.text)
@@ -109,8 +107,7 @@ static partial class DeliveryStoryPlayCheck
             if (skip.gameObject.activeSelf)
             {
                 var skipText = skip.GetComponentInChildren<TMP_Text>();
-                string skipWant = !Read<bool>(view,"toGame") ? "跳過已讀" :
-                                  StartsGame.Contains(key) ? DeliveryStoryView.StartGame : DeliveryStoryView.ContinueGame;
+                string skipWant = "跳過";
                 if (skipText.text != skipWant) throw new Exception($"{key} line {index+1} side button reads {skipText.text}, expected {skipWant}");
                 foreach (char ch in skipText.text) CheckGlyph(skipText.font,ch);
             }

@@ -22,7 +22,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
         {
             new("主角","好累...就接最後一份訂單了"),
             new("主角","資工館……好")
-        }, BeginPickup, StartGame);
+        }, BeginPickup, StartActionLabel);
     }
 
     public void GateConfirmed()

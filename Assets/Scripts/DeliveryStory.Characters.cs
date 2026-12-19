@@ -119,7 +119,7 @@ public sealed partial class DeliveryStory
             new("美食研究所碩士學生","我怎麼知道@@", () => Pose(-3,15)),
             new("主角內心","你不知道還講得這麼完整？")
         }, () => view.Choose("你要怎麼回應？","我是外送員，你跟我講幹嘛？","所以你要不要幫我送？", AnswerGraduate),
-        null, EndGraduate);   // 繼續遊戲 beside 下一句 skips the choice and goes straight into stage 3's countdown
+        null, EndGraduate);   // 跳過 beside 下一句 skips the choice and goes straight into stage 3's countdown
     }
 
     void AnswerGraduate(int answer)
@@ -127,8 +127,8 @@ public sealed partial class DeliveryStory
         view.Say("GraduateReply"+answer,new Line[]
         {
             new("美食研究所碩士學生",answer == 0 ? "我只是提供學術上的意見" : "我還有論文要寫"),
-            new("配送目標","把餐送到資工館正門")
-        }, EndGraduate, ContinueGame);
+            new("配送目標","把餐送到資工館側門")
+        }, EndGraduate, StartActionLabel);
     }
 
     void EndGraduate()

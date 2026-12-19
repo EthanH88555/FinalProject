@@ -20,16 +20,16 @@ public sealed class DeliveryHUD : MonoBehaviour
     const float GaugeKmh = 80f;   // the speedometer's arc: 0–80 km/h (60 is the bike's top speed without treasures)
     const string Accent = "#C4523F";
     static readonly Vector2 Mid = new(.5f,.5f), TL = new(0,1), Top = new(.5f,1);
-    static readonly string[] Stops = { "a咖牛排", "校門口", "活動中心", "資工館正門" };
+    static readonly string[] Stops = { "a咖牛排", "校門口", "活動中心", "資工館側門" };
     TMP_FontAsset font;
     internal TMP_FontAsset StoryFont => font;
     TMP_SpriteAsset emoji;   // 🛐⚡ (DeliveryEmojiBuilder), for the characters the font doesn't have
     Sprite round;
     Texture2D corners, gradient, discTexture, thinTexture, thickTexture;
     Sprite disc, thinRing, thickRing;
-    RectTransform overlay, ride, destinationPanel, meals, timePanel, modal, toast, protectBanner;
+    RectTransform overlay, ride, destinationPanel, meals, timePanel, modal, toast, protectBanner, handoffPrompt;
     CanvasGroup protectGroup;
-    TMP_Text destination, finishDistance, clock, countdown, title, body, action, notice, damage, protectNotice, empty;
+    TMP_Text destination, finishDistance, clock, countdown, title, body, action, notice, damage, protectNotice, handoffLabel, empty;
     Button button, firedButton, firstButton, wonRideButton;
     RectTransform card, fired;
     GameObject timeUp, mealsShort;
@@ -278,6 +278,9 @@ public sealed class DeliveryHUD : MonoBehaviour
         protectGroup.blocksRaycasts = false;
         protectBanner.gameObject.SetActive(false);
         protectNotice = Label(protectBanner,"Text",Mid,0,1,416,58,31,Gold);
+        handoffPrompt = Tile(ride,"HandoffPrompt",Mid,0,-80,320,62,new Color(Green.r,Green.g,Green.b,.92f));
+        handoffLabel = Label(handoffPrompt,"Text",Mid,0,1,300,54,30,Gold);
+        handoffPrompt.gameObject.SetActive(false);
         BuildProtectionAudio();
         BuildHitGrace();
         countdown = Label(overlay,"Countdown",Mid,0,0,700,260,150,Red);
@@ -513,6 +516,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         bool pickup = current == DeliveryPhase.PickupRide;
         ride.gameObject.SetActive(playing || pickup);
         timePanel.gameObject.SetActive(playing);
+        handoffPrompt.gameObject.SetActive(false);
         edges.enabled = false;
         countdown.gameObject.SetActive(starting);
         bool gate = current == DeliveryPhase.GateIntro || run.UsesStoryScreen;
@@ -828,11 +832,11 @@ public sealed class DeliveryHUD : MonoBehaviour
         {
             Vector3 offset = DeliveryRoute.PointsFor(run.Phase)[^1] - run.transform.position;
             offset.y = 0;
-            if (run.AtFinalHandoff)
-                finishDistance.SetText(run.CanHandOff ? "按 E / A 交餐" : "煞停後交餐");
-            else
-                finishDistance.SetText(run.Phase == DeliveryPhase.PickupRide ? "先取餐  {0:0} m" : "距終點  {0:0} m",offset.magnitude);
+            finishDistance.SetText(run.Phase == DeliveryPhase.PickupRide ? "先取餐  {0:0} m" : "距終點  {0:0} m",offset.magnitude);
         }
+        bool showHandoff = run.AtFinalHandoff;
+        if (handoffPrompt.gameObject.activeSelf != showHandoff) handoffPrompt.gameObject.SetActive(showHandoff);
+        if (showHandoff) handoffLabel.SetText(run.CanHandOff ? "按 E 交餐" : "煞停後按 E 交餐");
         if (phase == DeliveryPhase.GateIntro || (run.UsesStoryScreen && !run.RidingToStory)) return;
         if (modal.gameObject.activeSelf)
         {

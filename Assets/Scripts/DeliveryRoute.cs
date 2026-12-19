@@ -15,8 +15,10 @@ public static class DeliveryRoute
     // stage 3 goes on from GraduateStop once it ends (2026/12/18, asked for).
     internal static readonly Vector3 GraduateScene = P(155.7f,494.2f);
     internal static readonly Vector3 Eastbound = new(.9396926f,0,-.3420201f);
+    // engBuilding frame: the yellow loading box by the CSIE side door runs along the north road's kerb (z 302).
     static Quaternion engineeringRotation = Quaternion.Euler(0,20,0);
-    /// <summary>Where the customer waits, under the east-facing CSIE main entrance portico.</summary>
+    /// <summary>Where the frog ending is staged, under the east-facing CSIE main entrance portico. Stage 3 itself ends in
+    /// the side-door loading box; the ending stays at the main entrance (2026/12/19, asked for).</summary>
     public static Vector3 CsieEntrance { get; private set; }
     internal static Vector3 CsieOutward { get; private set; } = Vector3.right;
     static readonly Vector3[][] Routes = {
@@ -28,12 +30,18 @@ public static class DeliveryRoute
         new[] { P(27.69f,185.15f), P(28.54f,189.94f), P(27.69f,194.73f), P(26.64f,206.82f),
             P(43.74f,253.80f), P(55.37f,285.75f), P(88.20f,375.96f), P(99.15f,406.03f), GraduateStop },
         // Right at the 活動中心 crossroads, past the end of its east arm into the engineering area (Ting's engBuilding
-        // roads): the south road's right lane, left into the east road, then straight up it to the handoff box by the
-        // CSIE main entrance. SetEngineeringGoal fills the last two (engBuilding) points.
+        // roads): the south road's right lane, left into the east road, left again at the north road, then along its
+        // westbound lane into the yellow loading box by the CSIE side door. SetEngineeringGoal fills the engBuilding points.
         new[] { GraduateStop, P(131.13f,493.89f), P(142.95f,498.90f),
             P(189.94f,481.80f), P(230.34f,467.09f), P(258.18f,457.33f), P(271.43f,453.09f),
             P(310.82f,460.04f), P(350.22f,466.99f), P(379.76f,472.20f), P(388.96f,474.54f), P(395.16f,478.14f),
-            P(399.14f,484.14f), default, default }
+            P(399.14f,484.14f), default, default, default, default, default, default, default, default }
+    };
+    static readonly Vector2[] SideDoorApproach =
+    {
+        new(123.32f,287f), new(122.5f,291.5f), new(120f,295.5f), new(116f,297.7f), new(111f,298.25f),
+        new(83f,298.25f), new(78.5f,299.5f),
+        new((DeliveryRules.LoadingStart + DeliveryRules.LoadingEnd)*.5f,302f - DeliveryRules.LoadingWidth*.5f)
     };
 
     internal static void SetEngineeringGoal(Transform engineering)
@@ -48,9 +56,11 @@ public static class DeliveryRoute
         var facade = engineering ? engineering.Find("CCU_Engneering_Building1") : null;
         CsieEntrance = facade ? facade.TransformPoint(P(93.5f,28.5f)) : Local(105.6f,340.5f);
         float entranceZ = facade ? engineering.InverseTransformPoint(CsieEntrance).z : 340.5f;
-        Routes[2][^2] = Local(123.32f,287f);
-        Routes[2][^1] = Local(123.32f,entranceZ);
-        CsieOutward = Vector3.ProjectOnPlane(Routes[2][^1] - CsieEntrance,Vector3.up).normalized;
+        // The frog faces the east road in front of the portico.
+        CsieOutward = Vector3.ProjectOnPlane(Local(123.32f,entranceZ) - CsieEntrance,Vector3.up).normalized;
+        var stage3 = Routes[2];
+        for (int i = 0; i < SideDoorApproach.Length; i++)
+            stage3[stage3.Length - SideDoorApproach.Length + i] = Local(SideDoorApproach[i].x,SideDoorApproach[i].y);
     }
 
     /// <summary>The pickup stop: on the road in front of the cafe door, clear of the storefront.</summary>
@@ -62,12 +72,12 @@ public static class DeliveryRoute
 
     public static Vector3[] Points => Routes[GameProgress.Level - 1];
     public static Vector3 Goal => Points[Points.Length - 1];
-    /// <summary>Stage 3 has a rectangular roadside handoff instead of a circle.</summary>
+    /// <summary>Stage 3 ends with a handoff in the rectangular side-door loading box instead of a circle.</summary>
     public static bool HandoffZone => GameProgress.Level == 3;
-    public static Quaternion FinishRotation => HandoffZone ? engineeringRotation * Quaternion.Euler(0,90,0) : Quaternion.identity;
-    // The circle's radius or the short half-extent of the handoff box.
+    public static Quaternion FinishRotation => HandoffZone ? engineeringRotation : Quaternion.identity;
+    // finish zone of the current stage (sizes and why: DeliveryRules): the circle's radius, or the box's half-width
     public static float Radius => DeliveryRules.ForStage(GameProgress.Level).FinishRadius;
-    public static float HalfLength => HandoffZone ? 4.5f : Radius;
+    public static float HalfLength => HandoffZone ? (DeliveryRules.LoadingEnd - DeliveryRules.LoadingStart)*.5f : Radius;
 
     public static bool Contains(Vector3 position)
     {

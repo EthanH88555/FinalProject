@@ -23,19 +23,19 @@ public static class DeliveryRules
         }
     }
 
-    // The yellow loading box by the CSIE side door (engBuilding frame, north road kerb).
-    // These dimensions are used by the campus parking builder.
+    // The yellow loading box by the CSIE side door (engBuilding frame, north road kerb). The campus parking builder
+    // paints it from these values; stage 3's handoff is inside it.
     public const float LoadingStart = 71f, LoadingEnd = 77f, LoadingWidth = 2.5f;
     // Stage 1's circle sits on the roundabout's lane divider and spans both lanes (ring b 11.3–20.7). Stage 2's spans
-    // the avenue's northbound carriageway (7.5 m) by the 活動中心. The last value is the short half-extent of the
-    // marked handoff by the CSIE main entrance (DeliveryRoute.HandoffZone).
+    // the avenue's northbound carriageway (7.5 m) by the 活動中心. At 資工館 the radius is the short half-extent of the
+    // loading box (DeliveryRoute.HandoffZone).
     // Stage 1 (a咖 → roundabout, 220 m) and stage 2 (→ 活動中心, 262 m) get 25 s each. A full
     // throttle run in a straight line takes about 15.8 s and 18.3 s.
     static readonly StageRule[] Stages =
     {
         new StageRule(25f, 4.7f),
         new StageRule(25f, 3.75f),
-        new StageRule(55f, 1.65f),
+        new StageRule(55f, LoadingWidth * .5f),
     };
 
     /// <summary>Rules of stage 1..3; any other number gets the last stage's, as before.</summary>
@@ -116,31 +116,52 @@ public static class DeliveryRules
 
     // South crossing at the gate junction, by the 鍋序 sign.
     internal const float ParkedCrosswalkZ = 71.9f;
+    internal const float GateCrossroadZ = 81.5f;
     internal const float RunnerChance = .90f;
-    internal const float EncounterRearmMetres = 70f;
-    internal const float EncounterRearmSeconds = 9f;
+    internal const float EncounterRearmMetres = 55f;
+    internal const float EncounterRearmSeconds = 7f;
+
+    // Stage 1 dynamic encounter pool along Shennong Rd (a咖 → 大學路口): rolled at random, non-fixed z positions
+    // with replacement each run (and on rearm) so encounters can repeat unpredictably (2026/12/19, asked for).
+    internal const float Stage1DynamicStartZ = 20f, Stage1DynamicEndZ = 134f;
+    internal const float Stage1StepMin = 24f, Stage1StepMax = 35f;
+    internal const float Stage1DynamicChance = .90f;
+    internal static readonly EventKind[] Stage1DynamicKinds =
+    {
+        EventKind.OncomingEBike,
+        EventKind.SuddenRightVehicle,
+        EventKind.PedestrianFromParkedVehicle,
+        EventKind.PedestrianFromMedian,
+    };
+    internal static readonly EventKind[] Stage1CrossroadKinds =
+    {
+        EventKind.OncomingEBike,
+        EventKind.SuddenRightVehicle,
+        EventKind.UnsignalledTurn,
+    };
+
+    // Stage 2 (圓環 → 活動中心): includes repeatable oncoming motorcycle NPCs alongside pedestrian groups and e-bikes
+    // (2026/12/19, asked for).
+    internal const float Stage2StartMetres = 44f, Stage2EndMetres = 236f;
+    internal const float Stage2StepMin = 30f, Stage2StepMax = 42f;
+    internal const float Stage2DynamicChance = .85f;
+    internal static readonly EventKind[] Stage2DynamicKinds =
+    {
+        EventKind.OncomingScooter,
+        EventKind.OncomingScooter,
+        EventKind.PedestrianGroup,
+        EventKind.HighSpeedEBike,
+    };
 
     static readonly Encounter[][] Encounters =
     {
-        // stage 1 runs from the a咖 door up Shennong to the gate: real junction centres for crossing traffic. Since the
-        // route starts at a咖 (2026/12/17) the slots south of it (公園路南 turn, oncoming e-bike, 公園北 red light)
-        // projected onto metre 0 and never fired; the red light moved to the 大學路口 and the chances went up to 90%
-        // (2026/12/18, asked for). Keep the slots ~40 m+ apart: closer ones are swallowed by the 3 s cooldown at speed.
+        // stage 1 fixed anchor: 大學路口 red-light runner; the rest of Shennong Rd is rolled dynamically in BuildSchedule.
         new[]
         {
-            ShennongZ(EventKind.SuddenRightVehicle, 0f, .90f),
-            ShennongZ(EventKind.PedestrianFromParkedVehicle, ParkedCrosswalkZ, 1f),
-            ShennongZ(EventKind.PedestrianFromMedian, 115f, .90f),
             ShennongZ(EventKind.RedLightRunner, RedLightJunctionZ, .90f),
         },
-        // stage 2: roundabout toward the campus right turn
-        new[]
-        {
-            RouteMetres(EventKind.PedestrianGroup, 56f, .80f),
-            RouteMetres(EventKind.HighSpeedEBike, 111f, .70f),
-            RouteMetres(EventKind.PedestrianGroup, 168f, .80f),
-            RouteMetres(EventKind.HighSpeedEBike, 222f, .70f),
-        },
+        // stage 2 is rolled dynamically in BuildSchedule (including repeatable OncomingScooter).
+        System.Array.Empty<Encounter>(),
         // stage 3: two early packs and two on the long straight before the final turn
         new[]
         {
@@ -158,7 +179,7 @@ public static class DeliveryRules
     public const float EncounterMaxCrossTrack = 15f;
 
     /// <summary>Minimum gap between two encounters (s).</summary>
-    public const float EncounterCooldownSeconds = 3f;
+    public const float EncounterCooldownSeconds = 1.8f;
 
     /// <summary>A slot closer than max(metres, speed × seconds) is dropped: never a point-blank spawn.</summary>
     public const float EncounterMinLeadMetres = 12f;
@@ -174,6 +195,7 @@ public static class DeliveryRules
         {
             case EventKind.SlowBicyclePack:    return 4f;
             case EventKind.PedestrianGroup:    return 3.3f;
+            case EventKind.OncomingScooter:    return 2.6f;
             case EventKind.RedLightRunner:     return 1.85f;
             case EventKind.SuddenRightVehicle: return 2.45f;
             default:                           return 2.2f;

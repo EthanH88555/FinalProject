@@ -4,7 +4,7 @@ using UnityEngine;
 public static partial class CsieFacadeBuilder
 {
     const string HallName = "電通館";
-    static Material mEnamel;
+    static Material mEnamel, mCrownGlass;
 
     // A five-sided gable with a true opening. Both elevations use the same section,
     // oriented by the local horizontal and outward axes of each doorway.
@@ -73,6 +73,50 @@ public static partial class CsieFacadeBuilder
             foreach (float t in new[]{0f,.33f,.67f,.96f})
                 Rail(t,t+.04f,.14f,depth-.19f,2.04f,1.88f);
         }
+
+        // 3×3 red steel lattice, outer diamond glazing, and protruding centre skylight box (2026/12/19 photo).
+        const float InvSqrt2 = 0.70710678f;
+        Vector3 eA = (right + Vector3.up) * InvSqrt2;
+        Vector3 eB = (-right + Vector3.up) * InvSqrt2;
+        Vector3 D(float a, float b, float d) => P(0, middle, d) + eA * a + eB * b;
+        void DiamondBox(int mat, float a0, float a1, float b0, float b1, float d0, float d1)
+        {
+            var f00 = D(a0, b0, d0); var f10 = D(a1, b0, d0); var f11 = D(a1, b1, d0); var f01 = D(a0, b1, d0);
+            var r00 = D(a0, b0, d1); var r10 = D(a1, b0, d1); var r11 = D(a1, b1, d1); var r01 = D(a0, b1, d1);
+            Panel(mat, f00, f10, f11, f01, front);
+            Panel(mat, r00, r10, r11, r01, -front);
+            Panel(mat, f10, f11, r11, r10, eA);
+            Panel(mat, f00, f01, r01, r00, -eA);
+            Panel(mat, f01, f11, r11, r01, eB);
+            Panel(mat, f00, f10, r10, r00, -eB);
+        }
+
+        float span = 1.86f * InvSqrt2;   // reaches into the outer red ring (r 1.85)
+        float c = span * .44f;           // centre skylight half-size
+        const float barHalf = .052f;
+        // Full recessed glass behind the 3×3 red mullions.
+        DiamondBox(SubCrownGlass, -span, span, -span, span, .095f, .125f);
+        // Two bars along each diagonal axis forming the 3×3 lattice.
+        foreach (float s in new[] { -c, c })
+        {
+            DiamondBox(SubBoard, -span, span, s - barHalf, s + barHalf, .01f, .16f);
+            DiamondBox(SubBoard, s - barHalf, s + barHalf, -span, span, .01f, .16f);
+        }
+        // Protruding centre diamond skylight box: grey metal side casing, red front frame and sky-reflective glass.
+        const float boxOut = -.40f, rimBack = -.27f, rimW = .075f;
+        float glassC = c - rimW;
+        // Side casing walls between the lattice plane and the red front rim.
+        DiamondBox(SubTrim, -c, c, c - rimW, c, rimBack, .05f);
+        DiamondBox(SubTrim, -c, c, -c, -c + rimW, rimBack, .05f);
+        DiamondBox(SubTrim, c - rimW, c, -glassC, glassC, rimBack, .05f);
+        DiamondBox(SubTrim, -c, -c + rimW, -glassC, glassC, rimBack, .05f);
+        // Red steel front rim around the projecting glass pane.
+        DiamondBox(SubBoard, -c - .015f, c + .015f, glassC, c + .015f, boxOut, rimBack);
+        DiamondBox(SubBoard, -c - .015f, c + .015f, -c - .015f, -glassC, boxOut, rimBack);
+        DiamondBox(SubBoard, glassC, c + .015f, -glassC, glassC, boxOut, rimBack);
+        DiamondBox(SubBoard, -c - .015f, -glassC, -glassC, glassC, boxOut, rimBack);
+        // Recessed sky-reflective glass pane inside the projecting centre frame.
+        DiamondBox(SubCrownGlass, -glassC, glassC, -glassC, glassC, boxOut + .055f, boxOut + .095f);
     }
 
     static void ElectricalHall(MeshBuilder mb)
