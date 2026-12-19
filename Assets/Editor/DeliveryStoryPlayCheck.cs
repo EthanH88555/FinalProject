@@ -90,7 +90,10 @@ static partial class DeliveryStoryPlayCheck
         report = "";
         EditorApplication.isPlaying = false;
     }
-    static readonly HashSet<string> SkippableToPlay = new() { "Order","Counter","PickedUp","GraduateReply0","GraduateReply1" };
+    // Dialogues followed right away by play end on 開始 (DeliveryStoryView.StartActionLabel) and offer 跳過 while story
+    // remains. The frog ending names its own last buttons.
+    static readonly HashSet<string> StartsPlay = new() { "Order","Counter","PickedUp","GraduateReply0","GraduateReply1" };
+    static readonly Dictionary<string,string> EndingButtons = new() { {"FrogFeed","把豬排給他"}, {"FrogPrice","完成配送"} };
 
     static void ReadDialogue(int clicks = 64)
     {
@@ -104,19 +107,19 @@ static partial class DeliveryStoryPlayCheck
                 if (!char.IsWhiteSpace(ch)) CheckGlyph(message.font,ch);
             string key = Read<string>(view,"seenKey").Substring("DeliveryStory.".Length);
             var button = Read<Button>(view,"next").GetComponentInChildren<TMP_Text>();
-            bool offersSkip = SkippableToPlay.Contains(key);
-            string want = index < lines.Length-1 ? "下一句" : offersSkip ? "開始" :
-                          key == "FrogPrice" ? "完成配送" : key == "FrogFeed" ? "把豬排給他" : "下一句";
+            string want = index < lines.Length-1 ? "下一句" : StartsPlay.Contains(key) ? DeliveryStoryView.StartActionLabel :
+                          EndingButtons.TryGetValue(key,out var ending) ? ending : "下一句";
             if (button.text != want) throw new Exception($"{key} line {index+1} button reads {button.text}, expected {want}");
-            if (offersSkip || key == "Graduate")
-            {
-                var skip = Read<Button>(view,"skip");
-                if (skip.gameObject.activeSelf != (index < lines.Length-1 || key == "Graduate") ||
-                    (skip.gameObject.activeSelf && skip.GetComponentInChildren<TMP_Text>().text != "跳過"))
-                    throw new Exception($"{key} line {index+1} has the wrong shortcut button");
-            }
             foreach (char ch in line.Speaker + button.text)
                 if (!char.IsWhiteSpace(ch)) CheckGlyph(button.font,ch);
+            var skip = Read<Button>(view,"skip");
+            if (skip.gameObject.activeSelf)
+            {
+                var skipText = skip.GetComponentInChildren<TMP_Text>();
+                string skipWant = "跳過";
+                if (skipText.text != skipWant) throw new Exception($"{key} line {index+1} side button reads {skipText.text}, expected {skipWant}");
+                foreach (char ch in skipText.text) CheckGlyph(skipText.font,ch);
+            }
             if (index == lines.Length-1 && Read<bool>(view,"fullyShown")) Check(true,$"{key} last button reads {want}");
             view.GetType().GetField("lastInputFrame",Hidden).SetValue(view,-1);
             Call(view,"Next");

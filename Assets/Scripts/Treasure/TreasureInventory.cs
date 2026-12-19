@@ -40,8 +40,6 @@ public sealed class OwnedTreasure
         BounceReady = e.obstacleBounce > 0f;
         PedestrianBounceReady = e.pedestrianBounce > 0f;
     }
-
-    internal OwnedTreasure Copy() => (OwnedTreasure)MemberwiseClone();
 }
 
 /// <summary>
@@ -63,21 +61,6 @@ public static class TreasureInventory
     static readonly HashSet<TreasureData> gotThisRun = new();   // oncePerRun treasures already found
 
     public static IReadOnlyList<OwnedTreasure> Owned => owned;
-
-    internal static OwnedTreasure[] CaptureForRetry()
-    {
-        var result = new OwnedTreasure[owned.Count];
-        for (int i = 0; i < owned.Count; i++) result[i] = owned[i].Copy();
-        return result;
-    }
-
-    internal static void RestoreForRetry(OwnedTreasure[] saved)
-    {
-        owned.Clear();
-        foreach (var treasure in saved) owned.Add(treasure.Copy());
-        PlayerStats.Recalculate();
-        Changed?.Invoke();
-    }
 
     /// <summary>A treasure was just found (and how).</summary>
     public static event Action<TreasureData, TreasureSource> Added;

@@ -154,9 +154,9 @@ public sealed class DeliveryStoryView : MonoBehaviour
         speaker.text = line.Speaker;
         message.text = line.Text;
         next.GetComponentInChildren<TMP_Text>().text = index == lines.Length-1 && finalAction != null ? finalAction : "下一句";
-        // Show 跳過 while story remains. On the final line, 開始 continues into play.
+        // Show 跳過 while story remains (or on seen ending dialogues). On the final line, 開始 continues into play.
         skip.gameObject.SetActive(toGame ? index < lines.Length-1 || skipped != null : PlayerPrefs.GetInt(seenKey) == 1);
-        skip.GetComponentInChildren<TMP_Text>().text = toGame ? SkipDialogue : "跳過已讀";
+        skip.GetComponentInChildren<TMP_Text>().text = SkipDialogue;
         message.maxVisibleCharacters = 0;
         message.ForceMeshUpdate();
         reveal = 0;

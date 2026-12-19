@@ -33,10 +33,9 @@ public sealed class DeliveryRun : MonoBehaviour
     public float HitGraceRemaining => Mathf.Max(0f, invulnerableUntil - Time.time);
     public bool Running => Phase == DeliveryPhase.Playing;
     public bool WalkingToHandoff => Phase == DeliveryPhase.FinalWalk;
-    public bool AtFinalParking => Running && Stage == GameProgress.LevelCount && motorcycle &&
+    public bool AtFinalHandoff => Running && Stage == GameProgress.LevelCount && motorcycle &&
         DeliveryRoute.Contains(motorcycle.transform.position);
-    public bool CanParkAtCsie => AtFinalParking && Mathf.Abs(motorcycle.SpeedKmh) <= 5f;
-    public bool CanHandOff => WalkingToHandoff && story && story.AtCsieDoor;
+    public bool CanHandOff => AtFinalHandoff && Mathf.Abs(motorcycle.SpeedKmh) <= 5f;
     public Transform WalkingView => WalkingToHandoff && story ? story.WalkingView : null;
     public bool RidingToStory => Phase == DeliveryPhase.PickupRide;
     public bool WantsCursorLock => Running || RidingToStory || WalkingToHandoff || Phase == DeliveryPhase.PickupWalk;
@@ -61,6 +60,7 @@ public sealed class DeliveryRun : MonoBehaviour
     public TreasureData Reward { get; private set; }
     public DeliveryFailure Failure { get; private set; }
     public event Action<int> Damaged;
+    public event Action<HitResult> Protected;
 
     MotorcycleController motorcycle;
     float countdownElapsed;
@@ -141,24 +141,17 @@ public sealed class DeliveryRun : MonoBehaviour
             return;
         }
 
-        if (!Running && !WalkingToHandoff) return;
+        if (!Running) return;
 
-        if (Running)
+        if (story) story.RidingBeat();
+
+        if (Stage < GameProgress.LevelCount ? AtGoal() : CanHandOff && Application.isFocused && DeliveryStory.Interact)
         {
-            if (story) story.RidingBeat();
-            if (Stage < GameProgress.LevelCount && AtGoal())
-            {
-                CompleteStage();
-                return;
-            }
-            if (CanParkAtCsie && Application.isFocused && DeliveryStory.Interact)
-            {
-                Story.BeginCsieWalk();
-                return;
-            }
+            CompleteStage();
+            return;
         }
 
-        Remaining = Mathf.Max(0f, Remaining - (WalkingToHandoff ? Time.unscaledDeltaTime : Time.deltaTime));
+        Remaining = Mathf.Max(0f, Remaining - Time.deltaTime);
         if (Remaining <= 0f) Fail(DeliveryFailure.TimeUp);
     }
 
@@ -181,7 +174,12 @@ public sealed class DeliveryRun : MonoBehaviour
                 Stage = Mathf.Clamp(GameProgress.Level, 1, GameProgress.LevelCount);
                 Remaining = DurationFor(Stage);
                 Reward = null;
-                BeginGateIntro();
+                if (Stage == 2) BeginGateIntro();
+                else
+                {
+                    SetStoryPhase(DeliveryPhase.Story);
+                    Story.BeginGraduate();
+                }
                 break;
             case DeliveryPhase.Countdown:
             case DeliveryPhase.Playing:
@@ -232,7 +230,8 @@ public sealed class DeliveryRun : MonoBehaviour
         HitResult result = PlayerStats.TakeHit(kind, impact.MealsLost);
         // Even a shield or a treasure effect that blocks this contact protects against a second overlapping collider.
         invulnerableUntil = Time.time + DeliveryRules.HitGraceSeconds;
-        if (result == HitResult.Bounced && actor)
+        bool pushAside = result is HitResult.Bounced or HitResult.Shielded or HitResult.Guarded or HitResult.Invincible;
+        if (pushAside && actor)
         {
             if (actor.TryGetComponent<DeliveryEventActor>(out var special))
                 special.YieldFrom(transform.position, 3);
@@ -240,7 +239,13 @@ public sealed class DeliveryRun : MonoBehaviour
                 TrafficSystem.Instance.BounceFromPlayer(actor);
         }
         if (result != HitResult.Dodged && result != HitResult.Bounced && result != HitResult.PassedThrough) React();
-        if (result != HitResult.Damaged) return;
+        if (result != HitResult.Damaged)
+        {
+            if (result is HitResult.Bounced or HitResult.Shielded or HitResult.Guarded)
+                motorcycle.PlayDeliveryProtectFeedback();
+            Protected?.Invoke(result);
+            return;
+        }
 
         int actualLoss = Mathf.Max(0, before - PlayerStats.Deliveries);
         if (actualLoss > 0) Damaged?.Invoke(actualLoss);
@@ -280,22 +285,16 @@ public sealed class DeliveryRun : MonoBehaviour
         int justCompleted = Stage;
         if (justCompleted >= GameProgress.LevelCount)
         {
-            Story.EndCsieWalk();
+            // The handoff at the CSIE side-door loading box plays the frog ending at the main entrance; FinishDelivery opens the completion card.
+            if (story) story.GateConfirmed();
             GameProgress.StopLevel();
             SetStoryPhase(DeliveryPhase.Story);
             Story.BeginFrogEnding();
             return;
         }
 
+        if (story) story.GateConfirmed();
         Reward = GameProgress.CompleteLevel();
-        if (justCompleted == 2)
-        {
-            Stage = GameProgress.Level;
-            Remaining = DurationFor(Stage);
-            SetStoryPhase(DeliveryPhase.Story);
-            Story.BeginGraduate();
-            return;
-        }
         SetPhase(DeliveryPhase.Cleared);
     }
 

@@ -11,7 +11,7 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
     public float BrakeAmount { get; private set; }
     public float MomentElapsed => elapsed;
     public bool BrakeFailed { get; private set; }
-    public bool CanContinue => !BrakeFailed && (finalResult != null || Game.Lost == 0 || originalMeals - Game.Lost >= DeliveryRules.MinMealsOnArrival);
+    public bool CanContinue => !BrakeFailed && (Game.Lost == 0 || originalMeals - Game.Lost >= DeliveryRules.MinMealsOnArrival);
 
     DeliveryRun run;
     MotorcycleController bike;
@@ -29,20 +29,13 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
     Vector3 origin, forward, right;
     float elapsed;
     int originalMeals, lastLost;
-    System.Action<int> finalResult;
     const float BrakeWindow = 3.5f;
 #if UNITY_EDITOR
     public bool PreviewDriven { get; set; }
     public void PreviewTick(float dt, float input, bool braking) => Tick(dt, input, braking);
 #endif
 
-    public void Begin(DeliveryRun owner) => Begin(owner,new Vector3(26.64f,0,206.82f) +
-        new Vector3(.3420201f,0,.9396926f)*10f,new Vector3(.3420201f,0,.9396926f),null);
-
-    public void BeginFinal(DeliveryRun owner,Vector3 crossing,Vector3 heading,System.Action<int> finished) =>
-        Begin(owner,crossing,heading,finished);
-
-    void Begin(DeliveryRun owner,Vector3 opening,Vector3 heading,System.Action<int> finished)
+    public void Begin(DeliveryRun owner)
     {
         if (Active) return;
         run = owner;
@@ -52,26 +45,25 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
         if (!riderCamera || !prefab)
         {
             Debug.LogError("校門過場缺少 GateEntranceCast 或玩家相機，請執行 Tools → 校門過場 → 建立過場資源。");
-            if (finished != null) finished(0);
-            else owner.FinishGateIntro();
+            owner.FinishGateIntro();
             return;
         }
         Active = true;
-        finalResult = finished;
         resultApplied = bikePlaced = BrakeFailed = false;
         originalMeals = PlayerStats.Deliveries;
         Game = new GateMealBalance();
-        // The avenue's right-hand inbound lane, just past the roundabout and before the bridge.
-        forward = heading;
+        // The avenue's northbound car lane at the crosswalk south of the 寧靜湖 bridge (a 57, b 3.75):
+        // the two pedestrians at local z = 1 ± 0.4 stand directly on the zebra (a 56.5–59.5), and the
+        // player's emergency stop finishes right ahead of the northbound stop line (a 50).
+        forward = new Vector3(.3420201f, 0, .9396926f);
         right = new Vector3(forward.z, 0, -forward.x);
-        origin = opening;
+        origin = new Vector3(37.52f, 0f, 242.18f);
         if (Physics.Raycast(origin + Vector3.up * 5, Vector3.down, out var ground, 10,
             ~0, QueryTriggerInteraction.Ignore)) origin.y = ground.point.y;
         cast = Instantiate(prefab);
         cast.name = "GateEntrance_Actors_Runtime";
         hiddenTraffic = TrafficSystem.Instance;
         if (hiddenTraffic) hiddenTraffic.HideForCutscene();
-        if (finalResult != null) cast.right.gameObject.SetActive(false);
         cameraWasEnabled = riderCamera.enabled;
         var minimap = FindAnyObjectByType<Minimap>();
         if (minimap)
@@ -92,7 +84,7 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
         bikeBody.interpolation = RigidbodyInterpolation.None;
         BuildView();
         CursorLock.Set(false);
-        Enter(finalResult != null ? Moment.NearMiss : Moment.Approach);
+        Enter(Moment.Approach);
     }
 
     void Enter(Moment next)
@@ -130,7 +122,7 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
         if (!Active || PauseMenu.IsPaused) return;
         dt = Mathf.Clamp(dt, 0, .08f);
         elapsed += dt;
-        if (finalResult == null && Current is Moment.Brake or Moment.Ready or Moment.Balance)
+        if (Current is Moment.Brake or Moment.Ready or Moment.Balance)
         {
             cast.car.transform.position += forward * (dt * 6.5f);
             cast.car.Drive(dt * 6.5f, dt);
@@ -144,19 +136,8 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
                 break;
             case Moment.NearMiss:
                 float dodge = Mathf.SmoothStep(0, 1, elapsed / 1.05f);
-                if (finalResult != null)
-                {
-                    cast.car.transform.SetPositionAndRotation(World(-1.9f,0,-1.3f + 1.2f*dodge),Quaternion.LookRotation(forward));
-                    cast.car.SetLights(true,0,false);
-                    cast.left.transform.SetPositionAndRotation(World(Mathf.Lerp(7,-4,dodge),0,1.2f),Quaternion.LookRotation(-right));
-                    cast.left.Animate(2f,dt);
-                    Shot(2.5f,2.4f,-7.9f,1,1);
-                }
-                else
-                {
-                    PlaceActors(Mathf.Lerp(-3, 5, dodge), dodge, dt);
-                    Shot(7.8f, 3, 1, 1, 1);
-                }
+                PlaceActors(Mathf.Lerp(-3, 5, dodge), dodge, dt);
+                Shot(7.8f, 3, 1, 1, 1);
                 if (elapsed >= 1.05f) Enter(Moment.Freeze);
                 break;
             case Moment.Freeze:
@@ -257,7 +238,7 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
         if (!Active || Current != Moment.Result || PauseMenu.IsPaused) return;
         BrakeFailed = false;
         Game.Reset();
-        if (finalResult == null) PlaceActors(5, 1, 1f / 60);
+        PlaceActors(5, 1, 1f / 60);
         Enter(Moment.Brake); // never make a failed attempt replay the establishing shot
     }
 
@@ -266,15 +247,10 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
         if (!Active || Current != Moment.Result || PauseMenu.IsPaused || !CanContinue || resultApplied) return;
         resultApplied = true;
         int lost = Game.Lost;
-        var final = finalResult;
         var owner = run;
         Release();
-        if (final != null) final(lost);
-        else
-        {
-            if (lost > 0) PlayerStats.AddDeliveries(-lost);
-            owner.FinishGateIntro();
-        }
+        if (lost > 0) PlayerStats.AddDeliveries(-lost);
+        owner.FinishGateIntro();
     }
 
     void OnDisable() => Release();
@@ -283,7 +259,6 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
     {
         if (!Active) return;
         Active = false;
-        finalResult = null;
         // Aborting before the scripted stop restores the original location; a completed stop stays on the inbound lane.
         if (bikeBody)
         {
