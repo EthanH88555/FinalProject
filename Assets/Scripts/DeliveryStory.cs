@@ -66,6 +66,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
     {
         if (!run || PauseMenu.IsPaused || !Application.isFocused) return;
         UpdatePickup();
+        if (run.Running && run.Stage == GameProgress.LevelCount) UpdateCsieParkHint();
         if (run.WalkingToHandoff) WalkToCsieDoor();
         UpdateGraduate();
         UpdateFrogEnding();

@@ -37,7 +37,7 @@ public sealed partial class DeliveryStory
         // Both the rider and the graduate are at the right-turn exit past the activity center.
         Vector3 direction = DeliveryRoute.Eastbound;
         Vector3 right = Vector3.Cross(Vector3.up,direction);
-        Vector3 origin = Ground(DeliveryRoute.GraduateStop);
+        Vector3 origin = Ground(DeliveryRoute.GraduateScene);
         viewFrom = origin;
         viewForward = direction;
         // Keep the graduate on the flat south sidewalk between the roadside trees (f 3.1 and 11.4), avoiding the
