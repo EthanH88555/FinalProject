@@ -29,8 +29,10 @@ public static class MobileWebBuild
             UnityEngine.Debug.Log(MeshSlimPass.Apply(false));
         }
         // Phones' browsers mostly lack DXT: Unity then expands every texture to uncompressed at load (several times the
-        // memory). "-astc" ships ASTC for them and keeps DXT as the fallback for desktop browsers. Workspace-only flag.
+        // memory). "-astc" ships ASTC for them and WebGL keeps only one format, so desktop browsers without ASTC decompress at load. Workspace-only flag.
         if (System.Environment.GetCommandLineArgs().Contains("-astc")) UseAstcTextures();
+        // "-bakeCollision" cooks MeshCollider data at build time instead of when the scene loads. Workspace-only flag.
+        if (System.Environment.GetCommandLineArgs().Contains("-bakeCollision")) PlayerSettings.bakeCollisionMeshes = true;
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes = EditorBuildSettingsScene.GetActiveSceneList(EditorBuildSettings.scenes),
             locationPathName = "Builds/MobileWeb",
