@@ -88,8 +88,8 @@ public static class CCUGateGardenJunction
         var mesh=new Mesh{name=n,vertices=v,triangles=tri,uv=uv};mesh.RecalculateNormals();AssetDatabase.CreateAsset(mesh,F+"/Meshes/"+n+".asset");var g=new GameObject(n,typeof(MeshFilter),typeof(MeshRenderer));g.transform.SetParent(p,false);g.GetComponent<MeshFilter>().sharedMesh=mesh;g.GetComponent<Renderer>().sharedMaterial=m;if(collision)g.AddComponent<MeshCollider>().sharedMesh=mesh;
     }
     // Low-poly UV sphere (radius 0.5, 10 longitude segments x 6 latitude rings, 66 verts) replacing the 515-vert built-in sphere.
-    static Mesh LowPolySphere(){
-        const int lon=10,rings=6;int cols=lon+1;var v=new Vector3[rings*cols];var n=new Vector3[v.Length];var uv=new Vector2[v.Length];var tri=new List<int>((rings-1)*lon*6);
+    public static Mesh LowPolySphere(int lon=10,int rings=6){
+        int cols=lon+1;var v=new Vector3[rings*cols];var n=new Vector3[v.Length];var uv=new Vector2[v.Length];var tri=new List<int>((rings-1)*lon*6);
         for(int i=0;i<rings;i++){float th=Mathf.PI*i/(rings-1),st=Mathf.Sin(th),ct=Mathf.Cos(th);for(int j=0;j<=lon;j++){float ph=Mathf.PI*2f*j/lon;int k=i*cols+j;var dir=new Vector3(st*Mathf.Cos(ph),ct,st*Mathf.Sin(ph));n[k]=dir;v[k]=dir*.5f;uv[k]=new Vector2((float)j/lon,1f-(float)i/(rings-1));}}
         for(int i=0;i<rings-1;i++)for(int j=0;j<lon;j++){int a=i*cols+j,b=a+cols,c=a+1,d=b+1;if(i>0){tri.Add(a);tri.Add(c);tri.Add(b);}if(i<rings-2){tri.Add(c);tri.Add(d);tri.Add(b);}}
         var m=new Mesh{name="LowPolySphere",vertices=v,normals=n,uv=uv,triangles=tri.ToArray()};m.RecalculateBounds();return m;

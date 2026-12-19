@@ -179,7 +179,7 @@ public static partial class TreeBuilder
                 go.AddComponent<MeshFilter>().sharedMesh = lods[i];
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterials = new[] { bark, leaves };
-                mr.shadowCastingMode = i == 2 ? ShadowCastingMode.Off : ShadowCastingMode.On;   // far away: no shadow
+                mr.shadowCastingMode = i > 0 ? ShadowCastingMode.Off : ShadowCastingMode.On;   // far away: no shadow
                 mr.receiveShadows = true;
                 mr.lightProbeUsage = LightProbeUsage.BlendProbes;
                 mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
@@ -190,13 +190,13 @@ public static partial class TreeBuilder
             if (!root.TryGetComponent(out LODGroup lg)) lg = root.AddComponent<LODGroup>();
             lg.fadeMode = LODFadeMode.CrossFade;
             lg.animateCrossFading = true;
-            // tree ~8 m: LOD0 to ~45 m, LOD1 to ~140 m, LOD2 to ~650 m (at LOD bias 1, field of view 72°)
+            // At 72 degrees and bias 1, a 13 m LODGroup switches at about 56 m and 179 m.
             float bias = sp.Grove ? 1.7f : 1f;
             lg.SetLODs(new[]
             {
-                new LOD(.12f * bias, new[] { renderers[0] }),
-                new LOD(.04f * bias, new[] { renderers[1] }),
-                new LOD(sp.Grove ? .025f : .0085f, new[] { renderers[2] }),
+                new LOD(.16f * bias, new[] { renderers[0] }),
+                new LOD(.05f * bias, new[] { renderers[1] }),
+                new LOD(sp.Grove ? .025f : .0095f, new[] { renderers[2] }),
             });
             lg.RecalculateBounds();
 

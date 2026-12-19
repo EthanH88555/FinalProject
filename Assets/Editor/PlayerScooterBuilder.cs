@@ -93,7 +93,7 @@ public static class PlayerScooterBuilder
             foreach (string name in new[]{"Floor","WheelFront","WheelRear","Seat","Handlebar","Shield"})
                 parent.Find(name).GetComponent<MeshRenderer>().enabled = false;
             // Existing instances override Body material slot 0. Retain the renderer fileID.
-            Bind(Model("ParkedScooter"),"StreetScooter",parent,"Body",paint);
+            StreetDetailMeshes.Scooter(Bind(Model("ParkedScooter"),"StreetScooter",parent,"Body",paint));
             PrefabUtility.SaveAsPrefabAsset(root,ParkedPath);
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
