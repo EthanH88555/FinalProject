@@ -38,6 +38,7 @@ public class MainMenu : MonoBehaviour
     GameObject currentPage;
     Selectable currentFirst;
     bool loading;
+    TreasureCatalogue catalogue;
 
     void Start()
     {
@@ -46,6 +47,7 @@ public class MainMenu : MonoBehaviour
         AudioListener.pause = false;
         CursorLock.Set(false);
         MenuInput.EnsureEventSystem();
+        catalogue = TreasureCatalogue.Create(this, mainPage, ShowTreasures, ShowMain);
         ShowMain();
     }
 
@@ -60,11 +62,17 @@ public class MainMenu : MonoBehaviour
     public void ShowModes() => Show(modePage, modeFirst);
     public void ShowControls() => Show(controlsPage, controlsFirst);
     public void ShowSettings() => Show(settingsPage, settingsFirst);
+    public void ShowTreasures()
+    {
+        catalogue.Open();
+        Show(catalogue.gameObject, catalogue.BackButton);
+    }
 
     void Show(GameObject page, Selectable first)
     {
         foreach (var p in new[] { mainPage, modePage, controlsPage, settingsPage, loadingPage })
             if (p != null) p.SetActive(p == page);
+        if (catalogue) catalogue.gameObject.SetActive(catalogue.gameObject == page);
         currentPage = page;
         currentFirst = first;
         MenuInput.SelectFirst(first);

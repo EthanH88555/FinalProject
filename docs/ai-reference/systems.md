@@ -5,6 +5,9 @@
 
 ## 場景與資料夾
 
+- 首頁與暫停選單新增「道具一覽」，由 `TreasureCatalogue.cs` 在執行期建立。`MainMenu.Start` 與 `PauseMenu.Awake` 共用同一個介面，重跑 `MainMenuBuilder` 後仍會自動出現，不需改寫場景或 Prefab。每頁 4 筆，直接讀取 `TreasureDatabase.treasures` 的名稱、說明及關卡，不揭露稀有度、不授予道具、不影響物品欄。Esc／手把 B 返回上一層，從暫停開啟時維持時間與聲音暫停。中文字沿用 DeliveryTC 子集並保留原有字元，表情沿用 DeliveryEmoji。
+  - 本次編譯與執行期檢查通過。核對 20 筆資料各出現一次、五頁文字無缺字與越界、成績單兩個表情符號、首頁入口與返回、暫停時開啟、Esc／手把 B 返回及恢復騎乘。檢查期間時間、餐點與持有道具均保持不變，已檢視首頁一覽的第一頁及末頁截圖。紀錄為 `Library/DeliveryStoryQA/catalogue-complete-result.txt`，不納入 Git。WebGL 成品與手機版面尚待驗證。
+
 - 主要場景（整張地圖只有這一個）：`Assets/Scenes/FirstPerson_CCU_Gate.unity`，包含十字路口與中正大學校門；`SampleScene` 是範本留下的，沒在用
 - 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲先進「選擇模式」頁（2026/12/13 小組決定分成兩種模式）：**闖關模式**連續進行三關外送、沒有選關；**自由模式**沒有任務和時間限制，自由騎遍整張地圖（細節見[關卡與寶物](gameplay.md#遊戲模式)）。選好後呼叫 `GameProgress.NewGame()`（清空寶物、重設 10 份餐點）、記下模式（`GameMode`），再載入主場景；載入畫面標題依模式顯示「出發送餐！／第 1 關」或「自由騎乘／自由模式」。騎乘途中可從暫停選單「回遊戲大廳」重新選擇模式。闖關成功或失敗後也能直接選「隨便逛逛」。首頁只留標題、英文副標與按鈕，選擇模式頁的兩個按鈕不加說明文字（2026/12/13 依使用者要求刪除）。另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
   - 由 `Assets/Editor/MainMenuBuilder.cs`（選單 Tools → 首頁 → 建立首頁與暫停選單）產生首頁場景和暫停選單 Prefab；重新執行會蓋掉手動修改，標題、載入畫面文字、操作說明等都改在腳本最上面
@@ -17,7 +20,7 @@
   - `MotorcycleController.cs`：機車操控（Rigidbody，前進、轉向、壓車、騎士視角）
     - **路面接縫不會再讓車突然減速**（2026/12/9 修正）：路面是很多塊碰撞體拼起來的（各產生器的路面網格邊緣有 2 cm 高的側面、2 cm 厚的柏油 BoxCollider、`ShennongContinuousRoadSurface`），車子經過交界會被擋一下，有時還被彈起 8 cm；原本程式只要物理速度少 0.5 m/s 就把車速鎖成撞完的速度，所以在路口、路段交界會突然掉速甚至停住。現在用 Contact Modification（`ModifyContacts`）把車底 5 cm 以內（`stepHeight`）的接觸都改成往正上方推，車子直接滑過去；只有撞到更高的東西（路緣石 15 cm、牆、車、行人、減速丘）才會扣速度（`CheckHit`）。所以**新做的路面接縫不用特別對齊碰撞體**，但要擋住機車的東西要高於 5 cm
   - `EngineAudio.cs`：程式合成的引擎聲。啟動時把單缸爆發聲預先算成 4 段轉速（怠速到最高轉速，等比間隔）可無縫循環的 1 秒音效和一段皮帶聲，用一般 AudioSource 播放，依轉速在相鄰兩段之間交叉淡化並調音高，皮帶聲跟車速（2026/12/18 改寫：原本在 `OnAudioFilterRead` 即時合成，WebGL 不支援，網頁版沒有引擎聲）。`AudioListener.pause`／`volume`（設定的主音量）直接作用；暫停選單時淡出。闖關模式顯示卡片（訂單、教學、過關、失敗、全部完成；`DeliveryRun.ShowingCard`）時也靜音，3-2-1 倒數時照常發聲（2026/12/13 使用者回報過關卡片時還聽得到引擎聲）
-  - `ThrottleSound.cs`：按下油門（騎士右手開始轉）的那一刻播一次音效（`Assets/Audio/ThrottleHuss.wav`），放開再按才會再播。和引擎一樣，闖關模式的卡片與 NPC 對話（`DeliveryRun.ShowingCard`）出現時會立刻淡出，對話中按油門也不會播（2026/12/18：這段 1.8 秒的音效原本會延續到抵達後的對話裡）。掛在 `PlayerMotorcycle` 的子物件 `ThrottleSound`（獨立物件，方便換音效）。換音效：Project 點 `Assets/Prefabs/PlayerMotorcycle` → 打開 Prefab → 點 `ThrottleSound` → Inspector 的 Clip 換成別的音檔，Volume 調大小聲
+  - `ThrottleSound.cs`：按下油門（騎士右手開始轉）的那一刻播一次音效（`Assets/Audio/ThrottleHuss.wav`），放開再按且距上次播放至少 30 秒，才會再播。和引擎一樣，闖關模式的卡片與 NPC 對話（`DeliveryRun.ShowingCard`）出現時會立刻淡出，對話中按油門也不會播（2026/12/18：這段 1.8 秒的音效原本會延續到抵達後的對話裡）。掛在 `PlayerMotorcycle` 的子物件 `ThrottleSound`（獨立物件，方便換音效）。換音效：Project 點 `Assets/Prefabs/PlayerMotorcycle` → 打開 Prefab → 點 `ThrottleSound` → Inspector 的 Clip 換成別的音檔，Volume 調大小聲
   - `MotorcycleHUD.cs`：兩種模式都隱藏舊錶盤，共用 `DeliveryHUD.BuildSpeedometer()` 的右下角時速表（0～80 km/h）
   - `Menu/GameMode.cs`／`FreeRide.cs`：結算時選「隨便逛逛」會呼叫 `FreeRide.ContinueFrom`，記住機車位置與朝向、重設闖關進度並以自由模式重新載入主場景。機車從原地靜止起步，人車重新生成。位置只套用一次，從大廳進入仍使用原本的出生點。直接在 Editor 開主場景按 Play 一律是闖關模式（和分模式前一樣）；自由模式時 `FreeRide` 掛到玩家機車（建立只含時速表的 HUD、加喇叭），`DeliveryRun`、`TreasureSystem`（含送餐 HUD）、`DeliveryTrafficEvents` 都不產生。
   - `DeliveryRun.cs`／`DeliveryRoute.cs`：闖關模式進入有機車的遊戲場景時，`DeliveryRun` 自動掛到玩家機車，管理訂單、首次教學、倒數、三段路線、過關、失敗與完成；路線及到站半徑集中在 `DeliveryRoute`。目前送餐是純騎乘流程，尚無下車步行取餐。
@@ -53,3 +56,7 @@
 - 滑鼠：轉頭看　C：視角回正　Esc：暫停選單（選單裡 Esc 返回上一頁）
 - 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭、X（西側鍵）喇叭、Start 暫停、B 返回
 - 首頁與暫停選單的「操作說明」表由 `MainMenuBuilder.Controls` 產生，改按鍵時一起改再執行「Tools → 首頁 → 建立首頁與暫停選單」
+
+2026/12/19 啟動檢查：本機以 C:/Program Files/Unity 6000.6.8f1/Editor/Unity.exe 開啟 FinalProject 成功。Unity Hub 原本登記在 C:/Program Files/Unity/Hub/Editor/6000.6.8f1 的安裝缺少 UnityPackageManager.exe。EngineAudio 在 OnEnable 初始化音效並重用 AudioSource，避免 Play Mode 重新編譯後來源遺失。第三關新增步行交餐導航，細節與測試見 delivery-story.md。
+
+音效更新：EngineAudio 在 LateUpdate 依過場狀態將所有引擎聲道 mute，避免校門遊戲與研究生對話漏出引擎聲。ThrottleSound 限制每 30 秒播放一次，冷卻使用未縮放時間，持續按住油門不會在冷卻結束自動重播。

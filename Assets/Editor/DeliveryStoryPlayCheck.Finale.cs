@@ -43,7 +43,7 @@ static partial class DeliveryStoryPlayCheck
         {
             RemoveTestInput();
             Check(run.Phase == DeliveryPhase.Story && Time.timeScale == 0 && !GameProgress.InLevel && !GameProgress.Finished,
-                "Parking and pressing the handoff control starts the ending and freezes delivery");
+                "Pressing the handoff control at the main doors starts the ending and freezes delivery");
             var frogRoot = GameObject.Find("奶蛙｜資工某");
             var clips = Resources.LoadAll<AnimationClip>("FrogEnding/FrogPerformer");
             var eat = System.Array.Find(clips,clip => clip.name == "EatPork");
@@ -65,6 +65,7 @@ static partial class DeliveryStoryPlayCheck
         else if (step == 9)
         {
             if (!view.Talking) return;
+            CheckMusic("Frog");
             var camera = Read<Camera>(story,"dialogueCamera");
             Vector3 frog = GameObject.Find("奶蛙｜資工某").transform.position + Vector3.up*.85f;
             Vector3 image = camera.WorldToViewportPoint(frog);
@@ -80,7 +81,11 @@ static partial class DeliveryStoryPlayCheck
         {
             ReadDialogue();
             var title = Read<RectTransform>(story,"fakeFightTitle");
-            Check(title && title.GetComponentInChildren<TMP_Text>().text == "最終對手　資工某" &&
+            Call(DeliveryMusic.Instance,"Update");
+            var musicSources = Read<AudioSource[]>(DeliveryMusic.Instance,"sources");
+            Check(DeliveryMusic.Instance.CurrentTrack == null &&
+                  System.Array.TrueForAll(musicSources,s => !s.isPlaying),"Background music stops cleanly for the fake boss and frog sounds");
+            Check(title && title.GetComponentInChildren<TMP_Text>().text == "最終對手　中正奶蛙" &&
                   Read<AudioSource>(story,"endingAudio").clip.name == "Delivery1",
                 "The fake boss title plays the existing music sting");
             ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"frog-fake-fight.png"));
@@ -123,11 +128,35 @@ static partial class DeliveryStoryPlayCheck
         else if (step == 14)
         {
             if (!view.Talking) return;
+            CheckMusic("Frog");
             Check(run.Remaining == handedOffTime && PlayerStats.Deliveries == handedOffMeals,
                 "The finale leaves the timer and meal count exactly as they were at handoff");
             Check(Quaternion.Angle(frogMotion.rotation,standing)<4,"The frog returns to standing for the closing dialogue");
+            for (int i = 0; i < 4 && Read<int>(view,"index") < 2; i++) ReadDialogue(1);
+            Check(Read<int>(view,"index") == 2 && Read<TMP_Text>(view,"message").text ==
+                "<color=#FFC059>120 元黃金炸豬排回歸、價格調降！</color>",
+                "The entire price update is gold and ends with an exclamation mark");
+            if (!Read<bool>(view,"fullyShown")) ReadDialogue(1);
+            step = 54;
+            Wait(.35);
+        }
+        else if (step == 54)
+        {
+            ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"frog-price-gold.png"));
+            step = 55;
+            Wait(.3);
+        }
+        else if (step == 55)
+        {
             ReadDialogue();
-            Check(run.Phase == DeliveryPhase.Won && GameProgress.Finished,"Feeding, price update, last order and credits end on the normal delivery result");
+            Check(run.Phase == DeliveryPhase.Won && GameProgress.Finished,"Feeding, price update and the end finish on the normal delivery result");
+            Call(DeliveryMusic.Instance,"Update");
+            Check(DeliveryMusic.Instance.CurrentTrack == "BattleCatsClear","The clear screen exclusively requests the designated Battle Cats sound");
+            CheckMusic("BattleCatsClear");
+            var clearPlayers = Read<AudioSource[]>(DeliveryMusic.Instance,"sources");
+            var clear = clearPlayers[Read<int>(DeliveryMusic.Instance,"active")];
+            Check(!clear.loop && clear.clip.length > 5 && clear.clip.length < 8,
+                "The original six-second clear sound plays once without looping");
             Check(!Read<Image>(view,"subtitleBacking").gameObject.activeSelf && !GameObject.Find("奶蛙｜資工某"),
                 "The cutscene clears its props and riding subtitles before the result");
             step = 15;

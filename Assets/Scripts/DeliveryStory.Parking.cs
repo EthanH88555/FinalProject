@@ -13,6 +13,10 @@ public sealed partial class DeliveryStory
     readonly RaycastHit[] walkHits = new RaycastHit[16];
     readonly List<GameObject> riderParts = new();
     Camera walkCamera, bikeCamera;
+    internal Transform WalkingView => walkCamera ? walkCamera.transform : null;
+    int csieParkFrame;
+    internal bool AtCsieDoor => walkCamera &&
+        Vector3.Distance(walkCamera.transform.position - Vector3.up * 1.59f, Ground(DeliveryRoute.CsieDoor)) <= DeliveryRoute.HandoffRadius;
     float walkHeading, walkPitch;
 
     /// <summary>Called when the ride to a咖 starts: the guide and the distance point at the storefront.</summary>
@@ -49,8 +53,6 @@ public sealed partial class DeliveryStory
 
     void Dismount()
     {
-        bikeCamera = GetComponentInChildren<Camera>();
-        if (!bikeCamera) return;
         Vector3 stop = transform.position;
         PutBike(stop,Quaternion.Euler(0,transform.eulerAngles.y,0));
         DeliveryRoute.SetDeliveryDeparture(stop);
@@ -59,19 +61,43 @@ public sealed partial class DeliveryStory
         if (Vector3.Dot(side,CafeEntrance-stop) < 0) side = -side;
         Vector3 feet = stop+side*1.1f;
         if (OutFromCafe(feet) < .55f) feet = stop-side*1.1f;
-        walkCamera = new GameObject("步行取餐鏡頭").AddComponent<Camera>();
-        walkCamera.CopyFrom(bikeCamera);
-        walkCamera.tag = "Untagged";
-        bikeCamera.enabled = false;
-        walkCamera.transform.position = WalkSurface(feet)+Vector3.up*1.59f;
-        Vector3 toDoor = CafeEntrance-feet;
-        walkHeading = Mathf.Atan2(toDoor.x,toDoor.z)*Mathf.Rad2Deg;
-        walkPitch = 7;
-        walkCamera.transform.rotation = Quaternion.Euler(walkPitch,walkHeading,0);
-        SetRiderVisible(false);
+        if (!OpenWalkCamera("步行取餐鏡頭", WalkSurface(feet), CafeEntrance)) return;
         pickupActionFrame = Time.frameCount;
         run.SetStoryPhase(DeliveryPhase.PickupWalk);
         ShowPickupHint(WalkInHint);
+    }
+
+    internal void BeginCsieWalk()
+    {
+        Vector3 feet = DeliveryRoute.CsieWalkStart;
+        Vector3 towardCrossing = DeliveryRoute.PointsFor(DeliveryPhase.FinalWalk)[1];
+        if (!OpenWalkCamera("步行交餐鏡頭", Ground(feet), towardCrossing)) return;
+        view.Subtitle("", 0);
+        csieParkFrame = Time.frameCount;
+        run.SetStoryPhase(DeliveryPhase.FinalWalk);
+    }
+
+    internal void EndCsieWalk()
+    {
+        HidePickupHint();
+        StopParking();
+    }
+
+    bool OpenWalkCamera(string cameraName, Vector3 feet, Vector3 facing)
+    {
+        bikeCamera = GetComponentInChildren<Camera>();
+        if (!bikeCamera) return false;
+        walkCamera = new GameObject(cameraName).AddComponent<Camera>();
+        walkCamera.CopyFrom(bikeCamera);
+        walkCamera.tag = "Untagged";
+        bikeCamera.enabled = false;
+        walkCamera.transform.position = feet+Vector3.up*1.59f;
+        Vector3 look = facing-feet;
+        walkHeading = Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg;
+        walkPitch = 7;
+        walkCamera.transform.rotation = Quaternion.Euler(walkPitch,walkHeading,0);
+        SetRiderVisible(false);
+        return true;
     }
 
     void SetRiderVisible(bool visible)
@@ -95,6 +121,34 @@ public sealed partial class DeliveryStory
     void Walk()
     {
         if (!walkCamera) return;
+        Vector3 feet = MoveOnFoot(false);
+        bool nearCounter = !hasFood && (feet-CafeCounter).sqrMagnitude < 2.6f && InCafe(feet);
+        if (!hasFood)
+        {
+            string hint = nearCounter && cafeClerk ? ClerkHint : WalkInHint;
+            if (hint == ClerkHint && (!walkHint || walkHint.text != ClerkHint)) view.Subtitle("",0);
+            ShowPickupHint(hint);
+        }
+        if (Time.frameCount == pickupActionFrame || !Interact) return;
+        if (hasFood && (feet-transform.position).sqrMagnitude < 4.5f)
+        {
+            StopPickup();
+            run.FinishPickup();
+        }
+        else if (nearCounter) CounterDialogue();
+        else view.Subtitle(hasFood ? "走回 a咖 門口的機車旁，按 E / A 上車。" : "走進 a咖，靠近櫃檯再按 E / A。",2.4f);
+    }
+
+    void WalkToCsieDoor()
+    {
+        if (!walkCamera) return;
+        MoveOnFoot(true);
+        ShowPickupHint(AtCsieDoor ? "按 E / A 交餐" : "沿路線走到資工館正門交餐");
+        if (Time.frameCount != csieParkFrame && Interact) run.HandOffAtCsie();
+    }
+
+    Vector3 MoveOnFoot(bool toCsie)
+    {
         var k = Keyboard.current;
         float forward = (k?.wKey.isPressed == true || k?.upArrowKey.isPressed == true ? 1 : 0) - (k?.sKey.isPressed == true || k?.downArrowKey.isPressed == true ? 1 : 0);
         float right = (k?.dKey.isPressed == true || k?.rightArrowKey.isPressed == true ? 1 : 0) - (k?.aKey.isPressed == true || k?.leftArrowKey.isPressed == true ? 1 : 0);
@@ -119,36 +173,21 @@ public sealed partial class DeliveryStory
         if (motion.sqrMagnitude > .00001f)
         {
             // Separate axes allow sliding along parked scooters, furnishings and door frames.
-            feet = TryWalk(feet,new Vector3(motion.x,0,0));
-            feet = TryWalk(feet,new Vector3(0,0,motion.z));
+            feet = TryWalk(feet,new Vector3(motion.x,0,0),toCsie);
+            feet = TryWalk(feet,new Vector3(0,0,motion.z),toCsie);
             cam.position = feet+Vector3.up*1.59f;
         }
         cam.rotation = Quaternion.Euler(walkPitch,walkHeading,0);
-
-        bool nearCounter = !hasFood && (feet-CafeCounter).sqrMagnitude < 2.6f && InCafe(feet);
-        if (!hasFood)
-        {
-            string hint = nearCounter && cafeClerk ? ClerkHint : WalkInHint;
-            if (hint == ClerkHint && (!walkHint || walkHint.text != ClerkHint)) view.Subtitle("",0);
-            ShowPickupHint(hint);
-        }
-        if (Time.frameCount == pickupActionFrame || !Interact) return;
-        if (hasFood && (feet-transform.position).sqrMagnitude < 4.5f)
-        {
-            StopPickup();
-            run.FinishPickup();
-        }
-        else if (nearCounter) CounterDialogue();
-        else view.Subtitle(hasFood ? "走回 a咖 門口的機車旁，按 E / A 上車。" : "走進 a咖，靠近櫃檯再按 E / A。",2.4f);
+        return feet;
     }
 
-    Vector3 TryWalk(Vector3 feet,Vector3 step)
+    Vector3 TryWalk(Vector3 feet,Vector3 step,bool toCsie)
     {
         if (step.sqrMagnitude < .000001f) return feet;
         Vector3 target = feet + step;
-        if (target.x < 8.9f || target.x > 49 || Mathf.Abs(target.z) > 46 || !CafeAllowsStep(feet,target)) return feet;
-        // The sphere reaches the old facade box before the player's feet cross the threshold.
-        bool cafe = InCafe(feet) || InCafe(target) || NearCafeDoor(target);
+        if (!toCsie && (target.x < 8.9f || target.x > 49 || Mathf.Abs(target.z) > 46 || !CafeAllowsStep(feet,target))) return feet;
+        // The sphere reaches the old cafe facade box before the player's feet cross the threshold.
+        bool cafe = !toCsie && (InCafe(feet) || InCafe(target) || NearCafeDoor(target));
         int hits = Physics.SphereCastNonAlloc(feet+Vector3.up*.8f,.215f,step.normalized,walkHits,step.magnitude,
             ~0,QueryTriggerInteraction.Ignore);
         for (int i=0;i<hits;i++)
@@ -158,7 +197,11 @@ public sealed partial class DeliveryStory
             if (cafe && IsCafeShell(c)) continue;
             return feet;
         }
-        return WalkSurface(target);
+        if (!toCsie) return WalkSurface(target);
+        // Allow ordinary kerbs and steps without snapping up onto planters or the entrance roof.
+        if (!Physics.Raycast(target+Vector3.up*.35f,Vector3.down,out var floor,.85f,~0,QueryTriggerInteraction.Ignore))
+            return feet;
+        return floor.point;
     }
 
     void StopParking()

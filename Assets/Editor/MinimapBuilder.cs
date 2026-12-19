@@ -107,6 +107,13 @@ public static class MinimapBuilder
         return $"小地圖：已產生 {MapPath}（{MapWidth}x{MapHeight}；{counts}）並加入 {PrefabPath}。";
     }
 
+    public static string BakeMapOnly()
+    {
+        if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode)
+            throw new Exception("請先離開 Play 模式再執行。");
+        return BakeMap();
+    }
+
     // ───────────────────────── map picture ─────────────────────────
 
     static string BakeMap()

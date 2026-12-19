@@ -10,6 +10,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 
 /// <summary>Local play check. Runs only when Library/DeliveryStoryQA/request.txt is created in the editor.</summary>
 [InitializeOnLoad]
@@ -44,8 +45,16 @@ static partial class DeliveryStoryPlayCheck
             {
                 if (EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
                 if (SceneManager.GetActiveScene().isDirty) throw new Exception("Active scene has unsaved changes.");
-                if (SceneManager.GetActiveScene().path != ScenePath) EditorSceneManager.OpenScene(ScenePath);
                 mode = File.ReadAllText(Work+"request.txt").Trim();
+                string target = mode == "music-menu" || mode == "catalogue" ? "Assets/Scenes/MainMenu.unity" : ScenePath;
+                if (SceneManager.GetActiveScene().path != target) EditorSceneManager.OpenScene(target);
+                if (mode == "facade-inspect" || mode == "facade-repair")
+                {
+                    string repaired = mode == "facade-repair" ? CsieFacadeBuilder.BuildGeometryOnly()+MinimapBuilder.BakeMapOnly() : "";
+                    InspectFacade();
+                    File.WriteAllText(Work+"result.txt","PASS "+repaired+" facade inspection written to Library/DeliveryStoryQA");
+                    return;
+                }
                 tutorial = PlayerPrefs.GetInt("DeliveryRun.TutorialSeen",-1);
                 seen = Array.ConvertAll(StoryKeys,key => PlayerPrefs.GetInt("DeliveryStory."+key,-1));
                 deadline = EditorApplication.timeSinceStartup+120;
@@ -97,7 +106,7 @@ static partial class DeliveryStoryPlayCheck
             var button = Read<Button>(view,"next").GetComponentInChildren<TMP_Text>();
             bool offersSkip = SkippableToPlay.Contains(key);
             string want = index < lines.Length-1 ? "下一句" : offersSkip ? "開始" :
-                          key == "FrogPrice" ? "完成配送" : key == "FrogFeed" ? "把豬排給牠" : "下一句";
+                          key == "FrogPrice" ? "完成配送" : key == "FrogFeed" ? "把豬排給他" : "下一句";
             if (button.text != want) throw new Exception($"{key} line {index+1} button reads {button.text}, expected {want}");
             if (offersSkip || key == "Graduate")
             {
@@ -116,6 +125,17 @@ static partial class DeliveryStoryPlayCheck
     static void CheckGlyph(TMP_FontAsset font,char ch)
     {
         if (!font.HasCharacter(ch,true,true)) throw new Exception("Missing subtitle glyph "+ch);
+    }
+
+    static void CheckMusic(string expected)
+    {
+        var music = DeliveryMusic.Instance;
+        Check(music != null,"A shared music player is installed");
+        Call(music,"Update");
+        var players = Read<AudioSource[]>(music,"sources");
+        var active = players[Read<int>(music,"active")];
+        Check(music.CurrentTrack == expected && active.clip && active.clip.name == expected && active.isPlaying,
+            "Music follows the current scene: " + expected);
     }
     static void Wait(double seconds) => next = EditorApplication.timeSinceStartup+seconds;
 
@@ -139,11 +159,14 @@ static partial class DeliveryStoryPlayCheck
 
     static void Play()
     {
+        if (mode == "music-menu") { CheckMenuMusic(); return; }
+        if (mode == "catalogue") { CheckCatalogue(); return; }
         if (step == 1)
         {
             run = DeliveryRun.Instance;
             if (!run || !UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>()) return;
             Check(run.Phase == DeliveryPhase.Order,"Normal level opens the a咖 order");
+            CheckMusic("Cafe");
             Vector3 firstSpawn = run.transform.position;
             run.Advance();
             if (run.Phase == DeliveryPhase.Tutorial) run.Advance();
@@ -216,7 +239,7 @@ static partial class DeliveryStoryPlayCheck
             Check(cafe && cafe.childCount > 30 && Read<Mesh>(story,"cafeCut"),"Cafe has its furniture and an open storefront mesh");
             Vector3 feet = cafe.TransformPoint(new Vector3(16.12f,.15f,-.53f));
             var forwardIntoCafe = cafe.TransformDirection(Vector3.forward);
-            for (int i=0;i<17;i++) feet = (Vector3)Call(story,"TryWalk",feet,forwardIntoCafe*.095f);
+            for (int i=0;i<17;i++) feet = (Vector3)Call(story,"TryWalk",feet,forwardIntoCafe*.095f,false);
             Check((bool)Call(story,"InCafe",feet),"Walking crosses the open cafe door without the old storefront collider blocking it. Local walk position: " + cafe.InverseTransformPoint(feet));
             var cam = Read<Camera>(story,"walkCamera");
             cam.transform.SetPositionAndRotation(cafe.TransformPoint(new Vector3(16,1.68f,.70f)),
@@ -251,7 +274,7 @@ static partial class DeliveryStoryPlayCheck
                 "The clerk stands behind the counter without blocking the walking path");
             Vector3 feet = cam.transform.position-Vector3.up*1.59f;
             Vector3 forward = cafe.TransformDirection(Vector3.forward);
-            for (int i = 0; i < 55; i++) feet = (Vector3)Call(story,"TryWalk",feet,forward*.10f);
+            for (int i = 0; i < 55; i++) feet = (Vector3)Call(story,"TryWalk",feet,forward*.10f,false);
             cam.transform.position = feet+Vector3.up*1.59f;
             step = 41;
             Wait(.27);
@@ -261,6 +284,9 @@ static partial class DeliveryStoryPlayCheck
             var cam = Read<Camera>(story,"walkCamera");
             var clerk = Read<Pedestrian>(story,"cafeClerk");
             var point = clerk.head.position+Vector3.up*.10f;
+            cam.transform.LookAt(point);
+            story.GetType().GetField("walkHeading",Hidden).SetValue(story,cam.transform.eulerAngles.y);
+            story.GetType().GetField("walkPitch",Hidden).SetValue(story,Mathf.DeltaAngle(0,cam.transform.eulerAngles.x));
             Vector3 image = cam.WorldToViewportPoint(point);
             Check(image.z > 0 && image.x > .2f && image.x < .8f && image.y > .4f && image.y < .86f &&
                 !Physics.Linecast(cam.transform.position,point,~0,QueryTriggerInteraction.Ignore),
@@ -292,6 +318,7 @@ static partial class DeliveryStoryPlayCheck
         {
             ReadDialogue();
             Check(run.Phase == DeliveryPhase.PickupGame && Time.timeScale == 0,"Counter dialogue opens the rightward pickup challenge");
+            CheckMusic("Pickup");
             for (int i = 0; i < 90 && Read<int>(story,"failedAttempts") == 0; i++) Call(story,"StepPickup",.02f,0f);
             Check(Read<int>(story,"failedAttempts") > 0,"Touching a gate restarts pickup");
             SolvePickup();
@@ -319,6 +346,8 @@ static partial class DeliveryStoryPlayCheck
         else if (step == 2 && run.Phase == DeliveryPhase.Playing)
         {
             Check(GameProgress.InLevel && run.Stage == 1,"Remount starts the first delivery");
+            CheckMusic("Road1");
+            CheckThrottleCooldown();
             var hud = UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>();
             var clock = Read<TMP_Text>(hud,"clock");
             Check(clock.isActiveAndEnabled && clock.text.StartsWith("00:") && run.Remaining < run.Duration,
@@ -352,6 +381,90 @@ static partial class DeliveryStoryPlayCheck
     }
 
     static partial void ContinueCheck();
+
+    static void CheckRiderSilence(string context)
+    {
+        var engine = run.GetComponent<EngineAudio>();
+        Check(engine != null,"The rider has engine audio during " + context);
+        Check(!engine.enabled && System.Array.TrueForAll(run.GetComponentsInChildren<AudioSource>(true),source => !source.isPlaying),
+            "Every motorcycle source is stopped and engine playback is disabled during " + context);
+        foreach (var other in Object.FindObjectsByType<EngineAudio>(FindObjectsInactive.Exclude))
+            Check(!other.enabled && System.Array.TrueForAll(Read<AudioSource[]>(other,"layers"),source => !source || !source.isPlaying),
+                "No extra engine instance can keep playing during " + context);
+        Call(engine,"LateUpdate");
+        var layers = Read<AudioSource[]>(engine,"layers");
+        Check(System.Array.TrueForAll(layers,s => s.mute) && Read<AudioSource>(engine,"whine").mute,
+            "Every engine voice is muted during " + context);
+        var throttle = run.GetComponentInChildren<ThrottleSound>();
+        Call(throttle,"Update");
+        Check(Read<AudioSource>(throttle,"src").mute && !AudioListener.pause,
+            "Throttle sound is muted while story music can continue during " + context);
+    }
+
+    static void CheckThrottleCooldown()
+    {
+        var sound = run.GetComponentInChildren<ThrottleSound>();
+        var bike = Read<MotorcycleController>(sound,"bike");
+        var input = bike.GetType().GetField("throttleInput",Hidden);
+        var nextPlay = sound.GetType().GetField("nextPlayAt",Hidden);
+        input.SetValue(bike,0f);
+        Call(sound,"Update");
+        nextPlay.SetValue(sound,0d);
+        input.SetValue(bike,1f);
+        Call(sound,"Update");
+        double next = (double)nextPlay.GetValue(sound);
+        Check(Read<AudioSource>(sound,"src").isPlaying && next > Time.unscaledTimeAsDouble+29.9,
+            "Hus plays on a fresh press and sets a thirty-second cooldown");
+        input.SetValue(bike,0f);
+        Call(sound,"Update");
+        input.SetValue(bike,1f);
+        Call(sound,"Update");
+        Check((double)nextPlay.GetValue(sound) == next,"Repeated throttle presses cannot bypass the Hus cooldown");
+        nextPlay.SetValue(sound,Time.unscaledTimeAsDouble-1);
+        Call(sound,"Update");
+        Check((double)nextPlay.GetValue(sound)<Time.unscaledTimeAsDouble,
+            "Holding the throttle does not automatically replay Hus when the cooldown expires");
+        input.SetValue(bike,0f);
+        Call(sound,"Update");
+        input.SetValue(bike,1f);
+        Call(sound,"Update");
+        Check((double)nextPlay.GetValue(sound)>Time.unscaledTimeAsDouble+29.9,
+            "A new throttle press after the cooldown can play Hus again");
+        input.SetValue(bike,0f);
+        Call(sound,"Update");
+    }
+
+    static void CheckMenuMusic()
+    {
+        if (step == 1)
+        {
+            if (!DeliveryMusic.Instance || !Object.FindAnyObjectByType<MainMenu>()) return;
+            CheckMusic("Menu");
+            var audio = Read<AudioSource[]>(DeliveryMusic.Instance,"sources");
+            int count = Object.FindObjectsByType<DeliveryMusic>(FindObjectsInactive.Include).Length;
+            Check(count == 1,"The menu has exactly one music player");
+            AudioListener.pause = true;
+            Call(DeliveryMusic.Instance,"Update");
+            Check(System.Array.TrueForAll(audio,source => !source.ignoreListenerPause),
+                "Music respects the shared audio pause state");
+            AudioListener.pause = false;
+            Object.FindAnyObjectByType<MainMenu>().StartChallenge();
+            step = 2;
+            Wait(1);
+        }
+        else if (step == 2)
+        {
+            if (!DeliveryRun.Instance) return;
+            run = DeliveryRun.Instance;
+            CheckMusic("Cafe");
+            Check(Object.FindObjectsByType<DeliveryMusic>(FindObjectsInactive.Include).Length == 1,
+                "The music player survives the menu-to-game transition without duplication");
+            Call(run,"SetStoryPhase",DeliveryPhase.Failed);
+            CheckMusic("Failed");
+            Call(run,"SetStoryPhase",DeliveryPhase.Order);
+            End("PASS menu, scene transition, pause compatibility and failure music");
+        }
+    }
 
     static void GatePlay()
     {

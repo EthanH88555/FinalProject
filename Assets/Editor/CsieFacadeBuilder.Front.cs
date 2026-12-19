@@ -55,11 +55,24 @@ public static partial class CsieFacadeBuilder
             Shaft(.47f, 1.16f, 6.34f, SubPaper);
             Shaft(.47f, 6.34f, 6.91f, SubTrim);
         }
-        Box(SubTrim, 19, 38, 6.83f, 7.15f, 86.35f, 90.45f);
-        Box(SubBand, 19, 38, 3.55f, 4.69f, 89.48f, 90.14f);
-        Box(SubTrim, 19, 38, 3.54f, 3.72f, 86.35f, 90.12f);
-        Box(SubFrame, 19, 38, 4.68f, 4.77f, 89.47f, 90.165f);
-        Box(SubFrame, 19, 38, 5.03f, 5.09f, 90.08f, 90.15f);
+        // Put end caps beyond the original wall planes at z 19 / 38 to prevent depth fighting.
+        Box(SubTrim, 18.96f, 38.04f, 6.83f, 7.15f, 86.35f, 90.45f);
+        Box(SubBand, 18.96f, 38.04f, 3.55f, 4.69f, 89.48f, 90.14f);
+        // A separate projecting concrete lip meets the band at its underside, without intersecting it.
+        Box(SubTrim, 18.96f, 38.04f, 3.30f, 3.55f, 86.35f, 90.24f);
+        Box(SubFrame, 18.96f, 38.04f, 4.68f, 4.77f, 89.47f, 90.165f);
+        Box(SubFrame, 18.96f, 38.04f, 5.03f, 5.09f, 90.08f, 90.15f);
+
+        // The two small portico-side windows had glass coplanar with their wall openings.
+        foreach (float face in new[] { 18.96f, 19.116f, 37.884f, 38.04f })
+        {
+            float outside = face == 18.96f || face == 37.884f ? -.02f : .02f;
+            mb.Box(SubGlass,new Vector3(84.888f,1.85f,face-.009f),new Vector3(87.372f,2.65f,face+.009f));
+            foreach (float x in new[] { 84.888f,87.372f })
+                mb.Box(SubFrame,new Vector3(x-.025f,1.825f,face+outside-.008f),new Vector3(x+.025f,2.675f,face+outside+.008f));
+            foreach (float y in new[] { 1.85f,2.65f })
+                mb.Box(SubFrame,new Vector3(84.863f,y-.025f,face+outside-.008f),new Vector3(87.397f,y+.025f,face+outside+.008f));
+        }
         for (int i = 0; i <= 16; i++)
         {
             float u = 19 + i * 19f / 16;

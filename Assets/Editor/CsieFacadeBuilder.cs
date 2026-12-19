@@ -200,7 +200,12 @@ public static partial class CsieFacadeBuilder
 
     /// <summary>Rebuilds the textures, materials, mesh and prefab only (the scene is not touched; an instance already
     /// in it updates with the prefab).</summary>
-    public static string BuildPrefabOnly()
+    public static string BuildPrefabOnly() => BuildPrefabOnly(false);
+
+    /// <summary>Refresh the existing mesh assets while preserving prefab instances, materials and font atlases.</summary>
+    public static string BuildGeometryOnly() => BuildPrefabOnly(true);
+
+    static string BuildPrefabOnly(bool geometryOnly)
     {
         if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("請先離開 Play 模式再執行。");
         var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath) ?? throw new Exception("找不到 " + ModelPath);
@@ -212,7 +217,7 @@ public static partial class CsieFacadeBuilder
         var mesh = StoreBuildingMesh(MoveEntrance(source, toRoot, out int cutTris));
 
         brickUv = BrickUvPerMetre(mesh, roles, toRoot);
-        MakeMaterials(brickUv);
+        if (!geometryOnly) MakeMaterials(brickUv);
         var facades = FindFacades(mesh, roles, toRoot, out int passages);
         if (facades.Count == 0 || facades.Sum(f => f.windows.Count) == 0) throw new Exception("在模型的磚牆上找不到窗戶");
         // the long wing's road face: the side door's tower and the entrance's sign stand on it
@@ -265,6 +270,8 @@ public static partial class CsieFacadeBuilder
         }
         else { detail = built; AssetDatabase.CreateAsset(detail, MeshPath); }
         AssetDatabase.SaveAssets();
+
+        if (geometryOnly) return $"資工館外牆網格已更新，{verts} 頂點。";
 
         // built in a preview scene, so a prefab-only rebuild leaves the open scene untouched
         var preview = EditorSceneManager.NewPreviewScene();
@@ -391,7 +398,7 @@ public static partial class CsieFacadeBuilder
                         || (sm == 1 && x0 > 90.3f && y0 > 18)) continue;
                     if (sm == 1 && x0 > 88.86f && x1 < 88.98f && y0 < 7.21f)
                     {
-                        var recess = fromRoot.MultiplyVector(Vector3.left * LobbyDepth);
+                        var recess = fromRoot.MultiplyVector(Vector3.left * (LobbyDepth+.06f));
                         a.pos += recess; b.pos += recess; d.pos += recess;
                         o.Add(Add(a, 0)); o.Add(Add(b, 0)); o.Add(Add(d, 0));
                         continue;

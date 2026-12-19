@@ -27,7 +27,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     Sprite round;
     Texture2D corners, gradient, discTexture, thinTexture, thickTexture;
     Sprite disc, thinRing, thickRing;
-    RectTransform overlay, ride, destinationPanel, meals, timePanel, modal, toast;
+    RectTransform overlay, ride, destinationPanel, meals, timePanel, modal, toast, gauge;
     TMP_Text destination, finishDistance, clock, countdown, title, body, action, notice, damage, empty;
     Button button, firedButton, firstButton, wonRideButton;
     RectTransform card, fired;
@@ -300,7 +300,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     {
         // speedometer, bottom right: a white dial like the minimap's, the speed on a 270° arc from 7:30 round to
         // 4:30 (0–80 km/h, ticks every 20), red, gold while a treasure takes the bike past its normal 60 km/h
-        var gauge = Rect(ride,"Speedometer",new Vector2(1,0),-124,124,200,200);
+        gauge = Rect(ride,"Speedometer",new Vector2(1,0),-124,124,200,200);
         Paint(Rect(gauge,"Face",Mid,0,0,200,200),Card).sprite = disc;
         Ring(gauge,"Track",172,thinRing,Track,.75f,-45,0);
         speedFill = Ring(gauge,"Speed",172,thinRing,Red,0,-45,0);
@@ -490,10 +490,11 @@ public sealed class DeliveryHUD : MonoBehaviour
         var current = run.Phase;
         phase = current;
         int stage = run.Stage;
-        bool playing = run.Running, starting = current == DeliveryPhase.Countdown;
+        bool playing = run.Running || run.WalkingToHandoff, starting = current == DeliveryPhase.Countdown;
         bool pickup = current == DeliveryPhase.PickupRide;
         ride.gameObject.SetActive(playing || pickup);
         timePanel.gameObject.SetActive(playing);
+        gauge.gameObject.SetActive(!run.WalkingToHandoff);
         edges.enabled = false;
         countdown.gameObject.SetActive(starting);
         bool gate = current == DeliveryPhase.GateIntro || run.UsesStoryScreen;
@@ -504,7 +505,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         refresh = true;
         destinationPanel.gameObject.SetActive(pickup || playing || starting);
         destination.text = pickup ? Stops[0] : Stops[stage];
-        bool showFinishDistance = pickup || current == DeliveryPhase.Playing || starting;
+        bool showFinishDistance = pickup || playing || starting;
         destination.rectTransform.anchoredPosition = new Vector2(38,showFinishDistance ? 8 : 0);
         finishDistance.gameObject.SetActive(showFinishDistance);
         if (playing || starting || gate) return;
@@ -522,7 +523,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         {
             case DeliveryPhase.Order:
                 title.text = "a咖牛排  >  資工館";
-                body.text = "新訂單：香煎豬排套餐\n顧客備註：請依導航準時送達，勿無故停留。\n<color=" + Accent +
+                body.text = "新訂單：香煎豬排套餐\n顧客備註：請依導航準時送達，勿無故停留\n<color=" + Accent +
                     ">從萊爾富出發，騎到 a咖 門口停車，步行進店取餐。</color>";
                 action.text = "接受訂單";
                 break;
@@ -728,12 +729,15 @@ public sealed class DeliveryHUD : MonoBehaviour
         if (PauseMenu.IsPaused) return;
         if (finishDistance.isActiveAndEnabled)
         {
-            Vector3 offset = DeliveryRoute.PointsFor(run.Phase)[^1] - run.transform.position;
+            Transform walking = run.WalkingView;
+            Vector3 offset = DeliveryRoute.PointsFor(run.Phase)[^1] - (walking ? walking.position : run.transform.position);
             offset.y = 0;
-            if (run.AtFinalHandoff)
-                finishDistance.SetText(run.CanHandOff ? "按 E / A 交餐" : "煞停後交餐");
-            else
-                finishDistance.SetText(run.Phase == DeliveryPhase.PickupRide ? "先取餐  {0:0} m" : "距終點  {0:0} m",offset.magnitude);
+            if (run.CanHandOff) finishDistance.SetText("按 E / A 交餐");
+            else if (run.AtFinalParking) finishDistance.SetText(run.CanParkAtCsie ? "按 E / A 下車" : "靠邊煞停");
+            else if (run.WalkingToHandoff) finishDistance.SetText("步行  {0:0} m",offset.magnitude);
+            else if (run.RidingToStory) finishDistance.SetText("先取餐  {0:0} m",offset.magnitude);
+            else if (run.Stage == 3) finishDistance.SetText("停車格  {0:0} m",offset.magnitude);
+            else finishDistance.SetText("距終點  {0:0} m",offset.magnitude);
         }
         if (phase == DeliveryPhase.GateIntro || (run.UsesStoryScreen && !run.RidingToStory)) return;
         if (modal.gameObject.activeSelf)
@@ -765,7 +769,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         if (refresh) DrawEffects();
         DrawTimers();
         DrawHitGrace();
-        DrawSpeed();
+        if (!run.WalkingToHandoff) DrawSpeed();
         hitLeft -= Time.deltaTime;
         damage.alpha = Mathf.Clamp01(hitLeft*3);
         toastLeft -= Time.deltaTime;

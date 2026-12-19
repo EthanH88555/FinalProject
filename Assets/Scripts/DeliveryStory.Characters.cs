@@ -96,11 +96,11 @@ public sealed partial class DeliveryStory
             new("路過的學生","身為一個美食研究所碩士學生，我只說一句話吧", () => Pose(0)),
             new("美食研究所碩士學生","如果你讀過食評，你會發現 A咖的120元黃金炸豬排，<size=120%>807.1萬</size>個人說過好吃", () => Pose(-7)),
             new("美食研究所碩士學生","資料出自你手上那家店的《Google評論區》"),
-            new("美食研究所碩士學生","如果你讀過食評，你也會發現，你手上那份來自暴漲又減項的 a咖 的香煎豬排，<size=120%>0個人</size>說過好吃", () => Pose(21)),
+            new("美食研究所碩士學生","如果你讀過食評，你也會發現，你手上那份來自暴漲又減項的a咖的香煎豬排，<size=120%>0個人</size>說過好吃", () => Pose(21)),
             new("主角","新老闆是誰？說出來讓大家開心一下"),
             new("美食研究所碩士學生","我怎麼知道@@", () => Pose(-3,15)),
             new("主角內心","你不知道還講得這麼完整？")
-        }, () => view.Choose("你要怎麼回應？","我是外送員，你跟我講幹嘛？","所以你要不要幫我送？", AnswerGraduate),
+        }, () => view.Choose("","我是外送員，你跟我講幹嘛？","所以你要不要幫我送？", AnswerGraduate),
         null, EndGraduate);   // 跳過 also bypasses the choice and goes straight into stage 3's countdown
     }
 

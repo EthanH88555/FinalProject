@@ -95,3 +95,9 @@
 - 原本這一側的人行道、行道樹、樹穴、花台燈：`ShennongRoadBuilder`（`DaxueRoad_Sec1`）與 `DistrictRoadsBuilder`（`DaxueRoad_Ext`）不再產生（亂數照樣抽，南側的樹不會移動）；現有的 `ShennongRoad` Prefab 是用 `ShennongRoadBuilder.RemoveDaxueNorthSide()` 拿掉的（只拿掉北側那 48 個物件）
 - 改完執行 Tools → 小地圖 → 重新產生小地圖；行人路線（大學路北側 z' 24.8）不用改
 - **校門廣場兩側的低矮石牆**（校門區的場景物件 `Restored_Left_School_Stone_Wall`、`Right_Low_Stone_Boundary_Wall_Combination`，沿廣場斜邊）原本一直做到大學路路緣（第一支柱子在 z' 22.5），擋住這條人行道（2026/12/10）：最南邊兩段（柱子、牆、壓頂、菱形飾板，z' < 28）**停用**（沒有刪除），畫它們的合併網格 `Stone_Boundary_Combined_*` 換成裁掉這兩段的複本（`Assets/Road/Meshes/GateWallTrim_SceneMeshes.asset`，原本的網格沒改），石牆從第三支柱子 z' 29.3 開始，接到這裡圍牆的端柱（z' 29.6）。選單 Tools → 校園 → 校門廣場兩側石牆退到人行道後面（程式 `CampusFrontageBuilder.TrimGateWalls`，**會修改並儲存主場景**）；重新執行校門區產生器讓石牆又伸到路緣時，再執行一次
+
+## 資工館門廊局部修補
+
+左側小窗與門廊端面的原始面和覆面有深度重疊。`CsieFacadeBuilder.Front` 將陽台封口錯開 z 19／38 的舊牆面，兩側小窗的內外面增加乾淨玻璃與框條。中央舊玻璃再往內退 6 cm，與新玻璃分離。陽台混凝土唇邊改為 y 3.30～3.55、外緣 x 90.24，與米色橫帶相接，去掉互相穿插造成的斜向破圖。
+
+`CsieFacadeBuilder.BuildGeometryOnly()` 只更新既有 CsieBuilding 與 CsieFacade_Meshes 網格資產，保留場景、Prefab 覆寫、材質與字型圖集。完整重建入口也沿用修正。`MinimapBuilder.BakeMapOnly()` 可單獨更新小地圖圖片。此次已重建上述網格與小地圖，並從正面、左前方及左側小窗近景檢查。

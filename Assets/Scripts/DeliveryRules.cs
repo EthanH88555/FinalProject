@@ -28,12 +28,12 @@ public static class DeliveryRules
     public const float LoadingStart = 71f, LoadingEnd = 77f, LoadingWidth = 2.5f;
     // Stage 1's circle sits on the roundabout's lane divider and spans both lanes (ring b 11.3–20.7). Stage 2's spans
     // the eastbound exit of the right turn past 活動中心. The last value is the short half-extent of the
-    // marked handoff by the CSIE main entrance.
+    // curbside bay for the walk to the CSIE main entrance.
     static readonly StageRule[] Stages =
     {
         new StageRule(40f, 4.7f),
         new StageRule(35f, 4.2f),
-        new StageRule(55f, 1.65f),
+        new StageRule(75f, 1.17f),
     };
 
     /// <summary>Rules of stage 1..3; any other number gets the last stage's, as before.</summary>

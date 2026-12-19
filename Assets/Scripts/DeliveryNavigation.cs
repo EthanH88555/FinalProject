@@ -22,6 +22,9 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     GameObject zone;
     Mesh zoneMesh;
     Material zoneMaterial;
+    GameObject beacon;
+    Material beamOuter, beamCore;
+    Mesh beaconArrow;
 
     public static DeliveryNavigation Create(Minimap map)
     {
@@ -42,12 +45,13 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
     public void Refresh(Vector3 position, Vector3 forward)
     {
         var run = DeliveryRun.Instance;
-        if (run == null || (run.Phase != DeliveryPhase.Playing && run.Phase != DeliveryPhase.Countdown && !run.RidingToStory))
+        if (run == null || (run.Phase != DeliveryPhase.Playing && run.Phase != DeliveryPhase.Countdown && !run.RidingToStory && !run.WalkingToHandoff))
         {
             if (showing)
             {
                 showing = false;
                 if (zone) zone.SetActive(false);
+                if (beacon) beacon.SetActive(false);
                 SetVerticesDirty();
             }
             return;
@@ -64,7 +68,8 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             goal = currentGoal;
             path.Clear();
             path.AddRange(points);
-            PrepareNetwork();
+            if (!run.WalkingToHandoff) PrepareNetwork();
+            else lanes = null;
             if (showZone) ShowZone();
             else if (zone) zone.SetActive(false);
             retryAt = 0;
@@ -81,8 +86,23 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
         if (zone)
         {
             // Keep the last stop's marker below the rider's eye line while they park.
-            float height = DeliveryRoute.HandoffZone ? .44f : 2.6f + .2f * Mathf.Sin(Time.time * 3f);
-            zone.transform.localScale = new Vector3(DeliveryRoute.HalfLength,height,DeliveryRoute.Radius);
+            bool parking = DeliveryRoute.HandoffZone && !run.WalkingToHandoff;
+            float height = parking ? .44f : 2.6f + .2f * Mathf.Sin(Time.unscaledTime * 3f);
+            float radius = run.WalkingToHandoff ? DeliveryRoute.HandoffRadius : DeliveryRoute.Radius;
+            zone.transform.localScale = new Vector3(parking ? DeliveryRoute.HalfLength : radius,height,radius);
+        }
+        if (beacon && beacon.activeSelf)
+        {
+            // Fade the column away inside the destination so it cannot cover the player's view.
+            Vector3 beamOffset = player-goal;
+            beamOffset.y = 0;
+            float opacity = Mathf.Clamp01((beamOffset.magnitude-2.5f)/3f);
+            var outer = beamOuter.color;
+            var core = beamCore.color;
+            outer.a = .32f*opacity;
+            core.a = .95f*opacity;
+            beamOuter.color = outer;
+            beamCore.color = core;
         }
         SetVerticesDirty();
     }
@@ -322,8 +342,8 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             zoneMesh = new Mesh { name = "Finish halo" };
             zone.GetComponent<MeshFilter>().sharedMesh = zoneMesh;
         }
-        // A ring for the first two stops, a handoff box at 資工館. Rebuilt on a stage change.
-        bool box = DeliveryRoute.HandoffZone;
+        // Round delivery markers and a rectangular curbside parking marker.
+        bool box = DeliveryRoute.HandoffZone && displayedPhase != DeliveryPhase.FinalWalk;
         int slices = box ? 4 : 80;
         if (zoneMesh.vertexCount != slices * 5)
         {
@@ -358,8 +378,60 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             zoneMesh.triangles = triangles;
         }
         zoneMaterial.color = Color.white;
-        zone.transform.SetPositionAndRotation(DeliveryStory.Ground(goal) + Vector3.up * .06f, DeliveryRoute.FinishRotation);
+        zone.transform.SetPositionAndRotation(DeliveryStory.Ground(goal) + Vector3.up * .06f,
+            box ? DeliveryRoute.FinishRotation : Quaternion.identity);
         zone.SetActive(true);
+        UpdateBeacon();
+    }
+
+    void UpdateBeacon()
+    {
+        if (!DeliveryRoute.HandoffZone)
+        {
+            if (beacon) beacon.SetActive(false);
+            return;
+        }
+        if (!beacon)
+        {
+            beacon = new GameObject("DeliveryGoalBeacon");
+            beamOuter = new Material(Shader.Find("Sprites/Default"));
+            beamCore = new Material(Shader.Find("Sprites/Default"));
+            AddBeam("Outer", 2.8f, beamOuter);
+            AddBeam("Core", .7f, beamCore);
+            var pointer = new GameObject("DestinationArrow", typeof(MeshFilter), typeof(MeshRenderer));
+            pointer.transform.SetParent(beacon.transform,false);
+            pointer.transform.localPosition = Vector3.down*12;
+            var mesh = new Mesh { name = "Destination arrow" };
+            mesh.vertices = new[] { new Vector3(-1.4f,0,-1.4f), new Vector3(1.4f,0,-1.4f),
+                new Vector3(1.4f,0,1.4f), new Vector3(-1.4f,0,1.4f), Vector3.down*1.8f };
+            mesh.triangles = new[] { 0,1,4, 1,2,4, 2,3,4, 3,0,4, 0,3,2, 0,2,1 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            pointer.GetComponent<MeshFilter>().sharedMesh = mesh;
+            beaconArrow = mesh;
+            pointer.GetComponent<MeshRenderer>().sharedMaterial = beamCore;
+        }
+        bool walking = displayedPhase == DeliveryPhase.FinalWalk;
+        Color tint = walking ? new Color(1f,.77f,.23f) : new Color(.18f,.9f,1f);
+        beamOuter.color = new Color(tint.r,tint.g,tint.b,.32f);
+        beamCore.color = new Color(tint.r,tint.g,tint.b,.95f);
+        beacon.transform.position = DeliveryStory.Ground(goal) + Vector3.up*16f;
+        beacon.SetActive(true);
+    }
+
+    void AddBeam(string name, float width, Material material)
+    {
+        var part = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        part.name = name;
+        part.transform.SetParent(beacon.transform,false);
+        part.transform.localScale = new Vector3(width,16f,width);
+        var collider = part.GetComponent<Collider>();
+        collider.enabled = false;
+        Destroy(collider);
+        var renderer = part.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
     }
 
     protected override void OnDestroy()
@@ -367,6 +439,10 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
         if (zone) Destroy(zone);
         if (zoneMaterial) Destroy(zoneMaterial);
         if (zoneMesh) Destroy(zoneMesh);
+        if (beacon) Destroy(beacon);
+        if (beamOuter) Destroy(beamOuter);
+        if (beamCore) Destroy(beamCore);
+        if (beaconArrow) Destroy(beaconArrow);
         base.OnDestroy();
     }
 }

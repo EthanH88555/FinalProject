@@ -16,7 +16,8 @@ public enum DeliveryPhase
     Story,
     PickupRide,
     PickupWalk,
-    PickupGame
+    PickupGame,
+    FinalWalk
 }
 
 /// <summary>Why a stage ended on the fired card.</summary>
@@ -31,11 +32,14 @@ public sealed class DeliveryRun : MonoBehaviour
 
     public float HitGraceRemaining => Mathf.Max(0f, invulnerableUntil - Time.time);
     public bool Running => Phase == DeliveryPhase.Playing;
-    public bool AtFinalHandoff => Running && Stage == GameProgress.LevelCount && motorcycle &&
+    public bool WalkingToHandoff => Phase == DeliveryPhase.FinalWalk;
+    public bool AtFinalParking => Running && Stage == GameProgress.LevelCount && motorcycle &&
         DeliveryRoute.Contains(motorcycle.transform.position);
-    public bool CanHandOff => AtFinalHandoff && Mathf.Abs(motorcycle.SpeedKmh) <= 5f;
+    public bool CanParkAtCsie => AtFinalParking && Mathf.Abs(motorcycle.SpeedKmh) <= 5f;
+    public bool CanHandOff => WalkingToHandoff && story && story.AtCsieDoor;
+    public Transform WalkingView => WalkingToHandoff && story ? story.WalkingView : null;
     public bool RidingToStory => Phase == DeliveryPhase.PickupRide;
-    public bool WantsCursorLock => Running || RidingToStory || Phase == DeliveryPhase.PickupWalk;
+    public bool WantsCursorLock => Running || RidingToStory || WalkingToHandoff || Phase == DeliveryPhase.PickupWalk;
     public bool UsesStoryScreen => Phase is DeliveryPhase.Story or DeliveryPhase.PickupRide or DeliveryPhase.PickupWalk or DeliveryPhase.PickupGame;
     DeliveryStory story;
     DeliveryStory Story
@@ -62,6 +66,7 @@ public sealed class DeliveryRun : MonoBehaviour
     float countdownElapsed;
     float invulnerableUntil;
     bool initialized;
+    readonly System.Collections.Generic.List<Behaviour> suspendedBikeSounds = new();
 
     /// <summary>True while the delivery phase is not actively driving, or the pause menu is open.</summary>
     public static bool ShouldFreezeGameplay =>
@@ -136,17 +141,24 @@ public sealed class DeliveryRun : MonoBehaviour
             return;
         }
 
-        if (!Running || PauseMenu.IsPaused) return;
+        if (!Running && !WalkingToHandoff) return;
 
-        if (story) story.RidingBeat();
-
-        if (Stage < GameProgress.LevelCount ? AtGoal() : CanHandOff && Application.isFocused && DeliveryStory.Interact)
+        if (Running)
         {
-            CompleteStage();
-            return;
+            if (story) story.RidingBeat();
+            if (Stage < GameProgress.LevelCount && AtGoal())
+            {
+                CompleteStage();
+                return;
+            }
+            if (CanParkAtCsie && Application.isFocused && DeliveryStory.Interact)
+            {
+                Story.BeginCsieWalk();
+                return;
+            }
         }
 
-        Remaining = Mathf.Max(0f, Remaining - Time.deltaTime);
+        Remaining = Mathf.Max(0f, Remaining - (WalkingToHandoff ? Time.unscaledDeltaTime : Time.deltaTime));
         if (Remaining <= 0f) Fail(DeliveryFailure.TimeUp);
     }
 
@@ -268,6 +280,7 @@ public sealed class DeliveryRun : MonoBehaviour
         int justCompleted = Stage;
         if (justCompleted >= GameProgress.LevelCount)
         {
+            Story.EndCsieWalk();
             GameProgress.StopLevel();
             SetStoryPhase(DeliveryPhase.Story);
             Story.BeginFrogEnding();
@@ -286,9 +299,15 @@ public sealed class DeliveryRun : MonoBehaviour
         SetPhase(DeliveryPhase.Cleared);
     }
 
+    internal void HandOffAtCsie()
+    {
+        if (CanHandOff) CompleteStage();
+    }
+
     void Fail(DeliveryFailure reason)
     {
-        if (!Running) return;
+        if (!Running && !WalkingToHandoff) return;
+        if (WalkingToHandoff) story.EndCsieWalk();
         Failure = reason;
         GameProgress.StopLevel();
         SetPhase(DeliveryPhase.Failed);
@@ -364,9 +383,31 @@ public sealed class DeliveryRun : MonoBehaviour
     void SetPhase(DeliveryPhase phase)
     {
         Phase = phase;
+        SetBikeAudio(phase is DeliveryPhase.Playing or DeliveryPhase.PickupRide or DeliveryPhase.Countdown);
         if (phase != DeliveryPhase.Countdown) CountdownText = string.Empty;
         CursorLock.Set(WantsCursorLock);
         RefreshGameplayTimeScale();
+    }
+
+    void SetBikeAudio(bool riding)
+    {
+        if (riding)
+        {
+            foreach (var sound in suspendedBikeSounds) if (sound) sound.enabled = true;
+            suspendedBikeSounds.Clear();
+            return;
+        }
+        foreach (var engine in FindObjectsByType<EngineAudio>(FindObjectsInactive.Exclude)) Suspend(engine);
+        foreach (var throttle in FindObjectsByType<ThrottleSound>(FindObjectsInactive.Exclude)) Suspend(throttle);
+        // Also stop horn, crash tails and any extra sources carried by the motorcycle.
+        foreach (var source in GetComponentsInChildren<AudioSource>(true)) source.Stop();
+
+        void Suspend(Behaviour sound)
+        {
+            if (!sound.enabled) return;
+            suspendedBikeSounds.Add(sound);
+            sound.enabled = false;
+        }
     }
 
     /// <summary>Time limit of the current stage (also after it is cleared, for the result card).</summary>

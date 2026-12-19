@@ -33,6 +33,7 @@ public class PauseMenu : MonoBehaviour
     Selectable currentFirst;
     bool wasLocked;
     int pausedFrame = -1;
+    TreasureCatalogue catalogue;
 
     // ───────── automatic spawning ─────────
 
@@ -61,6 +62,7 @@ public class PauseMenu : MonoBehaviour
     void Awake()
     {
         MenuInput.EnsureEventSystem();
+        catalogue = TreasureCatalogue.Create(this, pausePage, ShowTreasures, ShowPause);
         SetPaused(false);
         if (overlay != null) overlay.SetActive(false);
     }
@@ -113,6 +115,7 @@ public class PauseMenu : MonoBehaviour
         if (!IsPaused) return;
         SetPaused(false);
         if (overlay != null) overlay.SetActive(false);
+        if (catalogue) catalogue.gameObject.SetActive(false);
         var es = UnityEngine.EventSystems.EventSystem.current;
         if (es != null) es.SetSelectedGameObject(null);
         CursorLock.Set(!DeliveryRun.Instance || DeliveryRun.Instance.WantsCursorLock);
@@ -129,11 +132,17 @@ public class PauseMenu : MonoBehaviour
     public void ShowPause() => Show(pausePage, pauseFirst);
     public void ShowControls() => Show(controlsPage, controlsFirst);
     public void ShowSettings() => Show(settingsPage, settingsFirst);
+    public void ShowTreasures()
+    {
+        catalogue.Open();
+        Show(catalogue.gameObject, catalogue.BackButton);
+    }
 
     void Show(GameObject page, Selectable first)
     {
         foreach (var p in new[] { pausePage, controlsPage, settingsPage })
             if (p != null) p.SetActive(p == page);
+        if (catalogue) catalogue.gameObject.SetActive(catalogue.gameObject == page);
         currentPage = page;
         currentFirst = first;
         MenuInput.SelectFirst(first);

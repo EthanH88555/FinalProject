@@ -10,11 +10,14 @@ static partial class DeliveryStoryPlayCheck
     {
         if (step == 3)
         {
+            CheckMusic("Gate");
+            CheckRiderSilence("gate minigame");
             GatePlay();
             step = 4;
         }
         else if (step == 4 && run.Phase == DeliveryPhase.Playing)
         {
+            CheckMusic("Bridge");
             Check(run.Stage == 2 && run.Remaining > DeliveryRules.ForStage(2).Seconds-2,"Bridge delivery starts with time to reach the corner");
             PlayerStats.AddDeliveries(Mathf.Max(0,8-PlayerStats.Deliveries));
             Check(Vector3.Distance(DeliveryRoute.Goal,GraduateCorner) < .1f && Mathf.Abs(DeliveryRoute.Radius-4.2f)<.01f,
@@ -46,8 +49,8 @@ static partial class DeliveryStoryPlayCheck
             MoveBikeToGraduateArea(GraduateCorner);
             bikeAtCorner = run.transform.position;
             Call(run,"Update");
-            Check(run.Stage == 3 && run.Phase == DeliveryPhase.Story && !GameProgress.InLevel && run.Remaining == 55,
-                "Riding into the right-turn marker starts the conversation with a frozen 55 seconds");
+            Check(run.Stage == 3 && run.Phase == DeliveryPhase.Story && !GameProgress.InLevel && run.Remaining == 75,
+                "Riding into the right-turn marker starts the conversation with a frozen 75 seconds");
             var student = Read<Pedestrian>(story,"actor");
             var shot = Read<Camera>(story,"dialogueCamera");
             Vector3 Flat(Vector3 p) => new(p.x,0,p.z);
@@ -62,6 +65,8 @@ static partial class DeliveryStoryPlayCheck
         {
             for (int i = 0;i < 120 && !view.Talking;i++) Call(story,"UpdateGraduate");
             if (!view.Talking) return;
+            CheckMusic("Graduate");
+            CheckRiderSilence("graduate dialogue");
             ReadDialogue(1);
             ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"graduate.png"));
             step = 6;
@@ -80,13 +85,18 @@ static partial class DeliveryStoryPlayCheck
         }
         else if (step == 7 && run.Phase == DeliveryPhase.Playing)
         {
+            CheckMusic("Road3");
+            var restoredEngine = run.GetComponent<EngineAudio>();
+            Check(restoredEngine.enabled && System.Array.TrueForAll(Read<AudioSource[]>(restoredEngine,"layers"),source => source.isPlaying),
+                "The engine resumes only after the graduate dialogue ends");
+            Check(run.Remaining > 73 && run.Duration == 75,"Stage 3 gets 20 additional seconds");
             var eng = GameObject.Find("engBuilding").transform;
             Vector3 local = eng.InverseTransformPoint(DeliveryRoute.Goal);
             var facade = eng.Find("CCU_Engneering_Building1");
-            Check(facade && Mathf.Abs(local.x-123.32f)<.15f &&
-                  Mathf.Abs(facade.InverseTransformPoint(DeliveryRoute.CsieEntrance).z-28.5f)<.15f &&
-                  DeliveryRoute.HandoffZone && local.z>330 && local.z<370,
-                "Third-stage guidance ends on the road lined up with the CSIE main portico");
+            Vector3 door = facade ? facade.InverseTransformPoint(DeliveryRoute.CsieDoor) : Vector3.zero;
+            Check(facade && local.x>127.55f && local.x<130 && local.z>372 && local.z<377 &&
+                  Mathf.Abs(door.x-88.1f)<.15f && Mathf.Abs(door.z-28.5f)<.15f,
+                "The riding target is in the curbside bay and the handoff target is at the main doors");
             Check(Vector3.Distance(DeliveryRoute.Points[0],GraduateCorner)<.1f &&
                   Vector3.Distance(run.transform.position,bikeAtCorner)<.35f,
                 "Stage 3 guides the rider onward from the corner without moving the bike");
@@ -103,31 +113,81 @@ static partial class DeliveryStoryPlayCheck
             RemoveTestInput();
             Check(run.Phase == DeliveryPhase.Playing && !view.Talking,
                 "Pressing handoff outside the marked area leaves the delivery running");
-            CheckVisibleGoal(DeliveryRoute.Goal,"The visible finish beacon points to the CSIE main entrance");
+            CheckVisibleGoal(DeliveryRoute.Goal,"A riding marker points to the curbside parking bay");
+            CheckBeacon(DeliveryRoute.Goal,"A tall light column marks the parking bay");
             var hud = UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>();
             var distance = Read<TMPro.TMP_Text>(hud,"finishDistance");
             Check(distance.isActiveAndEnabled && distance.text.Contains("14"),
                 "The stage 3 HUD shows the distance to the finish on approach");
-            foreach (char ch in "資工館正門活動中心距終點") CheckGlyph(distance.font,ch);
+            foreach (char ch in "資工館正門停車格步行靠邊煞停") CheckGlyph(distance.font,ch);
             ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-approach.png"));
+            step = 53;
+            Wait(.2);
+        }
+        else if (step == 53)
+        {
             ReachDeliveryGoal();
             step = 28;
             Wait(.32);
         }
         else if (step == 28)
         {
-            Check(run.Phase == DeliveryPhase.Playing && run.CanHandOff && !view.Talking && GameProgress.InLevel,
-                "Stopping in the handoff zone does not trigger dialogue or stop the timer");
+            Check(run.Phase == DeliveryPhase.Playing && run.CanParkAtCsie && !run.CanHandOff && !view.Talking && GameProgress.InLevel,
+                "Stopping in the marked bay permits dismounting only");
             var hud = UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>();
             var prompt = Read<TMPro.TMP_Text>(hud,"finishDistance");
-            Check(prompt.text == "按 E / A 交餐","The approach prompt changes to the handoff controls");
-            foreach (char ch in "煞停後交餐") CheckGlyph(prompt.font,ch);
-            ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-handoff.png"));
+            Check(prompt.text == "按 E / A 下車","The approach prompt shows the dismount controls");
+            ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-parking.png"));
             step = 39;
             Wait(.3);
         }
         else if (step == 39)
         {
+            QueueInteractionInput();
+            step = 50;
+            Wait(.35);
+        }
+        else if (step == 50)
+        {
+            RemoveTestInput();
+            Check(run.WalkingToHandoff && !run.CanHandOff && GameProgress.InLevel && !view.Talking && run.WalkingView,
+                "E/A at the bay gives the player a walking view without completing the order");
+            CheckVisibleGoal(DeliveryRoute.CsieDoor,"The final marker appears on the front entrance");
+            CheckBeacon(DeliveryRoute.CsieDoor,"Dismounting moves the light column to the entrance");
+            var hint = Read<TMPro.TMP_Text>(story,"walkHint");
+            foreach (char ch in "沿路線走到資工館正門交餐") CheckGlyph(hint.font,ch);
+            QueueInteractionInput();
+            step = 51;
+            Wait(.32);
+        }
+        else if (step == 51)
+        {
+            RemoveTestInput();
+            Check(run.WalkingToHandoff && !view.Talking,"Pressing E/A after dismounting can only hand off at the door");
+            Transform walking = run.WalkingView;
+            Vector3 feet = walking.position - Vector3.up*1.59f;
+            foreach (Vector3 waypoint in DeliveryRoute.PointsFor(DeliveryPhase.FinalWalk))
+            {
+                for (int i = 0; i < 240; i++)
+                {
+                    Vector3 delta = waypoint - feet;
+                    delta.y = 0;
+                    if (delta.sqrMagnitude < .015f) break;
+                    Vector3 stride = Vector3.ClampMagnitude(delta,.15f);
+                    feet = (Vector3)Call(story,"TryWalk",feet,new Vector3(stride.x,0,0),true);
+                    feet = (Vector3)Call(story,"TryWalk",feet,new Vector3(0,0,stride.z),true);
+                }
+                if (Vector2.Distance(new Vector2(waypoint.x,waypoint.z),new Vector2(feet.x,feet.z)) > .4f)
+                    throw new System.Exception($"Walking guidance is blocked toward {waypoint}; stopped at {feet}");
+            }
+            walking.SetPositionAndRotation(feet+Vector3.up*1.59f,Quaternion.LookRotation(-DeliveryRoute.CsieOutward));
+            Check(run.CanHandOff && !view.Talking,"The route is walkable across the zebra and up to the main doors");
+            step = 52;
+            Wait(.3);
+        }
+        else if (step == 52)
+        {
+            ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-handoff.png"));
             QueueInteractionInput();
             step = 8;
             Wait(.35);
@@ -143,4 +203,14 @@ static partial class DeliveryStoryPlayCheck
     }
 
     static partial void ContinueEndingCheck();
+
+    static void CheckBeacon(Vector3 at, string description)
+    {
+        var beacon = GameObject.Find("DeliveryGoalBeacon");
+        var basePoint = beacon ? beacon.transform.position-Vector3.up*16 : Vector3.positiveInfinity;
+        basePoint.y = at.y;
+        Check(beacon && Vector3.Distance(basePoint,at)<.12f &&
+              beacon.GetComponentsInChildren<Renderer>().Length == 3 &&
+              beacon.GetComponentsInChildren<Collider>().Length == 0,description);
+    }
 }

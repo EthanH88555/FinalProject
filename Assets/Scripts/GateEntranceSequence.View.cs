@@ -118,7 +118,6 @@ public sealed partial class GateEntranceSequence
         resultBody = Words(resultPanel, "ResultBody", 0, 15, 1000, 160, 31, "", Ink);
         Choice(resultPanel, "Retry", -245, -178, "R 重試救餐", Retry);
         continueButton = Choice(resultPanel, "Continue", 245, -178, finalResult != null ? "Enter 繼續最終配送" : "Enter 進入校園", Continue);
-        Words(resultPanel, "Footnote", 0, -260, 1030, 50, 24, "確認後才計算灑掉的份數 重試不扣餐點", Ink);
     }
 
     RectTransform FoodIcon(Transform parent, int kind, string name, Color colour)
@@ -156,7 +155,7 @@ public sealed partial class GateEntranceSequence
         {
             case Moment.Approach: subtitle.text = "快到了嗎？我在校內等"; break;
             case Moment.NearMiss: subtitle.text = finalResult != null ? "" : "欸！！！"; break;
-            case Moment.Freeze: subtitle.text = "他們閃過了"; break;
+            case Moment.Freeze: subtitle.text = ""; break;
             case Moment.Brake:
                 subtitle.text = finalResult != null ? "先讓行人通過！" : "換你了";
                 hint.text = "按住 S 煞車，填滿黃色進度！";

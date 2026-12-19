@@ -34,17 +34,30 @@ public class EngineAudio : MonoBehaviour
 
     public float Rpm => rpm;
 
-    void Awake()
+    void OnEnable()
     {
+        if (layers[0] && whine)
+        {
+            foreach (var layer in layers) if (!layer.isPlaying) layer.Play();
+            if (!whine.isPlaying) whine.Play();
+            return;
+        }
         rpm = idleRpm;
-        var main = GetComponent<AudioSource>();
+        var existing = GetComponents<AudioSource>();
+        var main = existing[0];
         float ratio = Mathf.Pow(maxRpm / idleRpm, 1f / (Layers - 1));
         for (int i = 0; i < Layers; i++)
         {
             layerRpm[i] = idleRpm * Mathf.Pow(ratio, i);
-            layers[i] = Source(i == 0 ? main : gameObject.AddComponent<AudioSource>(), main, RenderLoop(layerRpm[i], i));
+            layers[i] = Source(i < existing.Length ? existing[i] : gameObject.AddComponent<AudioSource>(), main, RenderLoop(layerRpm[i], i));
         }
-        whine = Source(gameObject.AddComponent<AudioSource>(), main, RenderWhine());
+        whine = Source(existing.Length > Layers ? existing[Layers] : gameObject.AddComponent<AudioSource>(), main, RenderWhine());
+        // Remove leftover voices from an earlier Play Mode script reload.
+        foreach (var source in existing)
+        {
+            if (source == whine || System.Array.IndexOf(layers, source) >= 0) continue;
+            if (source.clip && source.clip.name.StartsWith("Engine")) source.Stop();
+        }
     }
 
     static AudioSource Source(AudioSource src, AudioSource template, AudioClip clip)
@@ -60,7 +73,13 @@ public class EngineAudio : MonoBehaviour
         return src;
     }
 
-    void Update()
+    void OnDisable()
+    {
+        foreach (var layer in layers) if (layer) layer.Stop();
+        if (whine) whine.Stop();
+    }
+
+    void LateUpdate()
     {
         // Update still runs at timeScale 0, so the pause menu and the challenge's cards are seen here.
         // AudioListener.pause and AudioListener.volume (the settings slider) reach these sources by themselves.
@@ -82,10 +101,12 @@ public class EngineAudio : MonoBehaviour
         float blend = position - below;
         for (int i = 0; i < Layers; i++)
         {
+            layers[i].mute = paused;
             float weight = i == below ? 1f - blend : i == below + 1 ? blend : 0f;
             layers[i].volume = weight * gain;
             if (weight > 0f) layers[i].pitch = rpm / layerRpm[i];
         }
+        whine.mute = paused;
         whine.volume = speed01 * gain;
         whine.pitch = Mathf.Max(.05f, speed01);
     }

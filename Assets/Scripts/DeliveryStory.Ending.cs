@@ -4,7 +4,7 @@ using static DeliveryStoryView;
 
 public sealed partial class DeliveryStory
 {
-    const string FrogSpeaker = "資工某a.k.a.A咖新老闆";
+    const string FrogSpeaker = "中正奶蛙/a咖新老闆";
     enum EndingBeat { None, LookDown, FakeFight, Feed, Taste, Laugh, Aftermath }
     EndingBeat endingBeat;
     DeliveryFrog frog;
@@ -15,6 +15,7 @@ public sealed partial class DeliveryStory
 
     internal void BeginFrogEnding()
     {
+        DeliveryMusic.SetEndingCue(DeliveryMusic.EndingCue.Reveal);
         view.Subtitle("",0);
         frogOutward = DeliveryRoute.CsieOutward;
         frogGround = Ground(DeliveryRoute.CsieEntrance + frogOutward*1.10f);
@@ -91,23 +92,23 @@ public sealed partial class DeliveryStory
         SetEndingBeat(EndingBeat.Aftermath);
         view.Say("FrogReveal", new Line[]
         {
-            new("收件人已抵達","資工某"),
             new("主角","你就是那個叫我維持最佳配送速度的？"),
             new("奶蛙","呱。", () => PlayEndingSound("FrogEnding/Croak",.65f)),
-            new("手機自動傳訊","您好，餐點放門口就好。"),
-            new("主角","……你就站在這裡欸。")
+            new("手機自動傳訊","您好，餐點放門口就好"),
+            new("主角","……你就站在這裡欸")
         }, ShowFakeFight);
     }
 
     void ShowFakeFight()
     {
+        DeliveryMusic.SetEndingCue(DeliveryMusic.EndingCue.Silence);
         SetEndingBeat(EndingBeat.FakeFight);
         fakeFightTitle = view.Block(view.Root,"最終對手",new(.5f,.9f),Vector2.zero,new(630,94),
             new Color(.11f,.064f,.105f,.96f)).rectTransform;
         view.Block(fakeFightTitle,"下緣",new(.5f,0),new(0,2),new(630,4),Gold);
         var intro = view.Label(fakeFightTitle,"對手名稱",Center,Vector2.zero,new(598,84),48,Paper);
         intro.alignment = TMPro.TextAlignmentOptions.Center;
-        intro.text = "最終對手　資工某";
+        intro.text = "最終對手　中正奶蛙";
         PlayEndingSound("BossAudio/Delivery1",.34f);
     }
 
@@ -118,7 +119,7 @@ public sealed partial class DeliveryStory
         PlayEndingSound("FrogEnding/Stomach",.65f);
         frog.ShowMeal();
         SetEndingBeat(EndingBeat.Feed);
-        view.Say("FrogFeed",new Line[] { new("奶蛙","（肚子叫了一聲。）") },FeedFrog,"把豬排給牠");
+        view.Say("FrogFeed",new Line[] { new("奶蛙","（肚子叫了一聲。）") },FeedFrog,"把豬排給他");
     }
 
     void FeedFrog()
@@ -130,12 +131,13 @@ public sealed partial class DeliveryStory
 
     void ShowPriceUpdate()
     {
+        DeliveryMusic.SetEndingCue(DeliveryMusic.EndingCue.Aftermath);
         SetEndingBeat(EndingBeat.Aftermath);
         view.Say("FrogPrice",new Line[]
         {
-            new(FrogSpeaker,"哈哈哈哈！"),
+            new(FrogSpeaker,"哈哈哈哈哈哈！"),
             new("主角","所以你自己漲價、自己下單，還催我？"),
-            new("a咖菜單更新","<color=#FFC059>120 元黃金炸豬排回歸</color>\n價格調降"),
+            new("a咖菜單更新","<color=#FFC059>120 元黃金炸豬排回歸、價格調降！</color>"),
             new("主角","你先按確認收餐。")
         },ShowNextOrder,"完成配送");
     }
@@ -144,11 +146,11 @@ public sealed partial class DeliveryStory
     {
         CloseActor();
         ClearFrogEnding();
+        DeliveryMusic.SetEndingCue(DeliveryMusic.EndingCue.Clear);
         view.Say("FrogNextOrder",new Line[]
         {
-            new("外送完成","餐點成功送達資工館。"),
-            new("新訂單","a咖牛排 → 資工館\n備註：剛剛那份笑到掉了。")
-        },() => view.ChapterCard("Credits",new Line("中正交通地獄","製作　期末專案小組"),run.FinishDelivery));
+            new("外送完成","餐點成功送達資工館!")
+        },() => view.ChapterCard("Credits",new Line("","the end"),run.FinishDelivery));
     }
 
     void PlayEndingSound(string resource,float volume)
