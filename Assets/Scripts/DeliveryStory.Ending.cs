@@ -19,6 +19,9 @@ public sealed partial class DeliveryStory
     {
         DeliveryMusic.SetEndingCue(DeliveryMusic.EndingCue.Reveal);
         view.Subtitle("",0);
+        // Hide all traffic, pedestrians, and delivery encounters so no NPC blocks the frog cutscene.
+        if (!hiddenTraffic) hiddenTraffic = TrafficSystem.Instance;
+        if (hiddenTraffic) hiddenTraffic.HideForCutscene();
         frogOutward = DeliveryRoute.CsieOutward;
         frogGround = Ground(DeliveryRoute.CsieEntrance + frogOutward*1.10f);
         frog = new DeliveryFrog(frogGround,Quaternion.LookRotation(frogOutward));

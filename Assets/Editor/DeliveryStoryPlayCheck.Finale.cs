@@ -25,6 +25,28 @@ static partial class DeliveryStoryPlayCheck
 
     static void QueueInteractionInput()
     {
+        if (MobileTest)
+        {
+            var button = GameObject.Find("InteractButton");
+            if (step == 7)
+            {
+                Check(!button, "No touch handoff button outside the delivery zone");
+                return;
+            }
+            Check(button && MobileInput.CanInteract, "Touch interaction is visible in " + run.Phase);
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            var pointer = new UnityEngine.EventSystems.PointerEventData(events)
+            {
+                pointerId = 77, position = button.transform.position
+            };
+            var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+            events.RaycastAll(pointer, hits);
+            Check(hits.Count > 0 && hits[0].gameObject == button, "Interaction wins the UI raycast");
+            var control = button.GetComponent<MobilePointer>();
+            control.OnPointerDown(pointer);
+            control.OnPointerUp(pointer);
+            return;
+        }
         if (mode == "full-keyboard")
         {
             testKeyboard = InputSystem.AddDevice<Keyboard>();
@@ -45,6 +67,8 @@ static partial class DeliveryStoryPlayCheck
             RemoveTestInput();
             Check(run.Phase == DeliveryPhase.Story && Time.timeScale == 0 && !GameProgress.InLevel && !GameProgress.Finished,
                 "Pressing the handoff control at the main doors starts the ending and freezes delivery");
+            Check(!TrafficSystem.Instance || !TrafficSystem.Instance.gameObject.activeSelf,
+                "Traffic and NPCs are hidden during the frog ending");
             var frogRoot = GameObject.Find("奶蛙｜資工某");
             var clips = Resources.LoadAll<AnimationClip>("FrogEnding/FrogPerformer");
             var eat = System.Array.Find(clips,clip => clip.name == "EatPork");
@@ -114,21 +138,22 @@ static partial class DeliveryStoryPlayCheck
         }
         else if (step == 17)
         {
+            if (Read<float>(story, "endingClock") < 1.09f) return;
             Check(cutletBone.position.y > servedCutlet.y + .38f &&
                   GameObject.Find("PorkCutlet") && Time.timeScale == 0,
                 "The authored eating animation lifts the actual cutlet to the frog's mouth");
             ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"frog-bite.png"));
             step = 12;
-            Wait(1.26);
         }
         else if (step == 12)
         {
+            if (Read<object>(story, "endingBeat").ToString() == "Taste") return;
             Check(Read<AudioSource>(story,"endingAudio").clip.name == "Laugh","Feeding starts the original frog laugh");
             step = 13;
-            Wait(1.17);
         }
         else if (step == 13)
         {
+            if (Read<float>(story, "endingClock") < 1.4f) return;
             Check(Quaternion.Angle(frogMotion.rotation,standing)>65 && GameObject.Find("PorkCutlet") == null,
                 "The authored laugh tips the frog onto its back after the cutlet is eaten");
             ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"frog-laugh.png"));

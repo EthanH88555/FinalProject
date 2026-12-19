@@ -17,6 +17,7 @@ public sealed class TreasureCatalogue : MonoBehaviour
     readonly TMP_Text[] names = new TMP_Text[PerPage], descriptions = new TMP_Text[PerPage], levels = new TMP_Text[PerPage];
     TreasureData[] entries;
     TMP_FontAsset font;
+    internal TMP_FontAsset MenuFont => font;
     TMP_SpriteAsset emoji;
     TMP_Text count, pageNumber;
     Button previous, next;
@@ -52,7 +53,7 @@ public sealed class TreasureCatalogue : MonoBehaviour
 
         var dim = gameObject.AddComponent<Image>();
         dim.color = new Color(0.03f, 0.07f, 0.05f, 0.88f);
-        var card = Rect(transform, "Card", Vector2.zero, new Vector2(1200, 880));
+        var card = Rect(transform, "Card", Vector2.zero, new Vector2(1200, MobilePlatform.Active ? 944 : 880));
         Panel(card, Paper);
         Label(card, "Title", "道具一覽", new Vector2(44, -24), new Vector2(800, 80), 48, Green);
         count = Label(card, "Count", $"全部 {TotalCount} 種道具", new Vector2(44, -103), new Vector2(1000, 45), 26, Muted);
@@ -68,7 +69,7 @@ public sealed class TreasureCatalogue : MonoBehaviour
         }
         BackButton = MakeButton(card, "返回", new Vector2(44, -788), new Vector2(216, 60), close);
         previous = MakeButton(card, "上一頁", new Vector2(584, -788), new Vector2(176, 60), () => SetPage(Page - 1));
-        pageNumber = Label(card, "Page", "", new Vector2(780, -794), new Vector2(160, 48), 28, Green);
+        pageNumber = Label(card, "Page", "", new Vector2(780, MobilePlatform.Active ? -826 : -794), new Vector2(160, 48), 28, Green);
         pageNumber.alignment = TextAlignmentOptions.Center;
         next = MakeButton(card, "下一頁", new Vector2(960, -788), new Vector2(196, 60), () => SetPage(Page + 1));
         SetPage(0);
@@ -148,6 +149,7 @@ public sealed class TreasureCatalogue : MonoBehaviour
 
     Button MakeButton(Transform parent, string text, Vector2 position, Vector2 size, UnityAction action)
     {
+        if (MobilePlatform.Active) size.y = 124;
         var rt = Rect(parent, text, position, size, true);
         var image = Panel(rt, new Color32(221, 232, 224, 255));
         var button = rt.gameObject.AddComponent<Button>();

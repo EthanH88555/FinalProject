@@ -106,7 +106,7 @@ public static partial class CsieFacadeBuilder
     const int PipeEvery = 3;
 
     const int SubTrim = 0, SubFrame = 1, SubAcCasing = 2, SubAcFront = 3, SubPipe = 4, SubGlass = 5, SubCurtain = 6,
-              SubBrick = 7, SubBand = 8, SubPlaque = 9, SubBoard = 10, SubPaper = 11, SubPoster = 12, SubRose = 13, SubEnamel = 14, SubCount = 15;
+              SubBrick = 7, SubBand = 8, SubPlaque = 9, SubBoard = 10, SubPaper = 11, SubPoster = 12, SubRose = 13, SubEnamel = 14, SubCrownGlass = 15, SubCount = 16;
 
     [MenuItem("Tools/校園/重建資工館外牆（含場景材質）")]
     static void Menu()
@@ -281,7 +281,7 @@ public static partial class CsieFacadeBuilder
         {
             root.AddComponent<MeshFilter>().sharedMesh = detail;
             var r = root.AddComponent<MeshRenderer>();
-            r.sharedMaterials = new[] { mTrim, mFrame, mAcCasing, mAcFront, mPipe, mGlass, mCurtain, mBrick, mBand, mPlaque, mBoard, mPaper, mPoster, mRose, mEnamel };
+            r.sharedMaterials = new[] { mTrim, mFrame, mAcCasing, mAcFront, mPipe, mGlass, mCurtain, mBrick, mBand, mPlaque, mBoard, mPaper, mPoster, mRose, mEnamel, mCrownGlass };
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             SignText3D(root.transform, road);
             SideDoorColliders(root.transform, road);
@@ -965,6 +965,10 @@ public static partial class CsieFacadeBuilder
             g.SetFloat("_EnvironmentReflections", 0f);
             g.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
         }
+        // Sky-reflective blue-slate glass for the top diamond crown skylight (keeps environment reflections on).
+        mCrownGlass = Mat("CsieCrownGlass", new Color(.14f, .28f, .42f), .94f, null, .18f);
+        mCrownGlass.SetFloat("_EnvironmentReflections", 1f);
+        mCrownGlass.DisableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
         mAcCasing = Mat("CsieAcCasing", new Color(.86f, .86f, .83f), .35f);
         mAcFront = Mat("CsieAcFront", Color.white, .3f, acFace);
         mTrim = Mat("CsieTrim", new Color(.6f, .6f, .58f), .12f);

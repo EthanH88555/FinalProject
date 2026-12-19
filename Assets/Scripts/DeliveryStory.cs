@@ -7,7 +7,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
     DeliveryRun run;
     DeliveryStoryView view;
     public static bool Interact => Keyboard.current?.eKey.wasPressedThisFrame == true ||
-        Gamepad.current?.buttonSouth.wasPressedThisFrame == true;
+        Gamepad.current?.buttonSouth.wasPressedThisFrame == true || MobileInput.InteractPressed;
     internal static readonly Vector2 Center = new(.5f,.5f);
 
     public void Initialize(DeliveryRun owner)

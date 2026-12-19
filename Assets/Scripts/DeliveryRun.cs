@@ -61,6 +61,7 @@ public sealed class DeliveryRun : MonoBehaviour
     public TreasureData Reward { get; private set; }
     public DeliveryFailure Failure { get; private set; }
     public event Action<int> Damaged;
+    public event Action<HitResult> Protected;
 
     MotorcycleController motorcycle;
     float countdownElapsed;
@@ -232,7 +233,8 @@ public sealed class DeliveryRun : MonoBehaviour
         HitResult result = PlayerStats.TakeHit(kind, impact.MealsLost);
         // Even a shield or a treasure effect that blocks this contact protects against a second overlapping collider.
         invulnerableUntil = Time.time + DeliveryRules.HitGraceSeconds;
-        if (result == HitResult.Bounced && actor)
+        bool pushAside = result is HitResult.Bounced or HitResult.Shielded or HitResult.Guarded or HitResult.Invincible;
+        if (pushAside && actor)
         {
             if (actor.TryGetComponent<DeliveryEventActor>(out var special))
                 special.YieldFrom(transform.position, 3);
@@ -240,7 +242,13 @@ public sealed class DeliveryRun : MonoBehaviour
                 TrafficSystem.Instance.BounceFromPlayer(actor);
         }
         if (result != HitResult.Dodged && result != HitResult.Bounced && result != HitResult.PassedThrough) React();
-        if (result != HitResult.Damaged) return;
+        if (result != HitResult.Damaged)
+        {
+            if (result is HitResult.Bounced or HitResult.Shielded or HitResult.Guarded)
+                motorcycle.PlayDeliveryProtectFeedback();
+            Protected?.Invoke(result);
+            return;
+        }
 
         int actualLoss = Mathf.Max(0, before - PlayerStats.Deliveries);
         if (actualLoss > 0) Damaged?.Invoke(actualLoss);
@@ -364,7 +372,7 @@ public sealed class DeliveryRun : MonoBehaviour
 
     void UpdateCountdown()
     {
-        countdownElapsed += Time.unscaledDeltaTime;
+        countdownElapsed += Mathf.Min(Time.unscaledDeltaTime, .1f);
         if (countdownElapsed < 1f) CountdownText = "3";
         else if (countdownElapsed < 2f) CountdownText = "2";
         else if (countdownElapsed < 3f) CountdownText = "1";

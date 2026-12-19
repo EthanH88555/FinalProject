@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>{{{ PRODUCT_NAME }}}</title>
+<style>
+* { box-sizing:border-box }
+html,body { margin:0; width:100%; height:100%; background:#122f26; overflow:hidden; overscroll-behavior:none; touch-action:none }
+body { color:#fff9ed; font:bold 18px system-ui,sans-serif; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+main { position:fixed; inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px) }
+canvas { width:100%; height:100%; display:block; touch-action:none; outline:none }
+section { position:fixed; inset:0; display:grid; place-content:center; text-align:center; background:#122f26; gap:1em }
+progress { accent-color:#ffcb68; width:60vw; height:8px }
+[hidden],#rotate { display:none }
+@media (orientation:portrait) { .mobile #rotate { display:grid } }
+</style>
+</head>
+<body>
+<main><canvas id="unity-canvas" tabindex="0"></canvas></main>
+<section id="loading"><span>載入中</span><progress max="1" value="0"></progress></section>
+<section id="rotate">請將手機轉為橫向</section>
+<script src="Build/{{{ LOADER_FILENAME }}}"></script>
+<script>
+const canvas = document.querySelector('canvas');
+const loading = document.querySelector('#loading');
+const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+document.body.classList.toggle('mobile',phone);
+canvas.addEventListener('pointerdown', () => canvas.focus({preventScroll:true}), true);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+if (phone) {
+  for (const type of ['gesturestart','gesturechange','touchmove'])
+    document.addEventListener(type, e => e.preventDefault(), {passive:false});
+}
+const config = {
+#if PROGRESSIVE_ASSET_LOADING
+  primaryDataUrls: {{{ JSON.stringify(PRIMARY_DATA_FILES) }}},
+  secondaryDataUrls: {{{ JSON.stringify(SECONDARY_DATA_FILES) }}},
+#else
+  dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+#endif
+  frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+  codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+#if SYMBOLS_FILENAME
+  symbolsUrl: 'Build/{{{ SYMBOLS_FILENAME }}}',
+#endif
+  streamingAssetsUrl: 'StreamingAssets',
+  companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+  productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+  productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}}
+};
+if (phone) config.devicePixelRatio = Math.min(devicePixelRatio,1.5,1440/Math.max(innerWidth,innerHeight));
+createUnityInstance(canvas,config,p => loading.querySelector('progress').value = p).then(game => {
+  loading.hidden = true;
+  if (!phone) return;
+  const suspend = () => game.SendMessage('MobileInput','BrowserInterrupted','');
+  window.addEventListener('blur',suspend);
+  window.addEventListener('pagehide',suspend);
+  document.addEventListener('visibilitychange',() => { if(document.hidden) suspend(); });
+  matchMedia('(orientation:portrait)').addEventListener('change', e => { if(e.matches) suspend(); });
+  canvas.addEventListener('touchcancel',() => game.SendMessage('MobileInput','BrowserCancel',''));
+}).catch(error => {
+  loading.textContent = '載入失敗，請重新整理頁面。';
+  console.error(error);
+});
+</script>
+</body>
+</html>

@@ -11,7 +11,7 @@ public static class MenuInput
     {
         var kb = Keyboard.current;
         var gp = Gamepad.current;
-        return (kb != null && kb.escapeKey.wasPressedThisFrame) || (gp != null && gp.buttonEast.wasPressedThisFrame);
+        return MobileInput.BackPressed || (kb != null && kb.escapeKey.wasPressedThisFrame) || (gp != null && gp.buttonEast.wasPressedThisFrame);
     }
 
     /// <summary>Esc or gamepad Start: open / close the pause menu.</summary>

@@ -63,6 +63,9 @@ public class PauseMenu : MonoBehaviour
     {
         MenuInput.EnsureEventSystem();
         catalogue = TreasureCatalogue.Create(this, pausePage, ShowTreasures, ShowPause);
+        MobileControlHints.Adapt(GetComponentInParent<Canvas>(), controlsPage, settingsPage, catalogue.MenuFont);
+        if (MobilePlatform.Active) MobileInput.Register(this);
+        MobileControls.Install(this, catalogue.MenuFont);
         SetPaused(false);
         if (overlay != null) overlay.SetActive(false);
     }
@@ -88,8 +91,8 @@ public class PauseMenu : MonoBehaviour
         else
         {
             bool expectsLock = !DeliveryRun.Instance || DeliveryRun.Instance.WantsCursorLock;
-            bool lostLock = expectsLock && wasLocked && Cursor.lockState != CursorLockMode.Locked;
-            if (MenuInput.PausePressed() || lostLock) Pause();
+            bool lostLock = !MobilePlatform.Active && expectsLock && wasLocked && Cursor.lockState != CursorLockMode.Locked;
+            if (MobileInput.PausePressed || MenuInput.PausePressed() || lostLock) Pause();
         }
         wasLocked = Cursor.lockState == CursorLockMode.Locked;
     }
@@ -99,10 +102,13 @@ public class PauseMenu : MonoBehaviour
         if (!focused && !IsPaused && wasLocked) Pause();
     }
 
+    public static bool CanPause => !IsPaused && (!DeliveryRun.Instance ||
+        DeliveryRun.Instance.Phase is DeliveryPhase.Playing or DeliveryPhase.Countdown or
+            DeliveryPhase.FinalWalk or DeliveryPhase.GateIntro || DeliveryRun.Instance.UsesStoryScreen);
+
     public void Pause()
     {
-        if (IsPaused || (DeliveryRun.Instance && !DeliveryRun.Instance.Running && !DeliveryRun.Instance.RidingToStory && !DeliveryRun.Instance.UsesStoryScreen &&
-            DeliveryRun.Instance.Phase != DeliveryPhase.GateIntro)) return;
+        if (!CanPause) return;
         pausedFrame = Time.frameCount;
         SetPaused(true);
         CursorLock.Set(false); // also puts the cursor back where it was before riding
@@ -150,6 +156,7 @@ public class PauseMenu : MonoBehaviour
 
     static void SetPaused(bool paused)
     {
+        if (MobilePlatform.Active) MobileInput.ResetInput();
         IsPaused = paused;
         AudioListener.pause = paused;
         DeliveryRun.RefreshGameplayTimeScale();

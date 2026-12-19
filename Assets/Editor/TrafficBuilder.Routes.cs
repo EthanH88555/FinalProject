@@ -94,11 +94,13 @@ public static partial class TrafficBuilder
             bool arm = a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f;
             left[i] = arm ? Mathf.Lerp(shift[i] - (ArmBikeShift - ArmDividerLat), 5.8f - 2.27f, EngineeringBlend(b))
                           : TrafficNetwork.NoBikeLeft;
-            if (a>=229f && a<=TurnA+.1f)
+            if (a >= 30f && a <= TurnA + .1f)
             {
-                float limit = Mathf.Lerp(7.6f, CampusAvenueBuilder.TrackEdge, CampusAvenueBuilder.BridgeSplitProgress(a,b>0));
-                left[i]=limit-Mathf.Abs(b);
-                any=true;
+                // Keep bicycles inside the dedicated cycle lane from the gate entrance, across the bridge (|b| >= 7.5 m),
+                // and along the post-bridge divider up to the crossroad.
+                float limit = a < 229f ? 7.5f : Mathf.Lerp(7.6f, CampusAvenueBuilder.TrackEdge, CampusAvenueBuilder.BridgeSplitProgress(a, b > 0));
+                left[i] = limit - Mathf.Abs(b);
+                any = true;
             }
             any |= arm;
         }
@@ -108,18 +110,30 @@ public static partial class TrafficBuilder
     static float[] CampusBikeShift(TrafficNetwork.Segment sg)
     {
         var sh = new float[sg.p.Length];
+        // Continuous bicycle offset across both crossroad turns so bicycles follow a smooth concentric arc
+        // inside the corner asphalt straight from the avenue cycle track into the arm slow lane (and back),
+        // without cutting across the car lane.
+        float aveB = sg.name == "圓環_進校園" ? AvenueB : AvenueInnerB;
+        float aveShiftAtTurn = Mathf.Max(0f, CampusCycleTrack(TurnA, sg.name == "圓環_進校園") - aveB - BikeLat);
         for (int i = 0; i < sh.Length; i++)
         {
             var q = sg.p[i];
             float b = q.x * Cos - (q.z - 150f) * Sin, a = q.x * Sin + (q.z - 150f) * Cos - RingZ;
-            if (a > TurnA + 2f && Mathf.Abs(b) > TurnB - 3f)
+            if (a > TurnA)
             {
-                sh[i] = Mathf.Lerp(ArmBikeShift, 4.65f, EngineeringBlend(b)) * Mathf.InverseLerp(ArmBikeB0, ArmBikeB1, Mathf.Abs(b));
+                float absB = Mathf.Abs(b);
+                if (absB >= TurnB)
+                    sh[i] = Mathf.Lerp(ArmBikeShift, 4.65f, EngineeringBlend(b));
+                else
+                {
+                    float u = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(aveB, TurnB, absB));
+                    sh[i] = Mathf.Lerp(aveShiftAtTurn, ArmBikeShift, u);
+                }
                 continue;
             }
-            float w = Mathf.Min(Mathf.InverseLerp(24f,34f,a), Mathf.InverseLerp(333f,TurnA,a));
+            float w = Mathf.InverseLerp(24f, 34f, a);
             if (w <= 0f) continue;
-            float target=CampusCycleTrack(a,b>0);
+            float target = CampusCycleTrack(a, b > 0);
             sh[i] = w * Mathf.Max(0f, target - Mathf.Abs(b) - BikeLat);
         }
         return sh;
@@ -154,6 +168,10 @@ public static partial class TrafficBuilder
         Curve(V3(DW(-AvenueB, RingZ + 20f)), V3(-DaxueNorth), V3(RingPoint(140f)), V3(RingTangent(140f)), Turn.Right),
         RingArc(140f, 235f),
         Curve(V3(RingPoint(235f)), V3(RingTangent(235f)), V3(DW(-3f, 23f)), V3(-DaxueNorth), Turn.Right));
+
+    // Westbound half of the campus crossroad's west arm (opposite to CampusOutPath's eastbound entry).
+    static List<Vector3> CampusWestArmOutboundPath() =>
+        Line(DW(-22f, RingZ + 343f), DW(-151f, RingZ + 343f), 4f);
 
     // where the NPCs should be thickest: the shop street coming out of the roundabout (神農路 from 大學路 down to the
     // origin) and the roundabout / campus gate itself. Spawning, route choice and pedestrians' way choice use it.
@@ -292,30 +310,35 @@ public static partial class TrafficBuilder
         lines.Add(new PedLine { A = DW(-281f, SouthWalk), B = lCorner, HalfWidth = .55f, Shops = new Vector2(-Sin, -Cos) });
         lines.Add(new PedLine { A = lCorner, B = new Vector2(YunongWalkX, 86.5f), HalfWidth = .55f, Shops = new Vector2(-1f, 0f) });
 
-        // Free rides also populate the quieter sidewalks. Keep each run on one side
-        // of the street, ending before the junction rather than crossing live traffic.
-        void Walk(Vector2 a, Vector2 b, float width = .4f) =>
-            lines.Add(new PedLine { A = a, B = b, HalfWidth = width, FreeOnly = true });
+        // Free rides also populate the quieter stretches of 大學路.
+        void Walk(Vector2 a, Vector2 b, float width = .4f, bool freeOnly = true) =>
+            lines.Add(new PedLine { A = a, B = b, HalfWidth = width, FreeOnly = freeOnly });
         Walk(DW(-153, SouthWalk), DW(-70, SouthWalk));
         Walk(DW(-269, NorthWalk), DW(-70, NorthWalk));
         Walk(DW(70, SouthWalk), DW(163, SouthWalk));
         Walk(DW(70, NorthWalk), DW(190, NorthWalk));
 
+        // Campus sidewalks (active in both delivery mode and free ride): bridge pavement, activity centre,
+        // east/west arms, brick promenade, and engineering / CSIE walkways.
         Vector2 Campus(float b, float a) => DW(b, RingZ + a);
         foreach (int side in new[] { -1, 1 })
         {
-            // Bridge pavement, activity centre, east/west arms and the brick promenade.
             // Keep the walking line between the 12.7 m kerb and lamp bases at 13.8 m.
             // The lake boundary cuts diagonally into the pavement on the north ramp.
-            Walk(Campus(side*13.13f, 79), Campus(side*13.13f, 202), .12f);
-            Walk(Campus(side*13.13f, 210), Campus(side*13.13f, 323), .12f);
-            Walk(Campus(side*23, 329), Campus(side*105, 329));
-            Walk(Campus(side*23, 353), Campus(side*105, 353));
-            Walk(Campus(side*4, 365), Campus(side*4, 450), .8f);
+            Walk(Campus(side*13.13f, 79), Campus(side*13.13f, 202), .12f, false);
+            Walk(Campus(side*13.13f, 210), Campus(side*13.13f, 323), .12f, false);
+            Walk(Campus(side*23, 329), Campus(side*105, 329), .4f, false);
+            Walk(Campus(side*23, 353), Campus(side*105, 353), .4f, false);
+            Walk(Campus(side*4, 365), Campus(side*4, 450), .8f, false);
         }
-        // engBuilding local origin is b=137.5, a=341. Walk behind the tree pits.
+        // engBuilding local origin is b=137.5, a=341. Walk behind the tree pits on the north and east roads.
         Vector2 Eng(float x, float z) => Campus(137.5f + x, 341 + z);
-        Walk(Eng(8.5f,304.5f), Eng(101.5f,304.5f));
-        Walk(Eng(109.4f,310), Eng(109.4f,374));
+        Walk(Eng(8.5f,304.5f), Eng(101.5f,304.5f), .4f, false);
+        Walk(Eng(109.4f,310), Eng(109.4f,374), .4f, false);
+        Walk(Eng(110.2f,65f), Eng(110.2f,168f), .4f, false);
+        Walk(Eng(110.2f,190f), Eng(110.2f,285f), .4f, false);
+        Walk(Eng(131.5f,65f), Eng(131.5f,168f), .4f, false);
+        Walk(Eng(131.5f,190f), Eng(131.5f,285f), .4f, false);
+        Walk(Eng(131.5f,305f), Eng(131.5f,374f), .4f, false);
     }
 }

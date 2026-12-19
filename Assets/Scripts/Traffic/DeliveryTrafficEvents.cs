@@ -23,6 +23,7 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
         PedestrianFromMedian,
         PedestrianGroup,
         HighSpeedEBike,
+        OncomingScooter,
         SlowBicyclePack,
     }
 
@@ -30,7 +31,9 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
     {
         public EventKind kind;
         public float routeDistance;
+        public float baseDistance;
         public float chance;
+        public bool dynamicSlot;
         public bool armed;
         public float readyAt;
 
@@ -94,6 +97,7 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
                 if (!item.armed)
                 {
                     if (distance < DeliveryRules.EncounterRearmMetres || Time.time < item.readyAt) continue;
+                    RearmDynamic(item);
                     item.armed = true;
                 }
                 // A late approach or another encounter must never force a point-blank spawn.
@@ -142,6 +146,66 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
     {
         // Slots, chances and positions are in DeliveryRules. Shennong slots are junction centres given as a z on the
         // route's lane (x 7), projected onto the route here.
+        if (level == 1)
+        {
+            // Non-fixed, repeatable Shennong Rd encounters rolled fresh each run.
+            float z = DeliveryRules.Stage1DynamicStartZ + Range(0f, 12f);
+            while (z <= DeliveryRules.Stage1DynamicEndZ)
+            {
+                bool inCrossroad = z >= 73f && z <= 91f;
+                var pool = inCrossroad ? DeliveryRules.Stage1CrossroadKinds : DeliveryRules.Stage1DynamicKinds;
+                var kind = pool[random.Next(pool.Length)];
+                // Repeats are welcome; just avoid three identical encounters in a row.
+                int n = schedule.Count;
+                if (n >= 2 && schedule[n - 1].kind == kind && schedule[n - 2].kind == kind)
+                    kind = pool[(Array.IndexOf(pool, kind) + 1 + random.Next(pool.Length - 1)) % pool.Length];
+                float placeZ = inCrossroad && kind == EventKind.UnsignalledTurn ? DeliveryRules.GateCrossroadZ : z;
+                float metres = DeliveryRoute.Project(new Vector3(7f, 0f, placeZ), out _);
+                schedule.Add(new ScheduledEvent
+                {
+                    kind = kind,
+                    routeDistance = metres,
+                    baseDistance = metres,
+                    chance = DeliveryRules.Stage1DynamicChance,
+                    dynamicSlot = true,
+                    armed = true
+                });
+                z += Range(DeliveryRules.Stage1StepMin, DeliveryRules.Stage1StepMax);
+            }
+        }
+        else if (level == 2)
+        {
+            // Campus avenue (圓環 → 活動中心): repeatable oncoming scooters, pedestrian groups and high-speed e-bikes.
+            float d = DeliveryRules.Stage2StartMetres + Range(0f, 10f);
+            int scooterCount = 0;
+            int firstDynamic = schedule.Count;
+            while (d <= DeliveryRules.Stage2EndMetres)
+            {
+                var pool = DeliveryRules.Stage2DynamicKinds;
+                var kind = pool[random.Next(pool.Length)];
+                if (kind == EventKind.OncomingScooter) scooterCount++;
+                schedule.Add(new ScheduledEvent
+                {
+                    kind = kind,
+                    routeDistance = d,
+                    baseDistance = d,
+                    chance = DeliveryRules.Stage2DynamicChance,
+                    dynamicSlot = true,
+                    armed = true
+                });
+                d += Range(DeliveryRules.Stage2StepMin, DeliveryRules.Stage2StepMax);
+            }
+            // Guarantee at least two oncoming motorcycle slots in stage 2 so the repeat is felt in normal runs.
+            int added = schedule.Count - firstDynamic;
+            for (int tries = 0; scooterCount < 2 && added > 0 && tries < 12; tries++)
+            {
+                var slot = schedule[firstDynamic + random.Next(added)];
+                if (slot.kind == EventKind.OncomingScooter) continue;
+                slot.kind = EventKind.OncomingScooter;
+                scooterCount++;
+            }
+        }
+
         var slots = DeliveryRules.EncountersFor(level);
         for (int i = 0; i < slots.Count; i++)
         {
@@ -154,10 +218,32 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
             var kind = slot.Kind;
             if (kind == EventKind.SuddenRightVehicle || kind == EventKind.UnsignalledTurn)
                 kind = random.Next(2) == 0 ? EventKind.SuddenRightVehicle : EventKind.UnsignalledTurn;
-            schedule.Add(new ScheduledEvent {kind = kind, routeDistance = metres, chance = slot.Chance, armed = true});
+            schedule.Add(new ScheduledEvent {kind = kind, routeDistance = metres, baseDistance = metres, chance = slot.Chance, armed = true});
         }
         if (level == 1)
             parkNorth = TrafficSystem.Instance.SignalNear(new Vector3(0,0,DeliveryRules.RedLightJunctionZ));
+    }
+
+    void RearmDynamic(ScheduledEvent item)
+    {
+        if (!item.dynamicSlot) return;
+        if (scheduledLevel == 1)
+        {
+            float z = Mathf.Clamp(RouteAt(DeliveryRoute.Points, item.baseDistance, out _).z + Range(-8f, 8f),
+                DeliveryRules.Stage1DynamicStartZ, DeliveryRules.Stage1DynamicEndZ);
+            bool inCrossroad = z >= 73f && z <= 91f;
+            var pool = inCrossroad ? DeliveryRules.Stage1CrossroadKinds : DeliveryRules.Stage1DynamicKinds;
+            item.kind = pool[random.Next(pool.Length)];
+            float placeZ = inCrossroad && item.kind == EventKind.UnsignalledTurn ? DeliveryRules.GateCrossroadZ : z;
+            item.routeDistance = DeliveryRoute.Project(new Vector3(7f, 0f, placeZ), out _);
+        }
+        else if (scheduledLevel == 2)
+        {
+            var pool = DeliveryRules.Stage2DynamicKinds;
+            item.kind = pool[random.Next(pool.Length)];
+            item.routeDistance = Mathf.Clamp(item.baseDistance + Range(-8f, 8f),
+                DeliveryRules.Stage2StartMetres, DeliveryRules.Stage2EndMetres);
+        }
     }
 
     void SpawnEncounter(ScheduledEvent item)
@@ -173,7 +259,7 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
         switch (item.kind)
         {
             case EventKind.OncomingEBike:
-                SpawnOncomingEBike(root.transform, anchor, forward, right, 35f);
+                SpawnOncomingEBike(root.transform, anchor, forward, right, 35f, onShennong: scheduledLevel == 1);
                 break;
             case EventKind.SuddenRightVehicle:
                 SpawnSuddenRight(root.transform, anchor, forward, right);
@@ -194,22 +280,51 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
                 SpawnPedestrianGroup(root.transform, anchor, forward, right);
                 break;
             case EventKind.HighSpeedEBike:
-                SpawnOncomingEBike(root.transform, anchor, forward, right, 50f);
+                SpawnOncomingEBike(root.transform, anchor, forward, right, 50f, onShennong: false);
+                break;
+            case EventKind.OncomingScooter:
+                SpawnOncomingScooter(root.transform, anchor, forward, right);
                 break;
             case EventKind.SlowBicyclePack:
-                SpawnSlowBicyclePack(root.transform, anchor, forward, right, item.routeDistance >= 300f);
+                // Every stage-3 pack sits beside a planted divider or kerb (avenue north of 活動中心, east arm, engineering road).
+                SpawnSlowBicyclePack(root.transform, anchor, forward, right, dividedRoad: true);
                 break;
         }
     }
 
-    void SpawnOncomingEBike(Transform parent, Vector3 anchor, Vector3 forward, Vector3 right, float kmh)
+    void SpawnOncomingEBike(Transform parent, Vector3 anchor, Vector3 forward, Vector3 right, float kmh, bool onShennong)
     {
         TrafficVehicle prefab = FindVehicle(v => v.bicycle && v.electric);
         if (!prefab) return;
-        Vector3 start = anchor + forward * 30f + right * 7.5f;
-        Vector3 merge = anchor + forward * 12f + right * 1.8f;
-        Vector3 end = anchor - forward * 45f + right * 1.8f;
+        // On Shennong Rd keep the e-bike on the asphalt/shoulder instead of spawning deep in the sidewalk/storefronts.
+        float startRight = onShennong ? 2.2f : 7.5f;
+        float laneRight = onShennong ? .6f : 1.8f;
+        Vector3 start = anchor + forward * 30f + right * startRight;
+        Vector3 merge = anchor + forward * 12f + right * laneRight;
+        Vector3 end = anchor - forward * 45f + right * laneRight;
         SpawnVehicle(parent, prefab, new[] { start, merge, end }, kmh / 3.6f);
+    }
+
+    void SpawnOncomingScooter(Transform parent, Vector3 anchor, Vector3 forward, Vector3 right)
+    {
+        TrafficVehicle[] choices = FindVehicles(v => v.scooter);
+        if (choices.Length == 0) return;
+        TrafficVehicle prefab = choices[random.Next(choices.Length)];
+        float halfLen = prefab.length * .5f, halfW = prefab.width * .5f;
+        float speed = Range(42f, 52f) / 3.6f;
+        // Stay inside the 7.5 m northbound campus carriageway (route centre b 3.75, ±1.8 m clears both centreline and kerb/railing).
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            float lane = Range(-1.8f, 1.8f);
+            Vector3 start = anchor + forward * 38f + right * lane;
+            if ((TrafficSystem.Instance && TrafficSystem.Instance.TrafficVehicleOverlaps(start, -forward, halfLen, halfW, .6f))
+                || DeliveryEventActor.VehicleOverlaps(start, -forward, halfLen, halfW, .6f)) continue;
+            float midLane = Mathf.Clamp(lane + Range(-.45f, .45f), -1.9f, 1.9f);
+            Vector3 mid = anchor + forward * 12f + right * midLane;
+            Vector3 end = anchor - forward * 45f + right * midLane;
+            SpawnVehicle(parent, prefab, new[] { start, mid, end }, speed);
+            return;
+        }
     }
 
     void SpawnSuddenRight(Transform parent, Vector3 anchor, Vector3 forward, Vector3 right)
@@ -220,7 +335,9 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
         Vector3 start = anchor - forward * 12f - right * 4f;
         Vector3 approach = anchor - forward * 4f - right * 4f;
         Vector3 turn = anchor + right * 1.5f;
-        Vector3 end = anchor + forward * 5f + right * 7f;
+        // At junctions turn into the cross street; mid-block pull over along the roadside shoulder instead of clipping into shops.
+        bool atJunction = Mathf.Abs(anchor.z) < 8f || Mathf.Abs(anchor.z - DeliveryRules.GateCrossroadZ) < 10f;
+        Vector3 end = atJunction ? anchor + forward * 5f + right * 7f : anchor + forward * 14f + right * 2.2f;
         SpawnVehicle(parent, prefab, new[] { start, approach, turn, end },
             prefab.bicycle && !prefab.electric ? TrafficVehicle.PedalSpeed : 25f / 3.6f);
     }
@@ -297,12 +414,32 @@ public sealed class DeliveryTrafficEvents : MonoBehaviour
             float trailing = (i / 3) * -2.2f;
             // On the engineering straight, entering from the shoulder would cut through a planted island.
             float entry = dividedRoad ? .45f : 4f;
-            Vector3 start = anchor + forward * (trailing - 3f) + right * (entry + lateral);
-            Vector3 merge = anchor + forward * trailing + right * lateral;
-            Vector3 end = anchor + forward * (25f + trailing) + right * lateral;
-            SpawnVehicle(parent, prefab, new[] { start, merge, end }, TrafficVehicle.PedalSpeed);
+            float halfLen = prefab.length * .5f, halfW = prefab.width * .5f;
+            // never inside traffic already there (工學院東路's lane is busy) or another encounter vehicle: a bicycle whose
+            // place is taken starts a little further on, in front of it (the vehicle behind then brakes for the pack),
+            // and stays out of the pack only when nothing there is free
+            for (int ahead = 0; ahead < PackPlaceTries; ahead++)
+            {
+                float along = trailing + ahead * PackPlaceStep;
+                Vector3 start = anchor + forward * (along - 3f) + right * (entry + lateral);
+                Vector3 merge = anchor + forward * along + right * lateral;
+                Vector3 heading = merge - start;
+                heading.y = 0f;
+                heading.Normalize();
+                if ((TrafficSystem.Instance && TrafficSystem.Instance.TrafficVehicleOverlaps(start, heading, halfLen, halfW, .5f))
+                    || DeliveryEventActor.VehicleOverlaps(start, heading, halfLen, halfW, PackClearance)) continue;
+                Vector3 end = anchor + forward * (25f + along) + right * lateral;
+                SpawnVehicle(parent, prefab, new[] { start, merge, end }, TrafficVehicle.PedalSpeed);
+                break;
+            }
         }
     }
+
+    const int PackPlaceTries = 4;
+    const float PackPlaceStep = 2.5f;   // m further on per try: the three after the first clear a car
+    // room kept from another encounter vehicle: under the pack's own spacing (.9 m across, rows 2.2 m apart, for
+    // 0.6 × 1.75 m bicycles), so one pack's bicycles don't push each other further on
+    const float PackClearance = .2f;
 
     void SpawnVehicle(Transform parent, TrafficVehicle prefab, Vector3[] path, float speed, float linger = 0f)
     {

@@ -48,6 +48,7 @@ public class MainMenu : MonoBehaviour
         CursorLock.Set(false);
         MenuInput.EnsureEventSystem();
         catalogue = TreasureCatalogue.Create(this, mainPage, ShowTreasures, ShowMain);
+        MobileControlHints.Adapt(GetComponentInParent<Canvas>(), controlsPage, settingsPage, catalogue.MenuFont);
         ShowMain();
     }
 

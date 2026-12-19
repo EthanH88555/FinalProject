@@ -5,20 +5,21 @@ using static DeliveryStoryView;
 public sealed partial class DeliveryStory
 {
     GateEntranceCast dialogueCast;
+    TrafficSystem hiddenTraffic;
     Pedestrian actor;
     Camera dialogueCamera, savedCamera;
     Canvas savedMap;
     bool mapVisible;
     Image fade;
     Vector3 walkFrom, walkTo;
-    Vector3 viewFrom, viewForward;   // where the scene is watched from (the rider, or the graduate's corner)
+    Vector3 viewFrom, viewForward;   // where the scene is watched from (the graduate's corner)
     float arrivalTime;
     bool graduateApproaching;
 
     public void BeginGraduate()
     {
         view.Subtitle("",0);
-        OpenGraduate();
+        OpenActor();
         if (!actor) { GraduateDialogue(); return; }
         graduateApproaching = true;
         arrivalTime = 0;
@@ -28,26 +29,30 @@ public sealed partial class DeliveryStory
         fade.raycastTarget = true;
     }
 
-    void OpenGraduate()
+    void OpenActor()
     {
-        var prefab = Resources.Load<GateEntranceCast>("GateEntranceCast");
-        if (!prefab) return;
-        dialogueCast = Instantiate(prefab);
-        dialogueCast.name = "食評研究生劇情演員";
-        dialogueCast.car.gameObject.SetActive(false);
-        dialogueCast.right.gameObject.SetActive(false);
+        dialogueCast = CreateStoryCast();
+        if (!dialogueCast) return;
         actor = dialogueCast.left;
-        // Frame the right-turn corner where the rider just arrived.
-        viewForward = DeliveryRoute.Eastbound;
-        viewFrom = Ground(DeliveryRoute.GraduateStop);
-        Vector3 right = Vector3.Cross(Vector3.up,viewForward);
-        walkTo = Ground(viewFrom + viewForward * 5.8f + right * 1.2f);
-        walkFrom = Ground(DeliveryRoute.GraduateStop + viewForward * 4 + right * 8.5f);
-        actor.transform.SetPositionAndRotation(walkFrom,Quaternion.LookRotation(-viewForward));
+        // Both the rider and the graduate are at the right-turn exit past the activity center.
+        Vector3 direction = DeliveryRoute.Eastbound;
+        Vector3 right = Vector3.Cross(Vector3.up,direction);
+        Vector3 origin = Ground(DeliveryRoute.GraduateStop);
+        viewFrom = origin;
+        viewForward = direction;
+        // Keep the graduate on the flat south sidewalk between the roadside trees (f 3.1 and 11.4), avoiding the
+        // 20 cm kerb drop and parked/frozen traffic in the bike lane.
+        walkTo = Ground(origin + direction * 5.8f + right * 2.75f);
+        walkFrom = Ground(origin + direction * 8.4f + right * 5.1f);
+        actor.transform.SetPositionAndRotation(walkFrom,Quaternion.LookRotation(walkTo - walkFrom));
+        hiddenTraffic = TrafficSystem.Instance;
+        if (hiddenTraffic) hiddenTraffic.HideForCutscene();
         OpenStoryCamera();
         FrameActor(walkFrom);
     }
 
+    // The story camera replaces the rider's view and hides the minimap; CloseActor restores both. The frog ending
+    // (DeliveryStory.Ending) opens it too.
     void OpenStoryCamera()
     {
         savedCamera = GetComponentInChildren<Camera>();
@@ -66,6 +71,17 @@ public sealed partial class DeliveryStory
         }
     }
 
+    GateEntranceCast CreateStoryCast()
+    {
+        var prefab = Resources.Load<GateEntranceCast>("GateEntranceCast");
+        if (!prefab) return null;
+        var cast = Instantiate(prefab);
+        cast.name = "食評研究生劇情演員";
+        cast.car.gameObject.SetActive(false);
+        cast.right.gameObject.SetActive(false);
+        return cast;
+    }
+
     void FrameActor(Vector3 at)
     {
         if (!dialogueCamera) return;
@@ -79,9 +95,11 @@ public sealed partial class DeliveryStory
         float dt = Mathf.Min(Time.unscaledDeltaTime,.06f);
         arrivalTime += dt;
         float u = Mathf.Clamp01((arrivalTime-.24f)/2.2f);
-        Vector3 p = Vector3.Lerp(walkFrom,walkTo,Mathf.SmoothStep(0,1,u));
-        actor.transform.SetPositionAndRotation(p,Quaternion.LookRotation(u < .9f ? walkTo-walkFrom : viewFrom-walkTo));
-        actor.Animate(u < 1 ? 2.2f : 0,dt);
+        Vector3 p = Ground(Vector3.Lerp(walkFrom,walkTo,Mathf.SmoothStep(0,1,u)));
+        Vector3 facing = u < .9f ? walkTo - walkFrom : viewFrom - walkTo;
+        facing.y = 0;
+        actor.transform.SetPositionAndRotation(p,Quaternion.LookRotation(facing.sqrMagnitude > .001f ? facing : -viewForward));
+        actor.Animate(u < 1 ? 1.6f : 0,dt);
         FrameActor(p);
         fade.color = new Color(0,0,0,1-Mathf.Clamp01(arrivalTime/.65f));
         if (u >= 1) GraduateDialogue();
@@ -100,8 +118,8 @@ public sealed partial class DeliveryStory
             new("主角","新老闆是誰？說出來讓大家開心一下"),
             new("美食研究所碩士學生","我怎麼知道@@", () => Pose(-3,15)),
             new("主角內心","你不知道還講得這麼完整？")
-        }, () => view.Choose("","我是外送員，你跟我講幹嘛？","所以你要不要幫我送？", AnswerGraduate),
-        null, EndGraduate);   // 跳過 also bypasses the choice and goes straight into stage 3's countdown
+        }, () => view.Choose("你要怎麼回應？","我是外送員，你跟我講幹嘛？","所以你要不要幫我送？", AnswerGraduate),
+        null, EndGraduate);   // 跳過 beside 下一句 skips the choice and goes straight into stage 3's countdown
     }
 
     void AnswerGraduate(int answer)
@@ -132,6 +150,8 @@ public sealed partial class DeliveryStory
         if (savedCamera) savedCamera.enabled = true;
         if (savedMap) savedMap.enabled = mapVisible;
         if (dialogueCast) Destroy(dialogueCast.gameObject);
+        if (hiddenTraffic) hiddenTraffic.ShowAfterCutscene(transform.position, 30f);
+        hiddenTraffic = null;
         actor = null;
         savedCamera = null;
         savedMap = null;

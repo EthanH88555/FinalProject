@@ -57,6 +57,39 @@
 - 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭、X（西側鍵）喇叭、Start 暫停、B 返回
 - 首頁與暫停選單的「操作說明」表由 `MainMenuBuilder.Controls` 產生，改按鍵時一起改再執行「Tools → 首頁 → 建立首頁與暫停選單」
 
+## 手機瀏覽器與觸控
+
+手機開啟 WebGL 後請橫向遊玩。左拇指推搖桿轉向，右拇指按住油門或煞車，停住後繼續按煞車可倒退。空白處滑動轉頭，點「回正」恢復正前方。兩個踏板同時按住時優先煞車。右上角可暫停，轉直向或切到背景時會放開所有操作，在可暫停階段回來後需點選繼續。
+
+- 到 a咖 門前停穩，點「互動」下車。步行用搖桿移動，靠近櫃檯點「互動」取餐。上下推動搖桿通過取餐挑戰，領取後回機車旁點「互動」上車。
+- 校門過場按住大煞車鍵，接著左右推動搖桿平衡餐點。到資工館側門黃框煞停再點「互動」交餐。結局透過對話按鈕繼續。
+- `MobilePlatform` 判斷 Android、iOS 和 iPadOS，沿用 uGUI 與新 Input System。`MobileInput` 依關卡及校門階段切換介面，每個控制項由 `MobilePointer` 綁定一根手指。轉頭區位於其他 UI 後方。`MobileControlHints` 在執行期套用手機提示，重建既有選單不需要額外的手機場景。
+- 手機版沿用靈敏度滑桿。僅 WebGL 手機在執行期複製 URP 設定（`GameSettings.ApplyMobileQuality`）：關閉 MSAA 與 HDR，主光陰影圖 1024、距離上限 45 m、單層陰影，渲染縮放使長邊約 1280 px；每次載入場景再把相機遠裁切限制在 450 m，並把指數平方霧密度提高到至少 0.0035 來遮住裁切邊緣（桌機維持 1000 m 與原霧）。網頁畫布像素比上限 1.5，依載入時的長邊限制解析度。保留桌機原畫質。
+- Editor 在非 Play 模式勾選「Tools → 手機 → 模擬觸控介面」，再按 Play。單一滑鼠可檢查按鈕與搖桿。測完取消勾選。完整劇情自動測試使用既有 `Library/DeliveryStoryQA/request.txt`，內容為 `full-touch`，需先移走舊的 `result.txt`。保持 Game 視窗有焦點。測試會自動定位並輔助小遊戲，實際觸控需另測。
+- 建置使用 WebGL 的 `PROJECT:Delivery` 樣板，保留 Gzip、Decompression Fallback 及單執行緒。WebGL 和 Standalone 都定義 `APP_UI_EDITOR_ONLY`，避免遊戲未使用的 App UI 套件在執行期搶先啟動 Enhanced Touch。以 Unity 6000.6.8f1 在獨立工作區執行 `-batchmode -projectPath <專案絕對路徑> -buildTarget WebGL -executeMethod MobileWebBuild.Build -quit`。將 `Builds/MobileWeb` 內的 index.html 與 Build 等內容直接壓到 ZIP 根目錄。itch.io 啟用行動裝置支援後另驗嵌入畫面、瀏海安全區、焦點與音訊。
+
 2026/12/19 啟動檢查：本機以 C:/Program Files/Unity 6000.6.8f1/Editor/Unity.exe 開啟 FinalProject 成功。Unity Hub 原本登記在 C:/Program Files/Unity/Hub/Editor/6000.6.8f1 的安裝缺少 UnityPackageManager.exe。EngineAudio 在 OnEnable 初始化音效並重用 AudioSource，避免 Play Mode 重新編譯後來源遺失。第三關新增步行交餐導航，細節與測試見 delivery-story.md。
 
 音效更新：EngineAudio 在 LateUpdate 依過場狀態將所有引擎聲道 mute，避免校門遊戲與研究生對話漏出引擎聲。ThrottleSound 限制每 30 秒播放一次，冷卻使用未縮放時間，持續按住油門不會在冷卻結束自動重播。
+
+## 場景渲染最佳化（效能）
+
+- 「Tools → 效能 → 套用場景最佳化」（`ScenePerformancePass`）作用於目前開啟的場景，只處理啟用中的 MeshRenderer，不碰停用的範本，也略過 `Player`、`PlayerMotorcycle`：① 高度小於 0.15 m 且最低點低於 0.5 m 的扁平物（標線、鋪面）不投射陰影，離地的薄板（橋面、雨棚、椅面）保留陰影；② 場景沒有 LightProbeGroup 與 ReflectionProbe 時，把兩種探針使用都設為 Off。可重複執行，第二次不會有變更。
+- 地圖 Builder（校園大道、神農店家、樹木、交通模型、寶物、資工館外牆與各道路 Builder）會重建 Renderer，把這些屬性還原。重建後再執行一次本工具。工具會寫入主場景，遵守場景協調規則。
+- 2026/12/19 主場景實測：啟用中 MeshRenderer 17,877 個；關閉陰影 1,667 個、關閉 Light Probe 17,877 個、關閉 Reflection Probe 12,872 個。前後渲染比對，路面與車頭像素相同，樹葉差異來自隨時間擺動。
+- 刻意不做靜態合批：會複製網格資料，對手機記憶體不利。未做遮蔽剔除烘焙與圖層剔除距離，所有 Renderer 都在 Default 圖層。
+
+## 手機 WebGL 建置的資產精簡（批次工作區專用）
+
+- 在獨立工作區的 WebGL 批次建置加上 `-slimMeshes`（`MobileWebBuild.Build()` 讀這個旗標），會先執行 `MeshSlimPass.StripInactive`、再執行 `MeshSlimPass.Apply`。兩者在專案本體都會丟例外，只允許 `Application.isBatchMode` 且有該旗標時改動，所以**絕不會**改到專案資產與場景（專案規則：已停用的範本與原始網格保留）。
+- `StripInactive`：移除場景裡「最上層已停用」的物件（主場景約 833 個，保留 36 個：被其他元件參照、名稱受保護、含相機／光源／音源／交通元件者）。它們是舊版範本，不會顯示，但網格仍被打包並在載入時佔記憶體。
+- `Apply`：只處理場景 MeshFilter 用到的 `.asset` 網格；沒有材質使用法線貼圖（`_BumpMap`）就清除 Tangent、清除 UV2，並標成不可讀以免 WebGL 多留一份 CPU 副本。排除：被 MeshCollider 使用的網格（碰撞需要可讀）、咖啡店 `a咖美食_阿梅簡餐`（執行期會切割）、TrafficSystem 的車輛與騎士 prefab（執行期讀頂點）。
+- 指令：`Unity -batchmode -projectPath <工作區絕對路徑> -buildTarget WebGL -executeMethod MobileWebBuild.Build -slimMeshes -quit`。工作區可重用上次建置的 `Library/`（只同步 `Assets`、`ProjectSettings`、`Packages`），第二次建置約 10 分鐘。
+- 花圃 `Flower_Bed_0..3`：改用 66 頂點的低面數球體（原為 515 頂點的內建球體），每個花圃 177,675 → 22,080 頂點，資產 26 MB → 1.7 MB，位置不變（同一個亂數序列）。重建工具：「Tools → 效能 → 重建花圃網格（低面數）」，只重寫這 4 個網格。花圃群組目前在場景中是停用的。
+- 2026/12/19 實測（headless Edge + CDP，WebGL Gzip）：未精簡 data 58.9 MB、建置 66.4 MB、網格 187.9 MB（未壓縮）；精簡後 data 46.9 MB、建置 55.0 MB、網格 97.8 MB。啟動、自由模式、闖關模式前段都無主控台錯誤，靜態景物與未精簡版逐一比對一致。**執行期記憶體未量到可信數字**（整個瀏覽器程序的 RSS 變動 ±100 MB，無法分辨），需手機 Safari／Chrome 實機驗證。
+- 尚未處理：Unity AI 推論套件（`com.unity.ai.inference`）有 482 個檔案、約 9.5 MB 被打進建置，WebGL 不支援 Compute Shader，但可能是 Editor 的 AI 助理相依套件，移除前需確認；`bakeCollisionMeshes` 目前為 0，547 個 MeshCollider 在載入時才烘焙，值得實驗改成 1；貼圖與音訊（`Resources/Music` 為 Decompress On Load）尚未調整。
+- 貼圖格式：WebGL 預設只出貨 DXT（`PlayerSettings` 內部 API 查得 `Formats=[DXTC]`）。iOS Safari 與許多 Android 瀏覽器不支援 DXT，Unity 會在載入時把貼圖展開成未壓縮格式，記憶體與載入時間變大（此行為依 Unity 文件，未在手機實測）。批次建置加 `-astc`（`MobileWebBuild.UseAstcTextures`，用反射呼叫內部 `SetDefaultTextureCompressionFormat`／`SetTextureCompressionFormatsImpl`）可改出 ASTC。**WebGL 只接受單一格式**：要求「ASTC＋DXT」，日誌顯示實際只剩 ASTC。取捨：手機走原生 ASTC；沒有 ASTC 的桌機瀏覽器（多數 Windows NVIDIA／AMD 的 Chrome）會在載入時展開貼圖。2026/12/19 實測（Gzip，已精簡）：DXT 版 data 46.9 MB／建置 55.0 MB，ASTC 版 data 43.5 MB／建置 51.8 MB，貼圖 37.1 → 31.2 MB；headless Edge（Apple 晶片，原生支援 ASTC）開機與自由模式 0 錯誤，畫面與 DXT 版一致。是否採用 ASTC 需手機實測決定。
+- 貼圖與音訊現況：貼圖共約 43 MB（42 張，無可讀貼圖），音訊 17 個約 10 MB（`Resources/Music` 為 22 kHz 單聲道，Decompress On Load）。單看大小改善空間小，未調整。
+- 手機車流降級：`TrafficSystem.Scaled`（`MobileDensity = .5`）在 `MobilePlatform.Active` 時把一般車、校園腳踏車（`StudentCount`）、校內加車、大吃加車、午餐步行者與行人的配置數量減半（桌機不變）。Editor Play＋模擬觸控實測：車輛 265 → 132、午餐步行者 10 → 5，`TrafficSystem.Update` 每次 0.70 → 0.31 ms（Editor Mono，非 WebGL）。行人配置 70 → 35，但場上同時出現的行人兩邊都約 32 個（受生成條件限制），所以畫面上的行人數不變。手機上大吃路上的腳踏車約為桌機的一半（小組 2026/12/11 定的「約 100 台」只適用桌機）。數值集中在 `MobileDensity`，要調整只改這一處。
+- `bakeCollisionMeshes` 實驗（批次旗標 `-bakeCollision`，2026/12/19，`-slimMeshes -astc`）：data 43.5 → 45.7 MB（+2.1 MB），從點擊開始到 HUD 出現桌機 headless Edge 兩版都約 6 秒（各 2 次，無差異），自由模式騎乘正常、0 錯誤。桌機量不出好處；手機上是否縮短載入未量測，因此**不改 ProjectSettings**，預設建置維持不烘焙。要試可在手機上比較兩個 ZIP。
+
