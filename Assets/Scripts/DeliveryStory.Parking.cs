@@ -13,6 +13,7 @@ public sealed partial class DeliveryStory
     readonly RaycastHit[] walkHits = new RaycastHit[16];
     readonly List<GameObject> riderParts = new();
     Camera walkCamera, bikeCamera;
+    MotorcycleController parkingBike;
     internal Transform WalkingView => walkCamera ? walkCamera.transform : null;
     int csieParkFrame;
     internal bool AtCsieDoor => walkCamera &&
@@ -35,8 +36,9 @@ public sealed partial class DeliveryStory
         if (!cafeFrame) return false;
         Vector3 local = cafeFrame.InverseTransformPoint(transform.position);
         float outward = -local.z;
-        return Mathf.Abs(local.x-DoorX) <= StopHalfLength && outward >= StopNear && outward <= StopFar &&
-            Mathf.Abs(GetComponent<MotorcycleController>().SpeedKmh) < StopSpeedKmh;
+        if (Mathf.Abs(local.x-DoorX) > StopHalfLength || outward < StopNear || outward > StopFar) return false;
+        if (!parkingBike) parkingBike = GetComponent<MotorcycleController>();
+        return parkingBike && Mathf.Abs(parkingBike.SpeedKmh) < StopSpeedKmh;
     }
 
     void UpdateCafeStop()

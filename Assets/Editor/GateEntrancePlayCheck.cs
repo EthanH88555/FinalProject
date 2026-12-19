@@ -116,7 +116,7 @@ public static class GateEntrancePlayCheck
                 meals = PlayerStats.Deliveries;
                 Require(GameProgress.Level == 2 && !GameProgress.InLevel && run.Remaining == DeliveryRules.ForStage(2).Seconds && Time.timeScale == 0,
                     "Stage 2 and treasure timers stay stopped during entrance");
-                Require(UnityEngine.Object.FindObjectsByType<GateEntranceCast>(FindObjectsSortMode.None).Length == 1,
+                Require(UnityEngine.Object.FindObjectsByType<GateEntranceCast>().Length == 1,
                     "One independent runtime cast is created");
                 step = 2;
                 return;

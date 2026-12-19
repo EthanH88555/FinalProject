@@ -75,6 +75,9 @@ public sealed class DeliveryHUD : MonoBehaviour
     // look already shown and the order card would never be filled in
     DeliveryPhase? phase;
     int lastMeals = -1, second = -1, lastFrame = -1;
+    int lastDistanceKind = -1, lastDistanceMetres = -1;
+    bool lastHandoffShown;
+    string lastCountdownText;
     float toastLeft, hitLeft, protectLeft, protectFlash;
     RectTransform grace;
     UnityEngine.UI.Image graceRing;
@@ -792,7 +795,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     {
         protectLeft = 0;
         hitLeft = 1;
-        damage.text = $"外送  -{amount}";
+        damage.SetText("外送  -{0}", amount);
     }
 
     void OnProtected(HitResult result)
@@ -842,16 +845,32 @@ public sealed class DeliveryHUD : MonoBehaviour
             Transform walking = run.WalkingView;
             Vector3 offset = DeliveryRoute.PointsFor(run.Phase)[^1] - (walking ? walking.position : run.transform.position);
             offset.y = 0;
-            if (run.CanHandOff) finishDistance.SetText(MobileControlHints.Pick("按 E / A 交餐", "點選互動交餐"));
-            else if (run.AtFinalParking && !run.CanParkAtCsie) finishDistance.SetText("靠邊煞停");
-            else if (run.WalkingToHandoff) finishDistance.SetText("步行  {0:0} m",offset.magnitude);
-            else if (run.RidingToStory) finishDistance.SetText("先取餐  {0:0} m",offset.magnitude);
-            else if (run.Stage == 3) finishDistance.SetText("停車格  {0:0} m",offset.magnitude);
-            else finishDistance.SetText("距終點  {0:0} m",offset.magnitude);
+            int kind = run.CanHandOff ? 0
+                : run.AtFinalParking && !run.CanParkAtCsie ? 1
+                : run.WalkingToHandoff ? 2
+                : run.RidingToStory ? 3
+                : run.Stage == 3 ? 4 : 5;
+            int metres = kind >= 2 ? Mathf.RoundToInt(offset.magnitude) : -1;
+            if (kind != lastDistanceKind || metres != lastDistanceMetres)
+            {
+                lastDistanceKind = kind;
+                lastDistanceMetres = metres;
+                switch (kind)
+                {
+                    case 0: finishDistance.SetText(MobileControlHints.Pick("按 E / A 交餐", "點選互動交餐")); break;
+                    case 1: finishDistance.SetText("靠邊煞停"); break;
+                    case 2: finishDistance.SetText("步行  {0} m", metres); break;
+                    case 3: finishDistance.SetText("先取餐  {0} m", metres); break;
+                    case 4: finishDistance.SetText("停車格  {0} m", metres); break;
+                    default: finishDistance.SetText("距終點  {0} m", metres); break;
+                }
+            }
         }
         bool showHandoff = run.CanHandOff;
         if (handoffPrompt.gameObject.activeSelf != showHandoff) handoffPrompt.gameObject.SetActive(showHandoff);
-        if (showHandoff) handoffLabel.SetText(run.CanHandOff ? MobileControlHints.Pick("按 E 交餐", "點選互動交餐") : MobileControlHints.Pick("煞停後按 E 交餐", "煞停後點選互動交餐"));
+        if (showHandoff && !lastHandoffShown)
+            handoffLabel.SetText(MobileControlHints.Pick("按 E 交餐", "點選互動交餐"));
+        lastHandoffShown = showHandoff;
         if (phase == DeliveryPhase.GateIntro || (run.UsesStoryScreen && !run.RidingToStory)) return;
         if (modal.gameObject.activeSelf)
         {
@@ -862,14 +881,19 @@ public sealed class DeliveryHUD : MonoBehaviour
                  Gamepad.current?.buttonSouth.wasPressedThisFrame == true)) Advance();
             return;
         }
-        if (phase == DeliveryPhase.Countdown) { countdown.text = run.CountdownText; return; }
+        if (phase == DeliveryPhase.Countdown)
+        {
+            string cd = run.CountdownText;
+            if (cd != lastCountdownText) { lastCountdownText = cd; countdown.SetText(cd); }
+            return;
+        }
         if (timePanel.gameObject.activeSelf)
         {
             int now = Mathf.CeilToInt(run.Remaining);
             if (second != now)
             {
                 second = now;
-                clock.text = $"{now/60:00}:{now%60:00}";
+                clock.SetText("{0:00}:{1:00}", (float)(now / 60), (float)(now % 60));
                 clock.color = now<=10 ? Red : Green;
                 refresh = true;
             }

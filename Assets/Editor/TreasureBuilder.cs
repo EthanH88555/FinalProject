@@ -204,7 +204,7 @@ public static class TreasureBuilder
         var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontAssetPath);
         if (!font)
         {
-            font = TMP_FontAsset.CreateFontAsset(src, 64, 8, GlyphRenderMode.SDFAA, 2048, 2048, AtlasPopulationMode.Dynamic, false);
+            font = TMP_FontAsset.CreateFontAsset(src, 56, 6, GlyphRenderMode.SDFAA, 2048, 1024, AtlasPopulationMode.Dynamic, false);
             font.name = "NotoSansTC-Bold-Treasure SDF";
             AssetDatabase.CreateAsset(font, FontAssetPath);
             font.atlasTextures[0].name = font.name + " Atlas";

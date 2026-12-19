@@ -152,6 +152,13 @@ public static class MainMenuBuilder
         ti.mipmapEnabled = false;
         ti.maxTextureSize = 2048;
         ti.textureCompression = TextureImporterCompression.CompressedHQ;
+        var web = ti.GetPlatformTextureSettings("WebGL");
+        web.name = "WebGL";
+        web.overridden = true;
+        web.maxTextureSize = 1024;
+        web.textureCompression = TextureImporterCompression.Compressed;
+        web.format = TextureImporterFormat.Automatic;
+        ti.SetPlatformTextureSettings(web);
         ti.SaveAndReimport();
         photo = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundPath);
     }
@@ -190,7 +197,7 @@ public static class MainMenuBuilder
         font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontAssetPath);
         if (!font)
         {
-            font = TMP_FontAsset.CreateFontAsset(src, 64, 8, GlyphRenderMode.SDFAA, 2048, 2048, AtlasPopulationMode.Dynamic, false);
+            font = TMP_FontAsset.CreateFontAsset(src, 48, 5, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, false);
             font.name = "NotoSansTC-Bold-UI SDF";
             AssetDatabase.CreateAsset(font, FontAssetPath);
             font.atlasTextures[0].name = font.name + " Atlas";
