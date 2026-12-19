@@ -64,10 +64,18 @@
 - 到 a咖 門前停穩，點「互動」下車。步行用搖桿移動，靠近櫃檯點「互動」取餐。上下推動搖桿通過取餐挑戰，領取後回機車旁點「互動」上車。
 - 校門過場按住大煞車鍵，接著左右推動搖桿平衡餐點。到資工館側門黃框煞停再點「互動」交餐。結局透過對話按鈕繼續。
 - `MobilePlatform` 判斷 Android、iOS 和 iPadOS，沿用 uGUI 與新 Input System。`MobileInput` 依關卡及校門階段切換介面，每個控制項由 `MobilePointer` 綁定一根手指。轉頭區位於其他 UI 後方。`MobileControlHints` 在執行期套用手機提示，重建既有選單不需要額外的手機場景。
-- 手機版沿用靈敏度滑桿。僅 WebGL 手機在執行期複製 URP 設定，關閉 MSAA，陰影距離上限 45 m，單層陰影。網頁畫布像素比上限 1.5，依載入時的長邊限制解析度。保留桌機原畫質。
+- 手機版沿用靈敏度滑桿。僅 WebGL 手機在執行期複製 URP 設定（`GameSettings.ApplyMobileQuality`）：關閉 MSAA 與 HDR，主光陰影圖 1024、距離上限 45 m、單層陰影，渲染縮放使長邊約 1280 px；每次載入場景再把相機遠裁切限制在 450 m，並把指數平方霧密度提高到至少 0.0035 來遮住裁切邊緣（桌機維持 1000 m 與原霧）。網頁畫布像素比上限 1.5，依載入時的長邊限制解析度。保留桌機原畫質。
 - Editor 在非 Play 模式勾選「Tools → 手機 → 模擬觸控介面」，再按 Play。單一滑鼠可檢查按鈕與搖桿。測完取消勾選。完整劇情自動測試使用既有 `Library/DeliveryStoryQA/request.txt`，內容為 `full-touch`，需先移走舊的 `result.txt`。保持 Game 視窗有焦點。測試會自動定位並輔助小遊戲，實際觸控需另測。
 - 建置使用 WebGL 的 `PROJECT:Delivery` 樣板，保留 Gzip、Decompression Fallback 及單執行緒。WebGL 和 Standalone 都定義 `APP_UI_EDITOR_ONLY`，避免遊戲未使用的 App UI 套件在執行期搶先啟動 Enhanced Touch。以 Unity 6000.6.8f1 在獨立工作區執行 `-batchmode -projectPath <專案絕對路徑> -buildTarget WebGL -executeMethod MobileWebBuild.Build -quit`。將 `Builds/MobileWeb` 內的 index.html 與 Build 等內容直接壓到 ZIP 根目錄。itch.io 啟用行動裝置支援後另驗嵌入畫面、瀏海安全區、焦點與音訊。
 
 2026/12/19 啟動檢查：本機以 C:/Program Files/Unity 6000.6.8f1/Editor/Unity.exe 開啟 FinalProject 成功。Unity Hub 原本登記在 C:/Program Files/Unity/Hub/Editor/6000.6.8f1 的安裝缺少 UnityPackageManager.exe。EngineAudio 在 OnEnable 初始化音效並重用 AudioSource，避免 Play Mode 重新編譯後來源遺失。第三關新增步行交餐導航，細節與測試見 delivery-story.md。
 
 音效更新：EngineAudio 在 LateUpdate 依過場狀態將所有引擎聲道 mute，避免校門遊戲與研究生對話漏出引擎聲。ThrottleSound 限制每 30 秒播放一次，冷卻使用未縮放時間，持續按住油門不會在冷卻結束自動重播。
+
+## 場景渲染最佳化（效能）
+
+- 「Tools → 效能 → 套用場景最佳化」（`ScenePerformancePass`）作用於目前開啟的場景，只處理啟用中的 MeshRenderer，不碰停用的範本，也略過 `Player`、`PlayerMotorcycle`：① 高度小於 0.15 m 且最低點低於 0.5 m 的扁平物（標線、鋪面）不投射陰影，離地的薄板（橋面、雨棚、椅面）保留陰影；② 場景沒有 LightProbeGroup 與 ReflectionProbe 時，把兩種探針使用都設為 Off。可重複執行，第二次不會有變更。
+- 地圖 Builder（校園大道、神農店家、樹木、交通模型、寶物、資工館外牆與各道路 Builder）會重建 Renderer，把這些屬性還原。重建後再執行一次本工具。工具會寫入主場景，遵守場景協調規則。
+- 2026/12/19 主場景實測：啟用中 MeshRenderer 17,877 個；關閉陰影 1,667 個、關閉 Light Probe 17,877 個、關閉 Reflection Probe 12,872 個。前後渲染比對，路面與車頭像素相同，樹葉差異來自隨時間擺動。
+- 刻意不做靜態合批：會複製網格資料，對手機記憶體不利。未做遮蔽剔除烘焙與圖層剔除距離，所有 Renderer 都在 Default 圖層。
+

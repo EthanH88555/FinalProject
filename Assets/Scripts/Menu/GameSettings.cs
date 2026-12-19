@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Player settings shared by the title screen and the pause menu, saved with PlayerPrefs
@@ -59,8 +60,31 @@ public static class GameSettings
         mobile.shadowCascadeCount = 1;
         QualitySettings.renderPipeline = mobile;
         Application.targetFrameRate = -1;
+        if (!hooked)
+        {
+            hooked = true;
+            SceneManager.sceneLoaded += OnMobileSceneLoaded;
+        }
+        ApplyMobileSceneLimits();
 #endif
     }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    private static bool hooked;
+
+    static void OnMobileSceneLoaded(Scene scene, LoadSceneMode mode) => ApplyMobileSceneLimits();
+
+    static void ApplyMobileSceneLimits()
+    {
+        // Shorten view distance on phone browsers and thicken matching fog to hide the far clip cut-off.
+        // Include cameras that are disabled right now (Camera.allCameras skips them).
+        foreach (var cam in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include))
+            if (cam != null)
+                cam.farClipPlane = Mathf.Min(cam.farClipPlane, 450f);
+        if (RenderSettings.fog && RenderSettings.fogMode == FogMode.ExponentialSquared)
+            RenderSettings.fogDensity = Mathf.Max(RenderSettings.fogDensity, 0.0035f);
+    }
+#endif
 
     public static void Save() => PlayerPrefs.Save();
 }
