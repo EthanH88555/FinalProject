@@ -29,7 +29,7 @@ public static class DeliveryRules
     // right-turn exit beyond 活動中心. Stage 3 marks the curbside bay before the walk to the CSIE main doors.
     static readonly StageRule[] Stages =
     {
-        new StageRule(40f, 4.7f),
+        new StageRule(25f, 4.7f),
         new StageRule(35f, 4.2f),
         new StageRule(75f, 1.17f),
     };
