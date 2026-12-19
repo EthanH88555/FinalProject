@@ -115,3 +115,4 @@ InitTestScene*.unity*
 
 # Claude Code personal settings
 .claude/settings.local.json
+.DS_Store
