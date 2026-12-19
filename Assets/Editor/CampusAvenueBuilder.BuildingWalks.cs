@@ -146,19 +146,17 @@ public static partial class CampusAvenueBuilder
             new(22.4308f,282.9887f),new(21.4927f,282.0507f),new(21,280.4208f));
         hall.Save(group,"大禮堂","AuditoriumWalk",Slabs+"4.mat",false);
 
+        const string AvenueSlabs = "Assets/CCU_Gate_Additions/EntranceRefit/Materials/Gray_Stone_Slabs.mat";
         var wings = new WalkSurface(eng,1,new(137.5f,489));
-        foreach (int side in new[] { -1,1 })
+        // The west rear placeholder block was replaced by CCU_Liberal_Building; keep only the east rear block walk.
         {
+            const int side = 1;
             float X(float d) => -137.5f + side*d;
             wings.Rect(X(16.5f),134.5f,X(37),138.5f);
             wings.Rect(X(37),132.5f,X(85),136.5f);
             wings.Rect(X(33),138.5f,X(37),159.5f);
             wings.Rect(X(33),132.5f,X(37),134.5f);
-            void Edge(float a,float b,float c,float d)
-            {
-                Vector2 p = new(X(a),b), q = new(X(c),d);
-                if (side == 1) wings.Edge(p,q); else wings.Edge(q,p);
-            }
+            void Edge(float a,float b,float c,float d) => wings.Edge(new(X(a),b),new(X(c),d));
             Edge(33,134.5f,16.5f,134.5f);
             Edge(16.5f,138.5f,33,138.5f);
             Edge(33,138.5f,33,159.5f);
@@ -167,8 +165,40 @@ public static partial class CampusAvenueBuilder
             Edge(85,132.5f,33,132.5f);
             Edge(85,136.5f,85,132.5f);
         }
-        wings.Save(group,"大道兩側後棟","CampusWingWalk","Assets/CCU_Gate_Additions/EntranceRefit/Materials/Gray_Stone_Slabs.mat");
+        wings.Save(group,"大道兩側後棟","CampusWingWalk",AvenueSlabs);
+
+        // Social Science Building: connect to Campus Avenue (west), east crossroad (south),
+        // engBuilding east road 平面.009 (east, matching its rounded SE corner), and wrap the north edge.
+        var socSci = new WalkSurface(eng,1,new(137.5f,489));
+        socSci.Rect(-121f,12.5f,-17f,24.45f);
+        socSci.Panel(new(-17f,12.5f),new(-12.49f,12.5f),new(-11.81f,12.746f),
+            new(-11.348f,13.301f),new(-11f,14.683f),new(-11f,24.45f),new(-17f,24.45f));
+        socSci.Rect(-17f,24.45f,-11f,94.17f);
+        socSci.Rect(-121f,24.45f,-108.29f,94.17f);
+        socSci.Rect(-72.6f,92.93f,-36.08f,94.17f);
+        socSci.Rect(-121f,94.17f,-11f,100.5f);
+        socSci.Edge(new(-121f,100.5f),new(-11f,100.5f));
+        socSci.Save(group,"社科院","SocSciWalk",AvenueSlabs);
+
+        // Liberal Arts Building: connect to Campus Avenue (east) and west crossroad (south),
+        // plus a 4 m perimeter sidewalk around the west and north sides.
+        var liberal = new WalkSurface(eng,1,new(137.5f,489));
+        liberal.Rect(-243f,12.5f,-154f,25.54f);
+        liberal.Rect(-168.25f,25.54f,-154f,87.54f);
+        liberal.Rect(-169.05f,87.54f,-154f,144.04f);
+        liberal.Rect(-243f,25.54f,-239.05f,45.2f);
+        liberal.Rect(-239.05f,41.74f,-229.75f,45.2f);
+        liberal.Rect(-233.75f,45.2f,-229.75f,144.04f);
+        liberal.Rect(-209.25f,142.04f,-181.25f,144.04f);
+        liberal.Rect(-233.75f,144.04f,-154f,148f);
+        liberal.Edge(new(-243f,12.5f),new(-243f,45.2f));
+        liberal.Edge(new(-243f,45.2f),new(-233.75f,45.2f));
+        liberal.Edge(new(-233.75f,45.2f),new(-233.75f,148f));
+        liberal.Edge(new(-233.75f,148f),new(-154f,148f));
+        liberal.Save(group,"文學院","LiberalWalk",AvenueSlabs);
+
         WalkPlanters(group,eng);
+        NorthAvenueIslands(group);
         new ActivityCourt(group,eng).Build();
     }
 
@@ -199,6 +229,19 @@ public static partial class CampusAvenueBuilder
         Bed(106.45f,88.1f,107.55f,99.5f,LawnFinish+.009f);
         Bed(105.4f,140.4f,107.55f,150.6f,LawnFinish+.009f);
         Bed(106.45f,150.75f,107.55f,162.5f,LawnFinish+.009f);
+
+        // Tree pits and hedge beds along Social Science and Liberal Arts sidewalks.
+        for (float x = -109.5f; x <= -25.4f; x += 12f) Pit(x, 17f, WalkTop);
+        for (float z = 22f; z <= 99.1f; z += 11f) Pit(-116.5f, z, WalkTop);
+        Bed(-113.25f, 26f, -111.75f, 34f, WalkTop + .009f);
+        Bed(-113.25f, 70f, -111.75f, 78f, WalkTop + .009f);
+
+        for (float x = -237.5f; x <= -165.4f; x += 12f) Pit(x, 17f, WalkTop);
+        for (float z = 22f; z <= 143.1f; z += 11f) Pit(-158.5f, z, WalkTop);
+        Bed(-163.25f, 26f, -161.75f, 34f, WalkTop + .009f);
+        Bed(-163.25f, 70f, -161.75f, 78f, WalkTop + .009f);
+        Bed(-163.25f, 114f, -161.75f, 122f, WalkTop + .009f);
+
         var mesh = beds.ToMesh("CampusWalkPlanters",out var materials);
         SetMesh(group,"植栽框","CampusWalkPlanters",mesh,materials,false)
             .GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
