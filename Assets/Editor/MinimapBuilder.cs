@@ -402,6 +402,16 @@ public static class MinimapBuilder
         ti.alphaIsTransparency = !compressed;
         ti.maxTextureSize = maxSize;
         ti.textureCompression = compressed ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
+        if (maxSize >= 512)
+        {
+            var web = ti.GetPlatformTextureSettings("WebGL");
+            web.name = "WebGL";
+            web.overridden = true;
+            web.maxTextureSize = maxSize >= 2048 ? 1024 : 256;
+            web.textureCompression = compressed ? TextureImporterCompression.Compressed : TextureImporterCompression.Uncompressed;
+            web.format = TextureImporterFormat.Automatic;
+            ti.SetPlatformTextureSettings(web);
+        }
         ti.SaveAndReimport();
     }
 

@@ -152,6 +152,13 @@ public static class MainMenuBuilder
         ti.mipmapEnabled = false;
         ti.maxTextureSize = 2048;
         ti.textureCompression = TextureImporterCompression.CompressedHQ;
+        var web = ti.GetPlatformTextureSettings("WebGL");
+        web.name = "WebGL";
+        web.overridden = true;
+        web.maxTextureSize = 1024;
+        web.textureCompression = TextureImporterCompression.Compressed;
+        web.format = TextureImporterFormat.Automatic;
+        ti.SetPlatformTextureSettings(web);
         ti.SaveAndReimport();
         photo = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundPath);
     }
