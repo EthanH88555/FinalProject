@@ -137,9 +137,9 @@ static partial class DeliveryStoryPlayCheck
             var promptPanel = Read<RectTransform>(hud,"handoffPrompt");
             var prompt = Read<TMPro.TMP_Text>(hud,"handoffLabel");
             Check(distance.text.StartsWith("距終點"),"Top-left HUD keeps showing distance inside the handoff zone");
-            Check(promptPanel.gameObject.activeInHierarchy && prompt.text == "按 E 交餐",
-                "Entering the golden box shows the dedicated E handoff prompt");
-            foreach (char ch in "煞停後按 E 交餐") if (!char.IsWhiteSpace(ch)) CheckGlyph(prompt.font,ch);
+            Check(promptPanel.gameObject.activeInHierarchy && prompt.text == MobileControlHints.Pick("按 E 交餐","點選互動交餐"),
+                "Entering the golden box shows the dedicated handoff prompt");
+            foreach (char ch in MobileControlHints.Pick("煞停後按 E 交餐","煞停後點選互動交餐")) if (!char.IsWhiteSpace(ch)) CheckGlyph(prompt.font,ch);
             ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-handoff.png"));
             step = 39;
             Wait(.3);

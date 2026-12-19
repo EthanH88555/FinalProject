@@ -404,6 +404,13 @@ public class MotorcycleController : MonoBehaviour
             brakeInput = Mathf.Max(brakeInput, gp.leftTrigger.ReadValue());
             steerInput += gp.leftStick.x.ReadValue();
         }
+        if (MobileInput.Mode == MobileControlMode.Ride)
+        {
+            // MobileInput already gives brake priority over throttle while both are held
+            throttleInput = Mathf.Max(throttleInput, MobileInput.Throttle);
+            brakeInput = Mathf.Max(brakeInput, MobileInput.Brake);
+            steerInput += MobileInput.Steer;
+        }
         steerInput = Mathf.Clamp(steerInput, -1f, 1f);
     }
 
@@ -414,11 +421,14 @@ public class MotorcycleController : MonoBehaviour
             look += Mouse.current.delta.ReadValue() * mouseSensitivity * GameSettings.MouseSensitivity;
         if (Gamepad.current != null)
             look += Gamepad.current.rightStick.ReadValue() * gamepadLookSpeed * Time.deltaTime;
+        bool touch = MobileInput.Mode == MobileControlMode.Ride;
+        if (touch) look += MobilePointer.LookDegrees; // a swipe distance, not a rate: no deltaTime
 
         lookYaw = Mathf.Clamp(lookYaw + look.x, -maxLookYaw, maxLookYaw);
         lookPitch = Mathf.Clamp(lookPitch - look.y, -maxLookPitch, maxLookPitch);
 
-        if (Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame)
+        if ((Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame) ||
+            (touch && MobileInput.ResetViewPressed))
         {
             lookYaw = 0f;
             lookPitch = defaultPitch;

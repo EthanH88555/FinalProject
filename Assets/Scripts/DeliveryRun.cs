@@ -363,7 +363,7 @@ public sealed class DeliveryRun : MonoBehaviour
 
     void UpdateCountdown()
     {
-        countdownElapsed += Time.unscaledDeltaTime;
+        countdownElapsed += Mathf.Min(Time.unscaledDeltaTime, .1f);
         if (countdownElapsed < 1f) CountdownText = "3";
         else if (countdownElapsed < 2f) CountdownText = "2";
         else if (countdownElapsed < 3f) CountdownText = "1";

@@ -37,6 +37,12 @@ public class Minimap : MonoBehaviour
     {
         // a screen overlay canvas does not need to ride along with the bike
         if (transform.parent != null) transform.SetParent(null, false);
+        if (MobilePlatform.Active)
+        {
+            GetComponent<UnityEngine.UI.CanvasScaler>().screenMatchMode = UnityEngine.UI.CanvasScaler.ScreenMatchMode.Expand;
+            foreach (RectTransform part in transform)
+                part.anchoredPosition += Vector2.left * 196;
+        }
         if (window) navigation = DeliveryNavigation.Create(this);
     }
 

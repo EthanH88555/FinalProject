@@ -57,6 +57,17 @@
 - 手把：RT 油門、LT 煞車、左搖桿轉向、右搖桿轉頭、X（西側鍵）喇叭、Start 暫停、B 返回
 - 首頁與暫停選單的「操作說明」表由 `MainMenuBuilder.Controls` 產生，改按鍵時一起改再執行「Tools → 首頁 → 建立首頁與暫停選單」
 
+## 手機瀏覽器與觸控
+
+手機開啟 WebGL 後請橫向遊玩。左拇指推搖桿轉向，右拇指按住油門或煞車，停住後繼續按煞車可倒退。空白處滑動轉頭，點「回正」恢復正前方。兩個踏板同時按住時優先煞車。右上角可暫停，轉直向或切到背景時會放開所有操作，在可暫停階段回來後需點選繼續。
+
+- 到 a咖 門前停穩，點「互動」下車。步行用搖桿移動，靠近櫃檯點「互動」取餐。上下推動搖桿通過取餐挑戰，領取後回機車旁點「互動」上車。
+- 校門過場按住大煞車鍵，接著左右推動搖桿平衡餐點。到資工館側門黃框煞停再點「互動」交餐。結局透過對話按鈕繼續。
+- `MobilePlatform` 判斷 Android、iOS 和 iPadOS，沿用 uGUI 與新 Input System。`MobileInput` 依關卡及校門階段切換介面，每個控制項由 `MobilePointer` 綁定一根手指。轉頭區位於其他 UI 後方。`MobileControlHints` 在執行期套用手機提示，重建既有選單不需要額外的手機場景。
+- 手機版沿用靈敏度滑桿。僅 WebGL 手機在執行期複製 URP 設定，關閉 MSAA，陰影距離上限 45 m，單層陰影。網頁畫布像素比上限 1.5，依載入時的長邊限制解析度。保留桌機原畫質。
+- Editor 在非 Play 模式勾選「Tools → 手機 → 模擬觸控介面」，再按 Play。單一滑鼠可檢查按鈕與搖桿。測完取消勾選。完整劇情自動測試使用既有 `Library/DeliveryStoryQA/request.txt`，內容為 `full-touch`，需先移走舊的 `result.txt`。保持 Game 視窗有焦點。測試會自動定位並輔助小遊戲，實際觸控需另測。
+- 建置使用 WebGL 的 `PROJECT:Delivery` 樣板，保留 Gzip、Decompression Fallback 及單執行緒。WebGL 和 Standalone 都定義 `APP_UI_EDITOR_ONLY`，避免遊戲未使用的 App UI 套件在執行期搶先啟動 Enhanced Touch。以 Unity 6000.6.8f1 在獨立工作區執行 `-batchmode -projectPath <專案絕對路徑> -buildTarget WebGL -executeMethod MobileWebBuild.Build -quit`。將 `Builds/MobileWeb` 內的 index.html 與 Build 等內容直接壓到 ZIP 根目錄。itch.io 啟用行動裝置支援後另驗嵌入畫面、瀏海安全區、焦點與音訊。
+
 2026/12/19 啟動檢查：本機以 C:/Program Files/Unity 6000.6.8f1/Editor/Unity.exe 開啟 FinalProject 成功。Unity Hub 原本登記在 C:/Program Files/Unity/Hub/Editor/6000.6.8f1 的安裝缺少 UnityPackageManager.exe。EngineAudio 在 OnEnable 初始化音效並重用 AudioSource，避免 Play Mode 重新編譯後來源遺失。第三關新增步行交餐導航，細節與測試見 delivery-story.md。
 
 音效更新：EngineAudio 在 LateUpdate 依過場狀態將所有引擎聲道 mute，避免校門遊戲與研究生對話漏出引擎聲。ThrottleSound 限制每 30 秒播放一次，冷卻使用未縮放時間，持續按住油門不會在冷卻結束自動重播。

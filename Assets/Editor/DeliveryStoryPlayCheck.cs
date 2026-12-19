@@ -26,6 +26,8 @@ static partial class DeliveryStoryPlayCheck
     static DeliveryStory story;
     static DeliveryStoryView view;
     static string mode;
+    static bool previousSimulation;
+    static bool MobileTest => mode == "full-touch";
     static int tutorial;
     static readonly string[] StoryKeys =
     {
@@ -46,10 +48,13 @@ static partial class DeliveryStoryPlayCheck
                 if (EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
                 if (SceneManager.GetActiveScene().isDirty) throw new Exception("Active scene has unsaved changes.");
                 mode = File.ReadAllText(Work+"request.txt").Trim();
+                previousSimulation = SessionState.GetBool("Delivery.SimulateTouch", false);
+                SessionState.SetBool("Delivery.SimulateTouch", MobileTest);
                 string target = mode == "music-menu" || mode == "catalogue" ? "Assets/Scenes/MainMenu.unity" : ScenePath;
                 if (SceneManager.GetActiveScene().path != target) EditorSceneManager.OpenScene(target);
                 if (mode == "facade-inspect" || mode == "facade-repair")
                 {
+                    SessionState.SetBool("Delivery.SimulateTouch", previousSimulation);
                     string repaired = mode == "facade-repair" ? CsieFacadeBuilder.BuildGeometryOnly()+MinimapBuilder.BakeMapOnly() : "";
                     InspectFacade();
                     File.WriteAllText(Work+"result.txt","PASS "+repaired+" facade inspection written to Library/DeliveryStoryQA");
@@ -83,6 +88,7 @@ static partial class DeliveryStoryPlayCheck
             for (int i=0;i<seen.Length;i++)
                 if (seen[i] < 0) PlayerPrefs.DeleteKey("DeliveryStory."+StoryKeys[i]);
                 else PlayerPrefs.SetInt("DeliveryStory."+StoryKeys[i],seen[i]);
+        SessionState.SetBool("Delivery.SimulateTouch", previousSimulation);
         RemoveTestInput();
         File.WriteAllText(Work+"result.txt",report+final);
         step = 0;
@@ -167,7 +173,10 @@ static partial class DeliveryStoryPlayCheck
         if (step == 1)
         {
             run = DeliveryRun.Instance;
-            if (!run || !UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>()) return;
+            // Wait for the game view and audio player to finish initializing before driving input.
+            if (!run || !UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>() ||
+                !Application.isFocused || Time.frameCount < 5 || !DeliveryMusic.Instance ||
+                DeliveryMusic.Instance.CurrentTrack == null) return;
             Check(run.Phase == DeliveryPhase.Order,"Normal level opens the a咖 order");
             CheckMusic("Cafe");
             Vector3 firstSpawn = run.transform.position;
@@ -231,8 +240,8 @@ static partial class DeliveryStoryPlayCheck
             Call(story,"PutBike",stop+Vector3.up*.05f,Quaternion.LookRotation(Vector3.right));
             Call(story,"UpdateCafeStop");
             hint = Read<TMP_Text>(story,"walkHint");
-            Check(hint && hint.gameObject.activeInHierarchy && hint.text == "按 E / A 下車" && run.Phase == DeliveryPhase.PickupRide,
-                "Stopping in front of a咖 shows the E / A dismount prompt");
+            Check(hint && hint.gameObject.activeInHierarchy && hint.text == MobileControlHints.Pick("按 E / A 下車","點選互動下車") && run.Phase == DeliveryPhase.PickupRide,
+                "Stopping in front of a咖 shows the dismount prompt");
             Call(story,"Dismount");
             Check(run.Phase == DeliveryPhase.PickupWalk && Read<Camera>(story,"walkCamera").enabled,"Dismounting at the door switches to walking view");
             Check(!run.GetComponentInChildren<RiderArms>(true).gameObject.activeInHierarchy &&
@@ -295,7 +304,7 @@ static partial class DeliveryStoryPlayCheck
                 !Physics.Linecast(cam.transform.position,point,~0,QueryTriggerInteraction.Ignore),
                 "The customer's first-person view has a clear sightline to the clerk");
             var hint = Read<TMP_Text>(story,"walkHint");
-            Check(hint.isActiveAndEnabled && hint.text == "按 E / A 向店員取餐","The counter identifies the clerk and shows the original interaction controls");
+            Check(hint.isActiveAndEnabled && hint.text == MobileControlHints.Pick("按 E / A 向店員取餐","點選互動向店員取餐"),"The counter identifies the clerk and shows the original interaction controls");
             Check(!Read<Image>(view,"subtitleBacking").gameObject.activeSelf,"The clerk prompt replaces the earlier out-of-range message");
             foreach (char ch in "向店員取餐") CheckGlyph(hint.font,ch);
             ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"cafe-clerk.png"));
@@ -330,8 +339,12 @@ static partial class DeliveryStoryPlayCheck
             ReadDialogue();
             Check(run.Phase == DeliveryPhase.PickupWalk && Read<bool>(story,"hasFood"),"Confirmed order returns to walking with the meal");
             Read<Camera>(story,"walkCamera").transform.position = run.transform.position + Vector3.up*1.59f;
-            testPad = InputSystem.AddDevice<Gamepad>();
-            InputSystem.QueueStateEvent(testPad,new GamepadState().WithButton(GamepadButton.South));
+            step = 60;
+            Wait(.2); // allow controls to change from dialogue to walking
+        }
+        else if (step == 60)
+        {
+            QueueInteractionInput();
             step = 36;
             Wait(.35);
         }
@@ -340,7 +353,7 @@ static partial class DeliveryStoryPlayCheck
             RemoveTestInput();
             Check(run.Phase == DeliveryPhase.Playing && GameProgress.InLevel && Time.timeScale == 1 &&
                 run.CountdownText.Length == 0 && run.Remaining > run.Duration-2,
-                "Pressing gamepad A near the bike after pickup starts delivery immediately");
+                "Interacting near the bike after pickup starts delivery immediately");
             Check(run.GetComponentInChildren<RiderArms>(true).gameObject.activeInHierarchy,
                 "The rider rig returns when the player gets back on the bike");
             step = 2;

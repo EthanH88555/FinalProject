@@ -17,7 +17,7 @@ public static class CursorLock
 
 #if UNITY_WEBGL && !UNITY_EDITOR
     // Browsers restore the pointer automatically when pointer lock ends.
-    public static void Set(bool locked) => ApplyLock(locked);
+    public static void Set(bool locked) => ApplyLock(locked && !MobilePlatform.Active);
 
     // A browser refuses pointer lock for about a second after it ends (e.g. Esc, then a quick click); the rejected
     // requestPointerLock() promise was unhandled and Unity's loader showed its fatal error dialog. The guard swallows
@@ -34,6 +34,7 @@ public static class CursorLock
 
     public static void Set(bool locked)
     {
+        if (MobilePlatform.Active && locked) return;
         bool wasLocked = Cursor.lockState == CursorLockMode.Locked;
         if (locked && !wasLocked && Mouse.current != null)
         {
@@ -42,7 +43,7 @@ public static class CursorLock
             restoreUntilFrame = -1;
         }
 
-        ApplyLock(locked);
+        ApplyLock(locked && !MobilePlatform.Active);
 
         if (!locked && wasLocked && hasSaved)
         {
