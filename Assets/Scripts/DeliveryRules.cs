@@ -23,15 +23,17 @@ public static class DeliveryRules
         }
     }
 
-    // The campus builder still paints this side-door loading box; the delivery itself ends at the main doors.
+    // The yellow loading box by the CSIE side door (engBuilding frame, north road kerb). The campus parking builder
+    // paints it from these values; stage 3 parks inside it before dismounting to walk to the main doors.
     public const float LoadingStart = 71f, LoadingEnd = 77f, LoadingWidth = 2.5f;
     // Stage 1's circle sits on the roundabout's lane divider and spans both lanes (ring b 11.3–20.7). Stage 2's spans
-    // right-turn exit beyond 活動中心. Stage 3 marks the curbside bay before the walk to the CSIE main doors.
+    // the avenue's northbound carriageway (7.5 m) by the 活動中心. At 資工館 the radius is the short half-extent of the
+    // loading box (DeliveryRoute.HandoffZone).
     static readonly StageRule[] Stages =
     {
         new StageRule(25f, 4.7f),
-        new StageRule(35f, 4.2f),
-        new StageRule(75f, 1.17f),
+        new StageRule(20f, 3.75f),
+        new StageRule(55f, LoadingWidth * .5f),
     };
 
     /// <summary>Rules of stage 1..3; any other number gets the last stage's, as before.</summary>

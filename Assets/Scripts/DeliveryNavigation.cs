@@ -57,7 +57,7 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             return;
         }
         player = position;
-        // The ride to a咖 has no world marker: the red line and the distance lead to the storefront.
+        // The ride to a咖 has no ground parking marker: the red line, distance and cyan beacon lead to the storefront.
         bool showZone = run.Phase != DeliveryPhase.PickupRide;
         var points = DeliveryRoute.PointsFor(run.Phase);
         var currentGoal = points[^1];
@@ -71,7 +71,11 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
             if (!run.WalkingToHandoff) PrepareNetwork();
             else lanes = null;
             if (showZone) ShowZone();
-            else if (zone) zone.SetActive(false);
+            else
+            {
+                if (zone) zone.SetActive(false);
+                UpdateBeacon();
+            }
             retryAt = 0;
         }
         else if (showZone && (!zone || !zone.activeSelf)) ShowZone();
@@ -386,7 +390,8 @@ public sealed class DeliveryNavigation : UnityEngine.UI.MaskableGraphic
 
     void UpdateBeacon()
     {
-        if (!DeliveryRoute.HandoffZone)
+        bool pickup = displayedPhase == DeliveryPhase.PickupRide;
+        if (!pickup && !DeliveryRoute.HandoffZone)
         {
             if (beacon) beacon.SetActive(false);
             return;

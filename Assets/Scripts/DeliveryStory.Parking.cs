@@ -47,7 +47,7 @@ public sealed partial class DeliveryStory
             HidePickupHint();
             return;
         }
-        ShowPickupHint(MobileControlHints.Pick("按 E / A 下車", "點選互動下車"));
+        ShowPickupHint(MobileControlHints.Pick("按 E 下車", "點選互動下車"));
         if (Interact) Dismount();
     }
 
@@ -73,6 +73,8 @@ public sealed partial class DeliveryStory
         Vector3 towardCrossing = DeliveryRoute.PointsFor(DeliveryPhase.FinalWalk)[1];
         if (!OpenWalkCamera("步行交餐鏡頭", Ground(feet), towardCrossing)) return;
         view.Subtitle("", 0);
+        HidePickupHint();
+        GameProgress.StopLevel();
         csieParkFrame = Time.frameCount;
         run.SetStoryPhase(DeliveryPhase.FinalWalk);
     }
@@ -139,11 +141,18 @@ public sealed partial class DeliveryStory
         else view.Subtitle(hasFood ? MobileControlHints.Pick("走回 a咖 門口的機車旁，按 E / A 上車。", "走回 a咖 門口的機車旁，點選互動上車。") : MobileControlHints.Pick("走進 a咖，靠近櫃檯再按 E / A。", "走進 a咖，靠近櫃檯再點選互動。"),2.4f);
     }
 
+    internal void UpdateCsieParkHint()
+    {
+        if (run.CanParkAtCsie) ShowPickupHint(MobileControlHints.Pick("按 E 下車", "點選互動下車"));
+        else HidePickupHint();
+    }
+
     void WalkToCsieDoor()
     {
         if (!walkCamera) return;
         MoveOnFoot(true);
-        ShowPickupHint(AtCsieDoor ? MobileControlHints.Pick("按 E / A 交餐", "點選互動交餐") : "沿路線走到資工館正門交餐");
+        if (AtCsieDoor) HidePickupHint();
+        else ShowPickupHint("沿路線走到資工館正門交餐");
         if (Time.frameCount != csieParkFrame && Interact) run.HandOffAtCsie();
     }
 

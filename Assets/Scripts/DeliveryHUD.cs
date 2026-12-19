@@ -20,7 +20,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     const float GaugeKmh = 80f;   // the speedometer's arc: 0–80 km/h (60 is the bike's top speed without treasures)
     const string Accent = "#C4523F";
     static readonly Vector2 Mid = new(.5f,.5f), TL = new(0,1), Top = new(.5f,1);
-    static readonly string[] Stops = { "a咖牛排", "校門口", "右轉路口", "資工館正門" };
+    static readonly string[] Stops = { "a咖牛排", "校門口", "活動中心", "資工館正門" };
     TMP_FontAsset font;
     internal TMP_FontAsset StoryFont => font;
     TMP_SpriteAsset emoji;   // 🛐⚡ (DeliveryEmojiBuilder), for the characters the font doesn't have
@@ -521,7 +521,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         bool playing = run.Running || run.WalkingToHandoff, starting = current == DeliveryPhase.Countdown;
         bool pickup = current == DeliveryPhase.PickupRide;
         ride.gameObject.SetActive(playing || pickup);
-        timePanel.gameObject.SetActive(playing);
+        timePanel.gameObject.SetActive(run.Running);
         gauge.gameObject.SetActive(!run.WalkingToHandoff);
         handoffPrompt.gameObject.SetActive(false);
         edges.enabled = false;
@@ -533,7 +533,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         second = -1;
         refresh = true;
         destinationPanel.gameObject.SetActive(pickup || playing || starting);
-        destination.text = pickup ? Stops[0] : Stops[stage];
+        destination.text = pickup ? Stops[0] : stage == 3 && !run.WalkingToHandoff ? "資工館小門" : Stops[stage];
         bool showFinishDistance = pickup || playing || starting;
         destination.rectTransform.anchoredPosition = new Vector2(38,showFinishDistance ? 8 : 0);
         finishDistance.gameObject.SetActive(showFinishDistance);
@@ -843,7 +843,7 @@ public sealed class DeliveryHUD : MonoBehaviour
             Vector3 offset = DeliveryRoute.PointsFor(run.Phase)[^1] - (walking ? walking.position : run.transform.position);
             offset.y = 0;
             if (run.CanHandOff) finishDistance.SetText(MobileControlHints.Pick("按 E / A 交餐", "點選互動交餐"));
-            else if (run.AtFinalParking) finishDistance.SetText(run.CanParkAtCsie ? MobileControlHints.Pick("按 E / A 下車", "點選互動下車") : "靠邊煞停");
+            else if (run.AtFinalParking && !run.CanParkAtCsie) finishDistance.SetText("靠邊煞停");
             else if (run.WalkingToHandoff) finishDistance.SetText("步行  {0:0} m",offset.magnitude);
             else if (run.RidingToStory) finishDistance.SetText("先取餐  {0:0} m",offset.magnitude);
             else if (run.Stage == 3) finishDistance.SetText("停車格  {0:0} m",offset.magnitude);

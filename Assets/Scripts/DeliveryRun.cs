@@ -38,6 +38,9 @@ public sealed class DeliveryRun : MonoBehaviour
     public bool CanParkAtCsie => AtFinalParking && Mathf.Abs(motorcycle.SpeedKmh) <= 5f;
     public bool CanHandOff => WalkingToHandoff && story && story.AtCsieDoor;
     public Transform WalkingView => WalkingToHandoff && story ? story.WalkingView : null;
+    public bool KeepWorldRunning =>
+        WalkingToHandoff || Phase is DeliveryPhase.PickupWalk or DeliveryPhase.PickupGame ||
+        (Phase == DeliveryPhase.Story && story && story.WalkingView);
     public bool RidingToStory => Phase == DeliveryPhase.PickupRide;
     public bool WantsCursorLock => Running || RidingToStory || WalkingToHandoff || Phase == DeliveryPhase.PickupWalk;
     public bool UsesStoryScreen => Phase is DeliveryPhase.Story or DeliveryPhase.PickupRide or DeliveryPhase.PickupWalk or DeliveryPhase.PickupGame;
@@ -157,10 +160,9 @@ public sealed class DeliveryRun : MonoBehaviour
                 Story.BeginCsieWalk();
                 return;
             }
+            Remaining = Mathf.Max(0f, Remaining - Time.deltaTime);
+            if (Remaining <= 0f) Fail(DeliveryFailure.TimeUp);
         }
-
-        Remaining = Mathf.Max(0f, Remaining - (WalkingToHandoff ? Time.unscaledDeltaTime : Time.deltaTime));
-        if (Remaining <= 0f) Fail(DeliveryFailure.TimeUp);
     }
 
     /// <summary>Advances order, first-run tutorial, or a cleared stage.</summary>
@@ -182,7 +184,12 @@ public sealed class DeliveryRun : MonoBehaviour
                 Stage = Mathf.Clamp(GameProgress.Level, 1, GameProgress.LevelCount);
                 Remaining = DurationFor(Stage);
                 Reward = null;
-                BeginGateIntro();
+                if (Stage == 2) BeginGateIntro();
+                else
+                {
+                    SetStoryPhase(DeliveryPhase.Story);
+                    Story.BeginGraduate();
+                }
                 break;
             case DeliveryPhase.Countdown:
             case DeliveryPhase.Playing:
@@ -296,14 +303,6 @@ public sealed class DeliveryRun : MonoBehaviour
         }
 
         Reward = GameProgress.CompleteLevel();
-        if (justCompleted == 2)
-        {
-            Stage = GameProgress.Level;
-            Remaining = DurationFor(Stage);
-            SetStoryPhase(DeliveryPhase.Story);
-            Story.BeginGraduate();
-            return;
-        }
         SetPhase(DeliveryPhase.Cleared);
     }
 
@@ -315,7 +314,7 @@ public sealed class DeliveryRun : MonoBehaviour
     void Fail(DeliveryFailure reason)
     {
         if (!Running && !WalkingToHandoff) return;
-        if (WalkingToHandoff) story.EndCsieWalk();
+        if (story) story.EndCsieWalk();
         Failure = reason;
         GameProgress.StopLevel();
         SetPhase(DeliveryPhase.Failed);
@@ -426,6 +425,8 @@ public sealed class DeliveryRun : MonoBehaviour
 
     public static void RefreshGameplayTimeScale()
     {
-        Time.timeScale = ShouldFreezeGameplay || PauseMenu.IsPaused ? 0f : 1f;
+        // Keep world traffic moving during the a咖 pickup sequence and the CSIE walk while the parked bike stays frozen.
+        bool keepWorldRunning = Instance != null && Instance.KeepWorldRunning;
+        Time.timeScale = (!keepWorldRunning && ShouldFreezeGameplay) || PauseMenu.IsPaused ? 0f : 1f;
     }
 }

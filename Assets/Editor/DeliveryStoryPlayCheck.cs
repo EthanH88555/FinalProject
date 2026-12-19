@@ -221,6 +221,10 @@ static partial class DeliveryStoryPlayCheck
                 "The minimap route and pickup distance end on the street right in front of the a咖 door");
             var zone = Read<GameObject>(nav,"zone");
             Check(!zone || !zone.activeInHierarchy,"The ride to a咖 shows no green parking marker");
+            var beacon = Read<GameObject>(nav,"beacon");
+            Check(beacon && beacon.activeInHierarchy &&
+                  Vector2.Distance(new(beacon.transform.position.x,beacon.transform.position.z),new(pickup.x,pickup.z)) < .2f,
+                "The ride to a咖 shows the cyan light column in front of the door");
             var hint = Read<TMP_Text>(story,"walkHint");
             Check(!hint || !hint.gameObject.activeInHierarchy,"No instruction text sits at the bottom of the screen while riding to a咖");
             int meals = PlayerStats.Deliveries;
@@ -255,10 +259,11 @@ static partial class DeliveryStoryPlayCheck
             Call(story,"PutBike",stop+Vector3.up*.05f,Quaternion.LookRotation(Vector3.right));
             Call(story,"UpdateCafeStop");
             hint = Read<TMP_Text>(story,"walkHint");
-            Check(hint && hint.gameObject.activeInHierarchy && hint.text == MobileControlHints.Pick("按 E / A 下車","點選互動下車") && run.Phase == DeliveryPhase.PickupRide,
+            Check(hint && hint.gameObject.activeInHierarchy && hint.text == MobileControlHints.Pick("按 E 下車","點選互動下車") && run.Phase == DeliveryPhase.PickupRide,
                 "Stopping in front of a咖 shows the dismount prompt");
             Call(story,"Dismount");
-            Check(run.Phase == DeliveryPhase.PickupWalk && Read<Camera>(story,"walkCamera").enabled,"Dismounting at the door switches to walking view");
+            Check(run.Phase == DeliveryPhase.PickupWalk && Time.timeScale == 1 && Read<Camera>(story,"walkCamera").enabled,
+                "Dismounting at the door switches to walking view without freezing traffic");
             Check(!run.GetComponentInChildren<RiderArms>(true).gameObject.activeInHierarchy &&
                 run.GetComponentInChildren<Transform>() != null && Read<List<GameObject>>(story,"riderParts").Count >= 3,
                 "Arms, gloves and rider body hide on dismount");
@@ -335,8 +340,8 @@ static partial class DeliveryStoryPlayCheck
         else if (step == 43)
         {
             RemoveTestInput();
-            Check(run.Phase == DeliveryPhase.Story && view.Talking && Read<string>(view,"seenKey") == "DeliveryStory.Counter",
-                "The interaction button by the clerk opens the existing pickup conversation");
+            Check(run.Phase == DeliveryPhase.Story && Time.timeScale == 1 && view.Talking && Read<string>(view,"seenKey") == "DeliveryStory.Counter",
+                "The interaction button by the clerk opens the existing pickup conversation without freezing traffic");
             ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"cafe-clerk-dialogue.png"));
             step = 44;
             Wait(.25);
@@ -344,7 +349,7 @@ static partial class DeliveryStoryPlayCheck
         else if (step == 44)
         {
             ReadDialogue();
-            Check(run.Phase == DeliveryPhase.PickupGame && Time.timeScale == 0,"Counter dialogue opens the rightward pickup challenge");
+            Check(run.Phase == DeliveryPhase.PickupGame && Time.timeScale == 1,"Counter dialogue opens the rightward pickup challenge without freezing traffic");
             CheckMusic("Pickup");
             for (int i = 0; i < 90 && Read<int>(story,"failedAttempts") == 0; i++) Call(story,"StepPickup",.02f,0f);
             Check(Read<int>(story,"failedAttempts") > 0,"Touching a gate restarts pickup");
