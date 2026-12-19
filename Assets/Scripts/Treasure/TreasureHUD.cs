@@ -76,12 +76,21 @@ public class TreasureHUD : MonoBehaviour
         RefreshSummary();
     }
 
+    static string TierLabel(TreasureTier tier) => tier switch
+    {
+        TreasureTier.S => "S",
+        TreasureTier.A => "A",
+        TreasureTier.B => "B",
+        TreasureTier.C => "C",
+        _ => ""
+    };
+
     static void Fill(Transform row, TreasureData t)
     {
         var chip = row.Find("Chip");
         if (chip && chip.TryGetComponent<Image>(out var img)) img.color = t.TierColor;
         var letter = row.Find("Chip/Letter");
-        if (letter && letter.TryGetComponent<TMP_Text>(out var l)) l.SetText(t.tier.ToString());
+        if (letter && letter.TryGetComponent<TMP_Text>(out var l)) l.SetText(TierLabel(t.tier));
         var name = row.Find("Name");
         if (name && name.TryGetComponent<TMP_Text>(out var n)) n.SetText(t.displayName);
     }
@@ -129,7 +138,7 @@ public class TreasureHUD : MonoBehaviour
         if (!banner || queue.Count == 0) { bannerClock = -1f; if (banner) banner.gameObject.SetActive(false); return; }
         var (t, source) = queue.Dequeue();
         if (bannerChip) bannerChip.color = t.TierColor;
-        if (bannerLetter) bannerLetter.SetText(t.tier.ToString());
+        if (bannerLetter) bannerLetter.SetText(TierLabel(t.tier));
         if (bannerHeader) bannerHeader.SetText(source == TreasureSource.LevelReward ? "過關獎勵！抽到寶物" : "撿到寶物！");
         if (bannerName) bannerName.SetText(t.displayName);
         if (bannerDescription) bannerDescription.SetText(t.description);

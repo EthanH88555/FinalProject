@@ -146,8 +146,9 @@ public class PauseMenu : MonoBehaviour
 
     void Show(GameObject page, Selectable first)
     {
-        foreach (var p in new[] { pausePage, controlsPage, settingsPage })
-            if (p != null) p.SetActive(p == page);
+        if (pausePage != null) pausePage.SetActive(pausePage == page);
+        if (controlsPage != null) controlsPage.SetActive(controlsPage == page);
+        if (settingsPage != null) settingsPage.SetActive(settingsPage == page);
         if (catalogue) catalogue.gameObject.SetActive(catalogue.gameObject == page);
         currentPage = page;
         currentFirst = first;
