@@ -45,11 +45,13 @@ public static class GameSettings
         PlayerPrefs.SetFloat(SensitivityKey, MouseSensitivity);
     }
 
-    // Work on a runtime copy. Never change the URP asset used by desktop and the editor.
+    // Work on a runtime copy of the currently active URP asset (UniversalRP_Web on WebGL).
+    // Never change the URP asset used by desktop and the editor.
     internal static void ApplyMobileQuality()
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
-        if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset source) return;
+        var active = QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline;
+        if (active is not UniversalRenderPipelineAsset source) return;
         var mobile = Object.Instantiate(source);
         // Cap the longest rendered edge to roughly 1280 px on high-DPI phones.
         mobile.renderScale = Mathf.Clamp(1280f / Mathf.Max(Screen.width, Screen.height), 0.5f, 1f);

@@ -131,12 +131,17 @@ public static class LookBuilder
             var p = so.FindProperty(name) ?? throw new Exception($"URP 設定檔裡找不到 {name}（URP 版本不同？）");
             set(p);
         }
-        Set("m_ShadowDistance", p => p.floatValue = ShadowDistance);
-        Set("m_ShadowCascadeCount", p => p.intValue = ShadowCascades);
-        Set("m_Cascade2Split", p => p.floatValue = Cascade2Split);
-        Set("m_SoftShadowsSupported", p => p.boolValue = true);
-        Set("m_SoftShadowQuality", p => p.intValue = (int)SoftShadowQuality.Medium);
-        Set("m_MSAA", p => p.intValue = Msaa);
+        // WebGL 專用 URP 資產（UniversalRP_Web）保留自己的陰影與反鋸齒設定，只同步 VolumeProfile 與 PostProcessData。
+        bool isWeb = asset.name.EndsWith("_Web", StringComparison.OrdinalIgnoreCase);
+        if (!isWeb)
+        {
+            Set("m_ShadowDistance", p => p.floatValue = ShadowDistance);
+            Set("m_ShadowCascadeCount", p => p.intValue = ShadowCascades);
+            Set("m_Cascade2Split", p => p.floatValue = Cascade2Split);
+            Set("m_SoftShadowsSupported", p => p.boolValue = true);
+            Set("m_SoftShadowQuality", p => p.intValue = (int)SoftShadowQuality.Medium);
+            Set("m_MSAA", p => p.intValue = Msaa);
+        }
         Set("m_VolumeProfile", p => p.objectReferenceValue = profile);
         so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(asset);
