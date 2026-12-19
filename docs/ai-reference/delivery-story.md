@@ -19,7 +19,7 @@
 
 交餐區就是資工館側門北側道路邊的黃色網狀線卸貨區（engBuilding 座標 x 71～77、寬 2.5 m，`DeliveryRules.LoadingStart`／`LoadingEnd`／`LoadingWidth`，卸貨區標線由校園停車格產生器依同一組數值繪製）。玩家進入卸貨區金色框時，左上角仍維持顯示「距終點」，畫面下方跳出專屬提示「煞停後按 E 交餐」，降到 5 km/h 以下變成「按 E 交餐」（鍵盤 E 與手把 A 皆可交餐）；按下後才檢查原本的餐點門檻、停止配送倒數和寶物計時，並切換到正門階梯前的劇情鏡頭：結局仍以 `CCU_Engneering_Building1` 正門（`DeliveryRoute.CsieEntrance`）為中心演出，機車留在卸貨區（2026/12/19 依使用者要求）。
 
-`DeliveryStory.Ending` 播放中正奶蛙揭露、假開戰、餵豬排和降價結局。`DeliveryFrog` 載入 `Assets/Resources/FrogEnding/FrogPerformer.fbx`、色盤和兩段動畫，過場後清除。Blender 時間軸把吃豬排放在第 1～63 幀，笑到翻倒放在第 70～175 幀。修改 FBX 時由 `FrogFinaleImport` 依這兩段匯入。哼叫、肚子叫及笑聲沿用專案自製音效，假開場沿用 `BossAudio/Delivery1` 的前段（Boss 戰的其他音檔已移除，只保留這一段）。
+`DeliveryStory.Ending` 播放中正奶蛙揭露、假開戰、餵豬排和降價結局。開場時透過 `TrafficSystem.HideForCutscene` 隱藏所有車流、行人與事件 NPC（避免路人擋住鏡頭），結束時由 `CloseActor()` 恢復並清出機車周圍 30 m。`DeliveryFrog` 載入 `Assets/Resources/FrogEnding/FrogPerformer.fbx`、色盤和兩段動畫，過場後清除。Blender 時間軸把吃豬排放在第 1～63 幀，笑到翻倒放在第 70～175 幀。修改 FBX 時由 `FrogFinaleImport` 依這兩段匯入。哼叫、肚子叫及笑聲沿用專案自製音效，假開場沿用 `BossAudio/Delivery1` 的前段（Boss 戰的其他音檔已移除，只保留這一段）。
 
 編輯器的 `DeliveryStoryPlayCheck` 只在本地 `Library/DeliveryStoryQA/request.txt` 存在且沒有 `result.txt` 時執行。支援 `pickup`、`chapters`（到奶蛙揭露為止）、`full`（以手把 A 交餐）、`full-keyboard`（以鍵盤 E 交餐）。長路段用放置機車測試抵達判定。逐句讀對話時也檢查按鈕文字：非最後一句必須是「下一句」，最後一句依上述規則為「開始」「把豬排給他」「完成配送」或「下一句」；左邊那顆按鈕出現時也檢查是「跳過」。
 

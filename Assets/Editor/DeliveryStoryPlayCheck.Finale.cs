@@ -66,6 +66,8 @@ static partial class DeliveryStoryPlayCheck
             RemoveTestInput();
             Check(run.Phase == DeliveryPhase.Story && Time.timeScale == 0 && !GameProgress.InLevel && !GameProgress.Finished,
                 "Pressing the handoff control at the main doors starts the ending and freezes delivery");
+            Check(!TrafficSystem.Instance || !TrafficSystem.Instance.gameObject.activeSelf,
+                "Traffic and NPCs are hidden during the frog ending");
             var frogRoot = GameObject.Find("奶蛙｜資工某");
             var clips = Resources.LoadAll<AnimationClip>("FrogEnding/FrogPerformer");
             var eat = System.Array.Find(clips,clip => clip.name == "EatPork");
