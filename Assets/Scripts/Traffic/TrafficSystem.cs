@@ -40,7 +40,12 @@ public partial class TrafficSystem : MonoBehaviour
     // Free riding spreads the base 260 slots over through traffic, student
     // bicycles and pedestrians. Leave the scene's lunch rush settings intact.
     bool freeRide;
-    int StudentCount => freeRide ? 80 : campusBikeCount;
+    // Phones: the CPU is the limit (every vehicle and pedestrian is simulated each frame), so there are fewer of them.
+    // Desktop keeps the group's counts (2026/12/11 lunch rush: about 100 bicycles on the way to 大吃).
+    const float MobileDensity = .5f;
+    static int Scaled(int count) => MobilePlatform.Active && count > 0 ? Mathf.Max(1, Mathf.RoundToInt(count * MobileDensity)) : count;
+
+    int StudentCount => Scaled(freeRide ? 80 : campusBikeCount);
     float OutboundShare => freeRide ? .5f : campusBikeOutShare;
     float ParkedShare => freeRide ? .4f : lunchParkedShare;
 
@@ -203,14 +208,14 @@ public partial class TrafficSystem : MonoBehaviour
         BuildParkTables();
         crosswalkWaiting = new bool[network.crosswalks.Length];
 
-        int general = vehiclePrefabs.Length > 0 ? (freeRide ? 90 : vehicleCount) : 0;
+        int general = vehiclePrefabs.Length > 0 ? Scaled(freeRide ? 90 : vehicleCount) : 0;
         bool anyBike = false;
         foreach (var v in vehiclePrefabs) if (v && v.bicycle) anyBike = true;
         int campusBikes = anyBike && campusInIds.Length + campusOutIds.Length > 0 ? StudentCount : 0;
         bool campusRoutes = campusInSeg >= 0 && campusOutSeg >= 0;
-        var extraCars = AllotKinds(campusRoutes ? ExtraCars : 0, false, carsOnly: true);
-        var extraCycles = AllotKinds(campusRoutes && anyBike ? ExtraCycles : 0, true);
-        var dachiCycles = AllotKinds(dachiExtraIds.Length > 0 && anyBike ? (freeRide ? FreeDachiCycles : ExtraDachiCycles) : 0, true);
+        var extraCars = AllotKinds(campusRoutes ? Scaled(ExtraCars) : 0, false, carsOnly: true);
+        var extraCycles = AllotKinds(campusRoutes && anyBike ? Scaled(ExtraCycles) : 0, true);
+        var dachiCycles = AllotKinds(dachiExtraIds.Length > 0 && anyBike ? Scaled(freeRide ? FreeDachiCycles : ExtraDachiCycles) : 0, true);
         int regular = general + campusBikes;
         int campusExtras = extraCars.Length + extraCycles.Length;
         cars = new Car[regular + campusExtras + dachiCycles.Length];
@@ -238,9 +243,10 @@ public partial class TrafficSystem : MonoBehaviour
         }
         if (spotCar.Length > 0 && pedestrianPrefab)
         {
-            lunchWalkers = new Pedestrian[LunchWalkerCount];
-            walkerBusy = new bool[LunchWalkerCount];
-            for (int i = 0; i < LunchWalkerCount; i++)
+            int walkers = Scaled(LunchWalkerCount);
+            lunchWalkers = new Pedestrian[walkers];
+            walkerBusy = new bool[walkers];
+            for (int i = 0; i < walkers; i++)
             {
                 var w = Instantiate(pedestrianPrefab, transform);
                 w.name = "Pedestrian_午餐_" + i;
@@ -249,7 +255,7 @@ public partial class TrafficSystem : MonoBehaviour
                 lunchWalkers[i] = w;
             }
         }
-        peds = new Ped[pedestrianPrefab ? (freeRide ? 90 : pedestrianCount) : 0];
+        peds = new Ped[pedestrianPrefab ? Scaled(freeRide ? 90 : pedestrianCount) : 0];
         for (int i = 0; i < peds.Length; i++)
         {
             var view = Instantiate(pedestrianPrefab, transform);
