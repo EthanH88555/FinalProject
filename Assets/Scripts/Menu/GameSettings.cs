@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// Player settings shared by the title screen and the pause menu, saved with PlayerPrefs
@@ -40,6 +42,24 @@ public static class GameSettings
     {
         MouseSensitivity = Mathf.Clamp(value, MinSensitivity, MaxSensitivity);
         PlayerPrefs.SetFloat(SensitivityKey, MouseSensitivity);
+    }
+
+    // Work on a runtime copy. Never change the URP asset used by desktop and the editor.
+    internal static void ApplyMobileQuality()
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset source) return;
+        var mobile = Object.Instantiate(source);
+        // Cap the longest rendered edge to roughly 1280 px on high-DPI phones.
+        mobile.renderScale = Mathf.Clamp(1280f / Mathf.Max(Screen.width, Screen.height), 0.5f, 1f);
+        mobile.supportsHDR = false;
+        mobile.mainLightShadowmapResolution = 1024;
+        mobile.msaaSampleCount = 1;
+        mobile.shadowDistance = Mathf.Min(source.shadowDistance, 45f);
+        mobile.shadowCascadeCount = 1;
+        QualitySettings.renderPipeline = mobile;
+        Application.targetFrameRate = -1;
+#endif
     }
 
     public static void Save() => PlayerPrefs.Save();
