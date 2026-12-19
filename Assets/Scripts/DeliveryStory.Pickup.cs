@@ -43,6 +43,8 @@ public sealed partial class DeliveryStory
             if (k?.sKey.isPressed == true || k?.downArrowKey.isPressed == true) input--;
             if (Gamepad.current != null && Mathf.Abs(Gamepad.current.leftStick.y.ReadValue()) > .15f)
                 input = Gamepad.current.leftStick.y.ReadValue();
+            if (MobileInput.Mode == MobileControlMode.Pickup && MobileInput.Move.y != 0)
+                input = MobileInput.Move.y;
             StepPickup(dt,input);
         }
     }
@@ -51,7 +53,7 @@ public sealed partial class DeliveryStory
     {
         if (!walkHint)
         {
-            walkHint = view.Label(view.Root,"取餐指示",new(.5f,0),new(0,135),new(1200,75),28,Paper);
+            walkHint = view.Label(view.Root,"取餐指示",new(.5f,0),new(0,MobilePlatform.Active ? 215 : 135),new(MobilePlatform.Active ? 900 : 1200,75),28,Paper);
             walkHint.alignment = TextAlignmentOptions.Center;
             walkHint.outlineWidth = .25f;
         }
@@ -85,7 +87,8 @@ public sealed partial class DeliveryStory
     void OpenPickupCourse()
     {
         run.SetStoryPhase(DeliveryPhase.PickupGame);
-        pickupPanel = view.Block(view.Root,"取餐挑戰",Center,Vector2.zero,new(1220,550),Ink).rectTransform;
+        pickupPanel = view.Block(view.Root,"取餐挑戰",Center,MobilePlatform.Active ? new Vector2(100,0) : Vector2.zero,new(1220,550),Ink).rectTransform;
+        if (MobilePlatform.Active) pickupPanel.localScale = Vector3.one * .78f;
         var title = view.Label(pickupPanel,"標題",Center,new(0,220),new(1080,58),44,Gold);
         title.text = "確認取餐";
         pickupStatus = view.Label(pickupPanel,"操作",Center,new(0,151),new(1080,60),30,Paper);
@@ -114,7 +117,7 @@ public sealed partial class DeliveryStory
     {
         tokenX = 28;
         tokenY = attemptTime = 0;
-        pickupStatus.text = failedAttempts == 0 ? "W / S 或搖桿調整高度，避開障礙和球，前往右側。" : "碰到了！重新開始。  W / S 或搖桿調整高度";
+        pickupStatus.text = failedAttempts == 0 ? MobileControlHints.Pick("W / S 或搖桿調整高度，避開障礙和球，前往右側。", "上下推動搖桿調整高度，避開障礙和球，前往右側。") : MobileControlHints.Pick("碰到了！重新開始。  W / S 或搖桿調整高度", "碰到了！重新開始。  上下推動搖桿調整高度");
         pickupConfirm.interactable = false;
     }
 
@@ -154,7 +157,7 @@ public sealed partial class DeliveryStory
         view.Say("PickedUp",new Line[] {new("店員","拿好，小心不要翻喔"),new("主角","0.0")}, () =>
         {
             pickupActionFrame = Time.frameCount;
-            walkHint.text = "餐點已取，回到機車旁按 E / A 上車";
+            walkHint.text = MobileControlHints.Pick("餐點已取，回到機車旁按 E / A 上車", "餐點已取，回到機車旁點選互動上車");
             walkHint.gameObject.SetActive(true);
             run.SetStoryPhase(DeliveryPhase.PickupWalk);
         }, StartActionLabel);

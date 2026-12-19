@@ -36,7 +36,8 @@ public sealed class DeliveryHorn : MonoBehaviour
         if (PauseMenu.IsPaused || DeliveryRun.ShouldFreezeGameplay || sound.isPlaying) return;
         if (!DeliveryRun.Instance && !GameMode.IsFree) return; // 自由模式 has no delivery run but keeps the horn
         var kb = Keyboard.current;
-        bool pressed = kb != null && (kb.spaceKey.wasPressedThisFrame || kb.hKey.wasPressedThisFrame);
+        bool pressed = kb != null && (kb.spaceKey.wasPressedThisFrame || kb.hKey.wasPressedThisFrame) ||
+            MobileInput.Mode == MobileControlMode.Ride && MobileInput.HornPressed;
         if (!pressed && Gamepad.current?.buttonWest.wasPressedThisFrame != true) return;
         sound.Play();
         if (PlayerStats.Has(TreasureAbility.HornPush)) until = Time.time + 1.5f;

@@ -113,7 +113,8 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
         if (!run || run.Phase != DeliveryPhase.GateIntro) { Release(); return; }
         float dt = Mathf.Min(Time.unscaledDeltaTime, .08f);
         bool held = Keyboard.current?.sKey.isPressed == true || Keyboard.current?.downArrowKey.isPressed == true ||
-            (Gamepad.current != null && Gamepad.current.leftTrigger.ReadValue() > .3f);
+            (Gamepad.current != null && Gamepad.current.leftTrigger.ReadValue() > .3f) ||
+            (MobileInput.Mode == MobileControlMode.Brake && MobileInput.Brake > 0);
         Tick(dt, ReadBalanceInput(), held);
     }
 
@@ -187,6 +188,8 @@ public sealed partial class GateEntranceSequence : MonoBehaviour
             if (Mathf.Abs(stick) > .15f) input = stick;
             else if (Mathf.Abs(Gamepad.current.dpad.x.ReadValue()) > .1f) input = Gamepad.current.dpad.x.ReadValue();
         }
+        // Touch stick (dead zone applied in MobilePointer) only while the balance game is on screen.
+        if (MobileInput.Mode == MobileControlMode.Balance && MobileInput.Steer != 0) input = MobileInput.Steer;
         return Mathf.Clamp(input, -1, 1);
     }
 

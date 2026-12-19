@@ -33,9 +33,10 @@ public sealed class DeliveryRun : MonoBehaviour
     public float HitGraceRemaining => Mathf.Max(0f, invulnerableUntil - Time.time);
     public bool Running => Phase == DeliveryPhase.Playing;
     public bool WalkingToHandoff => Phase == DeliveryPhase.FinalWalk;
-    public bool AtFinalHandoff => Running && Stage == GameProgress.LevelCount && motorcycle &&
+    public bool AtFinalParking => Running && Stage == GameProgress.LevelCount && motorcycle &&
         DeliveryRoute.Contains(motorcycle.transform.position);
-    public bool CanHandOff => AtFinalHandoff && Mathf.Abs(motorcycle.SpeedKmh) <= 5f;
+    public bool CanParkAtCsie => AtFinalParking && Mathf.Abs(motorcycle.SpeedKmh) <= 5f;
+    public bool CanHandOff => WalkingToHandoff && story && story.AtCsieDoor;
     public Transform WalkingView => WalkingToHandoff && story ? story.WalkingView : null;
     public bool RidingToStory => Phase == DeliveryPhase.PickupRide;
     public bool WantsCursorLock => Running || RidingToStory || WalkingToHandoff || Phase == DeliveryPhase.PickupWalk;
@@ -141,17 +142,24 @@ public sealed class DeliveryRun : MonoBehaviour
             return;
         }
 
-        if (!Running) return;
+        if (!Running && !WalkingToHandoff) return;
 
-        if (story) story.RidingBeat();
-
-        if (Stage < GameProgress.LevelCount ? AtGoal() : CanHandOff && Application.isFocused && DeliveryStory.Interact)
+        if (Running)
         {
-            CompleteStage();
-            return;
+            if (story) story.RidingBeat();
+            if (Stage < GameProgress.LevelCount && AtGoal())
+            {
+                CompleteStage();
+                return;
+            }
+            if (CanParkAtCsie && Application.isFocused && DeliveryStory.Interact)
+            {
+                Story.BeginCsieWalk();
+                return;
+            }
         }
 
-        Remaining = Mathf.Max(0f, Remaining - Time.deltaTime);
+        Remaining = Mathf.Max(0f, Remaining - (WalkingToHandoff ? Time.unscaledDeltaTime : Time.deltaTime));
         if (Remaining <= 0f) Fail(DeliveryFailure.TimeUp);
     }
 
@@ -174,12 +182,7 @@ public sealed class DeliveryRun : MonoBehaviour
                 Stage = Mathf.Clamp(GameProgress.Level, 1, GameProgress.LevelCount);
                 Remaining = DurationFor(Stage);
                 Reward = null;
-                if (Stage == 2) BeginGateIntro();
-                else
-                {
-                    SetStoryPhase(DeliveryPhase.Story);
-                    Story.BeginGraduate();
-                }
+                BeginGateIntro();
                 break;
             case DeliveryPhase.Countdown:
             case DeliveryPhase.Playing:
@@ -285,16 +288,22 @@ public sealed class DeliveryRun : MonoBehaviour
         int justCompleted = Stage;
         if (justCompleted >= GameProgress.LevelCount)
         {
-            // The handoff at the CSIE side-door loading box plays the frog ending at the main entrance; FinishDelivery opens the completion card.
-            if (story) story.GateConfirmed();
+            Story.EndCsieWalk();
             GameProgress.StopLevel();
             SetStoryPhase(DeliveryPhase.Story);
             Story.BeginFrogEnding();
             return;
         }
 
-        if (story) story.GateConfirmed();
         Reward = GameProgress.CompleteLevel();
+        if (justCompleted == 2)
+        {
+            Stage = GameProgress.Level;
+            Remaining = DurationFor(Stage);
+            SetStoryPhase(DeliveryPhase.Story);
+            Story.BeginGraduate();
+            return;
+        }
         SetPhase(DeliveryPhase.Cleared);
     }
 
@@ -363,7 +372,7 @@ public sealed class DeliveryRun : MonoBehaviour
 
     void UpdateCountdown()
     {
-        countdownElapsed += Time.unscaledDeltaTime;
+        countdownElapsed += Mathf.Min(Time.unscaledDeltaTime, .1f);
         if (countdownElapsed < 1f) CountdownText = "3";
         else if (countdownElapsed < 2f) CountdownText = "2";
         else if (countdownElapsed < 3f) CountdownText = "1";

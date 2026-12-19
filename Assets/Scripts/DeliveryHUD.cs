@@ -20,7 +20,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     const float GaugeKmh = 80f;   // the speedometer's arc: 0–80 km/h (60 is the bike's top speed without treasures)
     const string Accent = "#C4523F";
     static readonly Vector2 Mid = new(.5f,.5f), TL = new(0,1), Top = new(.5f,1);
-    static readonly string[] Stops = { "a咖牛排", "校門口", "活動中心", "資工館側門" };
+    static readonly string[] Stops = { "a咖牛排", "校門口", "右轉路口", "資工館正門" };
     TMP_FontAsset font;
     internal TMP_FontAsset StoryFont => font;
     TMP_SpriteAsset emoji;   // 🛐⚡ (DeliveryEmojiBuilder), for the characters the font doesn't have
@@ -278,7 +278,7 @@ public sealed class DeliveryHUD : MonoBehaviour
         protectGroup.blocksRaycasts = false;
         protectBanner.gameObject.SetActive(false);
         protectNotice = Label(protectBanner,"Text",Mid,0,1,416,58,31,Gold);
-        handoffPrompt = Tile(ride,"HandoffPrompt",Mid,0,-80,320,62,new Color(Green.r,Green.g,Green.b,.92f));
+        handoffPrompt = Tile(ride,"HandoffPrompt",Mid,0,MobilePlatform.Active ? -30 : -80,320,62,new Color(Green.r,Green.g,Green.b,.92f));
         handoffLabel = Label(handoffPrompt,"Text",Mid,0,1,300,54,30,Gold);
         handoffPrompt.gameObject.SetActive(false);
         BuildProtectionAudio();
@@ -323,6 +323,12 @@ public sealed class DeliveryHUD : MonoBehaviour
         // speedometer, bottom right: a white dial like the minimap's, the speed on a 270° arc from 7:30 round to
         // 4:30 (0–80 km/h, ticks every 20), red, gold while a treasure takes the bike past its normal 60 km/h
         gauge = Rect(ride,"Speedometer",new Vector2(1,0),-124,124,200,200);
+        if (MobilePlatform.Active)
+        {
+            gauge.anchorMin = gauge.anchorMax = new Vector2(.5f,0);
+            gauge.anchoredPosition = new Vector2(0,84);
+            gauge.localScale = Vector3.one * .72f;
+        }
         Paint(Rect(gauge,"Face",Mid,0,0,200,200),Card).sprite = disc;
         Ring(gauge,"Track",172,thinRing,Track,.75f,-45,0);
         speedFill = Ring(gauge,"Speed",172,thinRing,Red,0,-45,0);
@@ -437,7 +443,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     {
         var cta = Tile(parent,freeRide ? "FreeRide" : "Continue",Mid,0,0,0,0,Red);
         Fill(cta);
-        Fixed(cta,-1,74);
+        Fixed(cta,-1,MobilePlatform.Active ? 120 : 74);
         var image = cta.GetComponent<Image>();
         image.raycastTarget = true;
         var b = cta.gameObject.AddComponent<Button>();
@@ -552,7 +558,7 @@ public sealed class DeliveryHUD : MonoBehaviour
                 break;
             case DeliveryPhase.Tutorial:
                 title.text = "準備上路";
-                body.text = "W / S   加速與煞車      A / D   轉向\n滑鼠轉頭      C 回正      空白鍵 喇叭      Esc 暫停\n閃避人車，撿起禮物盒，騎進光圈即可抵達。";
+                body.text = MobileControlHints.Pick("W / S   加速與煞車      A / D   轉向\n滑鼠轉頭      C 回正      空白鍵 喇叭      Esc 暫停\n閃避人車，撿起禮物盒，騎進光圈即可抵達。", "左手搖桿轉向，右手按住油門或煞車。\n滑動畫面轉頭，停車後按住煞車倒退。\n閃避人車，撿起禮物盒，騎進光圈即可抵達。");
                 action.text = "出發";
                 break;
             case DeliveryPhase.Cleared:
@@ -614,7 +620,9 @@ public sealed class DeliveryHUD : MonoBehaviour
 
     EffectRow AddEffectRow(int index)
     {
-        var row = Tile(ride,"Effect",Vector2.zero,25,50+index*50,414,45,Card);
+        // On mobile, stack treasure rows between the lunchboxes and the left joystick so 4:3, 16:9 and 19.5:9 never touch the speedometer.
+        var row = Tile(ride,"Effect",Vector2.zero,25,MobilePlatform.Active ? 340+index*44 : 50+index*50,414,45,Card);
+        if (MobilePlatform.Active) row.localScale = Vector3.one * .85f;
         row.pivot = new Vector2(0,.5f);
         var gift = Tile(row,"Gift",Mid,-182,0,34,34,Green);
         Gift(gift);
@@ -678,7 +686,7 @@ public sealed class DeliveryHUD : MonoBehaviour
     void DrawEffects()
     {
         var owned = TreasureInventory.Owned;
-        grace.anchoredPosition = new Vector2(143,55 + owned.Count*50);
+        grace.anchoredPosition = new Vector2(143,MobilePlatform.Active ? 345 + owned.Count*44 : 55 + owned.Count*50);
         while (effects.Count < owned.Count) effects.Add(AddEffectRow(effects.Count));
         for (int i=0;i<effects.Count;i++)
         {
@@ -834,11 +842,16 @@ public sealed class DeliveryHUD : MonoBehaviour
             Transform walking = run.WalkingView;
             Vector3 offset = DeliveryRoute.PointsFor(run.Phase)[^1] - (walking ? walking.position : run.transform.position);
             offset.y = 0;
-            finishDistance.SetText(run.Phase == DeliveryPhase.PickupRide ? "先取餐  {0:0} m" : "距終點  {0:0} m",offset.magnitude);
+            if (run.CanHandOff) finishDistance.SetText(MobileControlHints.Pick("按 E / A 交餐", "點選互動交餐"));
+            else if (run.AtFinalParking) finishDistance.SetText(run.CanParkAtCsie ? MobileControlHints.Pick("按 E / A 下車", "點選互動下車") : "靠邊煞停");
+            else if (run.WalkingToHandoff) finishDistance.SetText("步行  {0:0} m",offset.magnitude);
+            else if (run.RidingToStory) finishDistance.SetText("先取餐  {0:0} m",offset.magnitude);
+            else if (run.Stage == 3) finishDistance.SetText("停車格  {0:0} m",offset.magnitude);
+            else finishDistance.SetText("距終點  {0:0} m",offset.magnitude);
         }
-        bool showHandoff = run.AtFinalHandoff;
+        bool showHandoff = run.CanHandOff;
         if (handoffPrompt.gameObject.activeSelf != showHandoff) handoffPrompt.gameObject.SetActive(showHandoff);
-        if (showHandoff) handoffLabel.SetText(run.CanHandOff ? "按 E 交餐" : "煞停後按 E 交餐");
+        if (showHandoff) handoffLabel.SetText(run.CanHandOff ? MobileControlHints.Pick("按 E 交餐", "點選互動交餐") : MobileControlHints.Pick("煞停後按 E 交餐", "煞停後點選互動交餐"));
         if (phase == DeliveryPhase.GateIntro || (run.UsesStoryScreen && !run.RidingToStory)) return;
         if (modal.gameObject.activeSelf)
         {

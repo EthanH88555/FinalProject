@@ -8,8 +8,8 @@ public sealed partial class DeliveryStory
     // The stop covers the road in front of the storefront (the eastbound half of 神農一街), in the cafe's frame:
     // along the facade from the door, and out from the facade line (local z 0, the shop faces local -z).
     const float StopHalfLength = 4.5f, StopNear = .35f, StopFar = 7.2f, StopSpeedKmh = 4f, StopOut = 2.6f;
-    const string WalkInHint = "WASD 步行 · 滑鼠轉頭 · 走進 a咖，在櫃檯按 E / A 取餐";
-    const string ClerkHint = "按 E / A 向店員取餐";
+    static string WalkInHint => MobileControlHints.Pick("WASD 步行 · 滑鼠轉頭 · 走進 a咖，在櫃檯按 E / A 取餐", "搖桿步行、滑動轉頭，走進 a咖，在櫃檯點選互動取餐");
+    static string ClerkHint => MobileControlHints.Pick("按 E / A 向店員取餐", "點選互動向店員取餐");
     readonly RaycastHit[] walkHits = new RaycastHit[16];
     readonly List<GameObject> riderParts = new();
     Camera walkCamera, bikeCamera;
@@ -47,7 +47,7 @@ public sealed partial class DeliveryStory
             HidePickupHint();
             return;
         }
-        ShowPickupHint("按 E / A 下車");
+        ShowPickupHint(MobileControlHints.Pick("按 E / A 下車", "點選互動下車"));
         if (Interact) Dismount();
     }
 
@@ -136,14 +136,14 @@ public sealed partial class DeliveryStory
             run.FinishPickup();
         }
         else if (nearCounter) CounterDialogue();
-        else view.Subtitle(hasFood ? "走回 a咖 門口的機車旁，按 E / A 上車。" : "走進 a咖，靠近櫃檯再按 E / A。",2.4f);
+        else view.Subtitle(hasFood ? MobileControlHints.Pick("走回 a咖 門口的機車旁，按 E / A 上車。", "走回 a咖 門口的機車旁，點選互動上車。") : MobileControlHints.Pick("走進 a咖，靠近櫃檯再按 E / A。", "走進 a咖，靠近櫃檯再點選互動。"),2.4f);
     }
 
     void WalkToCsieDoor()
     {
         if (!walkCamera) return;
         MoveOnFoot(true);
-        ShowPickupHint(AtCsieDoor ? "按 E / A 交餐" : "沿路線走到資工館正門交餐");
+        ShowPickupHint(AtCsieDoor ? MobileControlHints.Pick("按 E / A 交餐", "點選互動交餐") : "沿路線走到資工館正門交餐");
         if (Time.frameCount != csieParkFrame && Interact) run.HandOffAtCsie();
     }
 
@@ -166,6 +166,14 @@ public sealed partial class DeliveryStory
             if (stick.sqrMagnitude > .02f) { forward = stick.y; right = stick.x; }
             walkHeading += pad.rightStick.x.ReadValue()*125f*dt;
             walkPitch = Mathf.Clamp(walkPitch-pad.rightStick.y.ReadValue()*100f*dt,-65,70);
+        }
+        if (MobileInput.Mode == MobileControlMode.Walk)
+        {
+            var move = MobileInput.Move; // dead zone already applied by MobilePointer
+            if (move != Vector2.zero) { forward = move.y; right = move.x; }
+            Vector2 look = MobilePointer.LookDegrees; // swipe distance: not scaled by time
+            walkHeading += look.x;
+            walkPitch = Mathf.Clamp(walkPitch-look.y,-65,70);
         }
         var cam = walkCamera.transform;
         Vector3 motion = Quaternion.Euler(0,walkHeading,0)*Vector3.ClampMagnitude(new Vector3(right,0,forward),1)*(4.4f*dt);

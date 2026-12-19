@@ -23,19 +23,15 @@ public static class DeliveryRules
         }
     }
 
-    // The yellow loading box by the CSIE side door (engBuilding frame, north road kerb). The campus parking builder
-    // paints it from these values; stage 3's handoff is inside it.
+    // The campus builder still paints this side-door loading box; the delivery itself ends at the main doors.
     public const float LoadingStart = 71f, LoadingEnd = 77f, LoadingWidth = 2.5f;
     // Stage 1's circle sits on the roundabout's lane divider and spans both lanes (ring b 11.3–20.7). Stage 2's spans
-    // the avenue's northbound carriageway (7.5 m) by the 活動中心. At 資工館 the radius is the short half-extent of the
-    // loading box (DeliveryRoute.HandoffZone).
-    // Stage 1 (a咖 → roundabout, 220 m) and stage 2 (→ 活動中心, 262 m) get 25 s each. A full
-    // throttle run in a straight line takes about 15.8 s and 18.3 s.
+    // right-turn exit beyond 活動中心. Stage 3 marks the curbside bay before the walk to the CSIE main doors.
     static readonly StageRule[] Stages =
     {
         new StageRule(25f, 4.7f),
-        new StageRule(25f, 3.75f),
-        new StageRule(55f, LoadingWidth * .5f),
+        new StageRule(35f, 4.2f),
+        new StageRule(75f, 1.17f),
     };
 
     /// <summary>Rules of stage 1..3; any other number gets the last stage's, as before.</summary>
@@ -69,7 +65,7 @@ public static class DeliveryRules
     }
 
     /// <summary>Seconds after a contact (blocked or not) during which further contacts are ignored.</summary>
-    public const float HitGraceSeconds = 2f;
+    public const float HitGraceSeconds = .8f;
 
     /// <summary>Penalty of one contact. Obstacles cost nothing (fixed objects only stop the bike physically).</summary>
     public static ImpactRule Impact(HitKind kind)

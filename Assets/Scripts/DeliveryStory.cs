@@ -7,7 +7,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
     DeliveryRun run;
     DeliveryStoryView view;
     public static bool Interact => Keyboard.current?.eKey.wasPressedThisFrame == true ||
-        Gamepad.current?.buttonSouth.wasPressedThisFrame == true;
+        Gamepad.current?.buttonSouth.wasPressedThisFrame == true || MobileInput.InteractPressed;
     internal static readonly Vector2 Center = new(.5f,.5f);
 
     public void Initialize(DeliveryRun owner)
@@ -58,8 +58,7 @@ public sealed partial class DeliveryStory : MonoBehaviour
     static readonly string[][] ridingLines =
     {
         new[] {"顧客：系統顯示你已取餐，請維持最佳配送速度"},
-        new[] {"顧客：你剛才停留時間異常，請說明原因","主角：前面差點出車禍","顧客：導航資料沒有顯示事故",
-            "主角：因為它就發生在我面前啊！","沿著大道往前騎，到活動中心"},
+        new[] {"過活動中心後，在前方路口右轉"},
         new[] {"顧客：最後一段，請按照系統建議路線行駛","主角：我已經看得到你那棟樓了"}
     };
 

@@ -34,10 +34,10 @@ public sealed partial class DeliveryStory
         dialogueCast = CreateStoryCast();
         if (!dialogueCast) return;
         actor = dialogueCast.left;
-        // The graduate is met at the original right-turn corner, looking east, while the bike waits at the 活動中心.
+        // Both the rider and the graduate are at the right-turn exit past the activity center.
         Vector3 direction = DeliveryRoute.Eastbound;
         Vector3 right = Vector3.Cross(Vector3.up,direction);
-        Vector3 origin = Ground(DeliveryRoute.GraduateScene);
+        Vector3 origin = Ground(DeliveryRoute.GraduateStop);
         viewFrom = origin;
         viewForward = direction;
         // Keep the graduate on the flat south sidewalk between the roadside trees (f 3.1 and 11.4), avoiding the
@@ -127,7 +127,7 @@ public sealed partial class DeliveryStory
         view.Say("GraduateReply"+answer,new Line[]
         {
             new("美食研究所碩士學生",answer == 0 ? "我只是提供學術上的意見" : "我還有論文要寫"),
-            new("配送目標","把餐送到資工館側門")
+            new("配送目標","把餐送到資工館正門")
         }, EndGraduate, StartActionLabel);
     }
 

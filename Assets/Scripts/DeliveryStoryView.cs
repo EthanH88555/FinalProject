@@ -54,7 +54,7 @@ public sealed class DeliveryStoryView : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1600, 900);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-        subtitleBacking = Block(Root,"騎乘字幕底板",new(.5f,0),new(0,195),new(740,86),new Color(.04f,.08f,.07f,.81f));
+        subtitleBacking = Block(Root,"騎乘字幕底板",new(.5f,0),new(0,MobilePlatform.Active ? 310 : 195),new(740,86),new Color(.04f,.08f,.07f,.81f));
         subtitle = Label(subtitleBacking.transform, "騎乘字幕", new(.5f,.5f), Vector2.zero, new(710,82), 28, Paper);
         subtitle.alignment = TextAlignmentOptions.Center;
         subtitle.outlineWidth = .25f;
@@ -63,10 +63,10 @@ public sealed class DeliveryStoryView : MonoBehaviour
         backdrop.rectTransform.anchorMin = Vector2.zero;
         backdrop.rectTransform.anchorMax = Vector2.one;
         backdrop.gameObject.SetActive(false);
-        panel = Block(Root, "對話", new(.5f,0), new(0,179), new(1260,306), Ink).rectTransform;
+        panel = Block(Root, "對話", new(.5f,0), new(0,179), new(1260,MobilePlatform.Active ? 344 : 306), Ink).rectTransform;
         Block(panel, "Line", new(0,1), new(143,-61), new(218,3), Gold);
         speaker = Label(panel, "說話者", new(.5f,.5f), new(0,115), new(1188,49), 31, Gold);
-        message = Label(panel, "台詞", new(.5f,.5f), new(0,26), new(1188,128), 37, Paper);
+        message = Label(panel, "台詞", new(.5f,.5f), new(0,MobilePlatform.Active ? 30 : 26), new(1188,128), 37, Paper);
         next = MakeButton(panel, "下一句", new(483,-100), new(210,60), Next);
         skip = MakeButton(panel, SkipDialogue, new(254,-100), new(210,60), Skip);
         choices = new[]
@@ -109,12 +109,17 @@ public sealed class DeliveryStoryView : MonoBehaviour
 
     public Button MakeButton(Transform parent, string title, Vector2 pos, Vector2 size, Action select)
     {
+        if (MobilePlatform.Active)
+        {
+            size.y = 120;
+            if (parent == panel) pos.y = -105;
+        }
         var fill = Block(parent,title,new(.5f,.5f),pos,size,Accent);
         fill.raycastTarget = true;
         var button = fill.gameObject.AddComponent<Button>();
         button.targetGraphic = fill;
         button.onClick.AddListener(() => { if (!PauseMenu.IsPaused) select(); });
-        var label = Label(fill.transform,"Label",new(.5f,.5f),Vector2.zero,size,25,Paper);
+        var label = Label(fill.transform,"Label",new(.5f,.5f),Vector2.zero,size,MobilePlatform.Active ? 29 : 25,Paper);
         label.text = title;
         label.alignment = TextAlignmentOptions.Center;
         return button;
