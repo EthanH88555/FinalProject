@@ -136,7 +136,7 @@ static partial class DeliveryStoryPlayCheck
                 "Stopping in the marked bay permits dismounting only");
             var hud = UnityEngine.Object.FindAnyObjectByType<DeliveryHUD>();
             var prompt = Read<TMPro.TMP_Text>(hud,"finishDistance");
-            Check(prompt.text == "按 E / A 下車","The approach prompt shows the dismount controls");
+            Check(prompt.text == MobileControlHints.Pick("按 E / A 下車","點選互動下車"),"The approach prompt shows the dismount controls");
             ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-parking.png"));
             step = 39;
             Wait(.3);

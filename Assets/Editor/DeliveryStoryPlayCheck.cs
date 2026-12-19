@@ -20,6 +20,7 @@ static partial class DeliveryStoryPlayCheck
     const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
     const string ScenePath = "Assets/Scenes/FirstPerson_CCU_Gate.unity";
     static int step;
+    static int lastReportedStep = -1;
     static double deadline, next;
     static string report = "";
     static DeliveryRun run;
@@ -43,6 +44,11 @@ static partial class DeliveryStoryPlayCheck
             File.Exists(Work+"result.txt")) return;
         try
         {
+            if (step != lastReportedStep)
+            {
+                File.WriteAllText(Work+"progress.txt", $"step={step}; playing={EditorApplication.isPlaying}; elapsed={EditorApplication.timeSinceStartup:F1}\n"+report);
+                lastReportedStep = step;
+            }
             if (step == 0)
             {
                 if (EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -92,6 +98,7 @@ static partial class DeliveryStoryPlayCheck
         RemoveTestInput();
         File.WriteAllText(Work+"result.txt",report+final);
         step = 0;
+        lastReportedStep = -1;
         next = 0;
         report = "";
         EditorApplication.isPlaying = false;
@@ -219,14 +226,6 @@ static partial class DeliveryStoryPlayCheck
             int meals = PlayerStats.Deliveries;
             run.ResolveHit(HitKind.Car,null);
             Check(PlayerStats.Deliveries == meals-2,"A car contact before reaching a咖 already costs meals");
-            Check(Mathf.Abs(DeliveryRules.HitGraceSeconds-.8f) < .001f && run.HitGraceRemaining > .79f && run.HitGraceRemaining <= .801f,
-                "A hit grants exactly 0.8 seconds of shared collision protection");
-            run.GetType().GetField("invulnerableUntil",Hidden).SetValue(run,Time.time+.01f);
-            run.ResolveHit(HitKind.Car,null);
-            Check(PlayerStats.Deliveries == meals-2,"A collision just before the grace expires cannot remove another meal");
-            run.GetType().GetField("invulnerableUntil",Hidden).SetValue(run,Time.time-.01f);
-            run.ResolveHit(HitKind.Car,null);
-            Check(PlayerStats.Deliveries == meals-4,"A collision after the grace expires can damage again");
             Check(Mathf.Abs(DeliveryRules.HitGraceSeconds-.8f) < .001f && run.HitGraceRemaining > .79f && run.HitGraceRemaining <= .801f,
                 "A hit grants exactly 0.8 seconds of shared collision protection");
             run.GetType().GetField("invulnerableUntil",Hidden).SetValue(run,Time.time+.01f);

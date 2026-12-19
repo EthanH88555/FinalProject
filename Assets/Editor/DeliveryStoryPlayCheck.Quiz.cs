@@ -79,7 +79,17 @@ static partial class DeliveryStoryPlayCheck
             lastAnswerCorrect = q != wrongQuestion;
             int answer = lastAnswerCorrect ? QuizSolutions[q] : q == 2 ? 1 : 0;
             var buttons = Read<Button[]>(finalQuizCheck,"answers");
-            if (wrongQuestion == 99 && q == 2)
+            if (MobileTest)
+            {
+                var events = EventSystem.current;
+                var pointer = new PointerEventData(events) { pointerId = 78, position = buttons[answer].transform.position };
+                var hits = new System.Collections.Generic.List<RaycastResult>();
+                events.RaycastAll(pointer,hits);
+                Check(hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Button>() == buttons[answer],
+                    "The quiz answer is reachable by touch without a riding-control overlay");
+                ExecuteEvents.Execute(buttons[answer].gameObject,pointer,ExecuteEvents.pointerClickHandler);
+            }
+            else if (wrongQuestion == 99 && q == 2)
             {
                 testPad = InputSystem.AddDevice<Gamepad>();
                 EventSystem.current.SetSelectedGameObject(buttons[answer].gameObject);
