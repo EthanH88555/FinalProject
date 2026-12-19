@@ -87,17 +87,46 @@ public static class CCUGateGardenJunction
         for(int i=0;i<=N;i++){float a=i*Mathf.PI*2/N;v[i*2]=new Vector3(x+Mathf.Cos(a)*ix,y,z+Mathf.Sin(a)*iz);v[i*2+1]=new Vector3(x+Mathf.Cos(a)*ox,y,z+Mathf.Sin(a)*oz);for(int j=0;j<2;j++)uv[i*2+j]=new Vector2(v[i*2+j].x,v[i*2+j].z);if(i<N){if(n.Contains("Outer")&&Mathf.Abs(Mathf.Cos(a+Mathf.PI/N))<.62f)continue;int b=i*2,k=i*6;tri[k]=b;tri[k+1]=b+2;tri[k+2]=b+1;tri[k+3]=b+1;tri[k+4]=b+2;tri[k+5]=b+3;}}
         var mesh=new Mesh{name=n,vertices=v,triangles=tri,uv=uv};mesh.RecalculateNormals();AssetDatabase.CreateAsset(mesh,F+"/Meshes/"+n+".asset");var g=new GameObject(n,typeof(MeshFilter),typeof(MeshRenderer));g.transform.SetParent(p,false);g.GetComponent<MeshFilter>().sharedMesh=mesh;g.GetComponent<Renderer>().sharedMaterial=m;if(collision)g.AddComponent<MeshCollider>().sharedMesh=mesh;
     }
-    static void Flowers(Transform p){
-        var garden=Group("Abundant_Garden_Flowers",p);var temp=GameObject.CreatePrimitive(PrimitiveType.Sphere);var sphere=temp.GetComponent<MeshFilter>().sharedMesh;UnityEngine.Object.DestroyImmediate(temp);
-        string[] colors={"#D83D45","#FFBB38","#F185AF","#E9E2BC"};var rand=new System.Random(76);
-        for(int c=0;c<4;c++){
-            var pieces=new List<CombineInstance>();
-            for(int i=0;i<115;i++){
-                double a=rand.NextDouble()*Math.PI*2;float radius=6.4f+(float)rand.NextDouble()*1.5f;float x=Mathf.Cos((float)a)*radius;float z=148+Mathf.Sin((float)a)*(radius+.5f);
-                for(int petal=0;petal<3;petal++){float pa=petal*Mathf.PI*2/3;var pos=new Vector3(x+Mathf.Cos(pa)*.13f,.52f+(float)rand.NextDouble()*.18f,z+Mathf.Sin(pa)*.13f);pieces.Add(new CombineInstance{mesh=sphere,transform=Matrix4x4.TRS(pos,Quaternion.identity,new Vector3(.22f,.16f,.22f))});}
-            }
-            var mesh=new Mesh{name="Flower_Bed_"+c,indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};mesh.CombineMeshes(pieces.ToArray(),true,true);AssetDatabase.CreateAsset(mesh,F+"/Meshes/Flower_Bed_"+c+".asset");ColorUtility.TryParseHtmlString(colors[c],out var color);var mat=new Material(Shader.Find("Universal Render Pipeline/Lit"));mat.SetColor("_BaseColor",color);AssetDatabase.CreateAsset(mat,F+"/Materials/Flower_Colour_"+c+".mat");
-            var go=new GameObject("Flower_Clusters_"+c,typeof(MeshFilter),typeof(MeshRenderer));go.transform.SetParent(garden,false);go.GetComponent<MeshFilter>().sharedMesh=mesh;go.GetComponent<Renderer>().sharedMaterial=mat;
+    // Low-poly UV sphere (radius 0.5, 10 longitude segments x 6 latitude rings, 66 verts) replacing the 515-vert built-in sphere.
+    static Mesh LowPolySphere(){
+        const int lon=10,rings=6;int cols=lon+1;var v=new Vector3[rings*cols];var n=new Vector3[v.Length];var uv=new Vector2[v.Length];var tri=new List<int>((rings-1)*lon*6);
+        for(int i=0;i<rings;i++){float th=Mathf.PI*i/(rings-1),st=Mathf.Sin(th),ct=Mathf.Cos(th);for(int j=0;j<=lon;j++){float ph=Mathf.PI*2f*j/lon;int k=i*cols+j;var dir=new Vector3(st*Mathf.Cos(ph),ct,st*Mathf.Sin(ph));n[k]=dir;v[k]=dir*.5f;uv[k]=new Vector2((float)j/lon,1f-(float)i/(rings-1));}}
+        for(int i=0;i<rings-1;i++)for(int j=0;j<lon;j++){int a=i*cols+j,b=a+cols,c=a+1,d=b+1;if(i>0){tri.Add(a);tri.Add(c);tri.Add(b);}if(i<rings-2){tri.Add(c);tri.Add(d);tri.Add(b);}}
+        var m=new Mesh{name="LowPolySphere",vertices=v,normals=n,uv=uv,triangles=tri.ToArray()};m.RecalculateBounds();return m;
+    }
+    static List<CombineInstance> FlowerPieces(Mesh sphere,System.Random rand){
+        var pieces=new List<CombineInstance>(345);
+        for(int i=0;i<115;i++){
+            double a=rand.NextDouble()*Math.PI*2;float radius=6.4f+(float)rand.NextDouble()*1.5f;float x=Mathf.Cos((float)a)*radius;float z=148+Mathf.Sin((float)a)*(radius+.5f);
+            for(int petal=0;petal<3;petal++){float pa=petal*Mathf.PI*2/3;var pos=new Vector3(x+Mathf.Cos(pa)*.13f,.52f+(float)rand.NextDouble()*.18f,z+Mathf.Sin(pa)*.13f);pieces.Add(new CombineInstance{mesh=sphere,transform=Matrix4x4.TRS(pos,Quaternion.identity,new Vector3(.22f,.16f,.22f))});}
         }
+        return pieces;
+    }
+    static void Flowers(Transform p){
+        var garden=Group("Abundant_Garden_Flowers",p);var sphere=LowPolySphere();
+        try{
+            string[] colors={"#D83D45","#FFBB38","#F185AF","#E9E2BC"};var rand=new System.Random(76);
+            for(int c=0;c<4;c++){
+                var pieces=FlowerPieces(sphere,rand);
+                var mesh=new Mesh{name="Flower_Bed_"+c,indexFormat=pieces.Count*sphere.vertexCount<65535?UnityEngine.Rendering.IndexFormat.UInt16:UnityEngine.Rendering.IndexFormat.UInt32};mesh.CombineMeshes(pieces.ToArray(),true,true);AssetDatabase.CreateAsset(mesh,F+"/Meshes/Flower_Bed_"+c+".asset");ColorUtility.TryParseHtmlString(colors[c],out var color);var mat=new Material(Shader.Find("Universal Render Pipeline/Lit"));mat.SetColor("_BaseColor",color);AssetDatabase.CreateAsset(mat,F+"/Materials/Flower_Colour_"+c+".mat");
+                var go=new GameObject("Flower_Clusters_"+c,typeof(MeshFilter),typeof(MeshRenderer));go.transform.SetParent(garden,false);go.GetComponent<MeshFilter>().sharedMesh=mesh;go.GetComponent<Renderer>().sharedMaterial=mat;
+            }
+        }finally{UnityEngine.Object.DestroyImmediate(sphere);}
+    }
+    [MenuItem("Tools/效能/重建花圃網格（低面數）")]
+    public static void RebuildFlowerMeshesOnly(){
+        if(Application.isPlaying||EditorApplication.isPlayingOrWillChangePlaymode){Debug.LogWarning("Cannot rebuild flower meshes while playing.");return;}
+        var sphere=LowPolySphere();
+        try{
+            var rand=new System.Random(76);
+            for(int c=0;c<4;c++){
+                var pieces=FlowerPieces(sphere,rand);var path=F+"/Meshes/Flower_Bed_"+c+".asset";var mesh=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                if(mesh==null){Debug.LogWarning("Missing flower mesh asset: "+path);continue;}
+                mesh.Clear();mesh.indexFormat=pieces.Count*sphere.vertexCount<65535?UnityEngine.Rendering.IndexFormat.UInt16:UnityEngine.Rendering.IndexFormat.UInt32;
+                mesh.CombineMeshes(pieces.ToArray(),true,true);EditorUtility.SetDirty(mesh);
+                Debug.Log("Flower_Bed_"+c+": "+mesh.vertexCount+" vertices ("+mesh.indexFormat+")");
+            }
+            AssetDatabase.SaveAssets();
+        }finally{UnityEngine.Object.DestroyImmediate(sphere);}
     }
 }

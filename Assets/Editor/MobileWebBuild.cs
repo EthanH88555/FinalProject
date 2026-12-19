@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 
@@ -22,6 +23,11 @@ public static class MobileWebBuild
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL ||
             PlayerSettings.WebGL.template != "PROJECT:Delivery")
             throw new InvalidOperationException("Expected WebGL and the Delivery template.");
+        if (System.Environment.GetCommandLineArgs().Contains("-slimMeshes"))
+        {
+            UnityEngine.Debug.Log(MeshSlimPass.StripInactive(false));
+            UnityEngine.Debug.Log(MeshSlimPass.Apply(false));
+        }
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes = EditorBuildSettingsScene.GetActiveSceneList(EditorBuildSettings.scenes),
             locationPathName = "Builds/MobileWeb",

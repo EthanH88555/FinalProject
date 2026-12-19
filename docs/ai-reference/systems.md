@@ -79,3 +79,13 @@
 - 2026/12/19 主場景實測：啟用中 MeshRenderer 17,877 個；關閉陰影 1,667 個、關閉 Light Probe 17,877 個、關閉 Reflection Probe 12,872 個。前後渲染比對，路面與車頭像素相同，樹葉差異來自隨時間擺動。
 - 刻意不做靜態合批：會複製網格資料，對手機記憶體不利。未做遮蔽剔除烘焙與圖層剔除距離，所有 Renderer 都在 Default 圖層。
 
+## 手機 WebGL 建置的資產精簡（批次工作區專用）
+
+- 在獨立工作區的 WebGL 批次建置加上 `-slimMeshes`（`MobileWebBuild.Build()` 讀這個旗標），會先執行 `MeshSlimPass.StripInactive`、再執行 `MeshSlimPass.Apply`。兩者在專案本體都會丟例外，只允許 `Application.isBatchMode` 且有該旗標時改動，所以**絕不會**改到專案資產與場景（專案規則：已停用的範本與原始網格保留）。
+- `StripInactive`：移除場景裡「最上層已停用」的物件（主場景約 833 個，保留 36 個：被其他元件參照、名稱受保護、含相機／光源／音源／交通元件者）。它們是舊版範本，不會顯示，但網格仍被打包並在載入時佔記憶體。
+- `Apply`：只處理場景 MeshFilter 用到的 `.asset` 網格；沒有材質使用法線貼圖（`_BumpMap`）就清除 Tangent、清除 UV2，並標成不可讀以免 WebGL 多留一份 CPU 副本。排除：被 MeshCollider 使用的網格（碰撞需要可讀）、咖啡店 `a咖美食_阿梅簡餐`（執行期會切割）、TrafficSystem 的車輛與騎士 prefab（執行期讀頂點）。
+- 指令：`Unity -batchmode -projectPath <工作區絕對路徑> -buildTarget WebGL -executeMethod MobileWebBuild.Build -slimMeshes -quit`。工作區可重用上次建置的 `Library/`（只同步 `Assets`、`ProjectSettings`、`Packages`），第二次建置約 10 分鐘。
+- 花圃 `Flower_Bed_0..3`：改用 66 頂點的低面數球體（原為 515 頂點的內建球體），每個花圃 177,675 → 22,080 頂點，資產 26 MB → 1.7 MB，位置不變（同一個亂數序列）。重建工具：「Tools → 效能 → 重建花圃網格（低面數）」，只重寫這 4 個網格。花圃群組目前在場景中是停用的。
+- 2026/12/19 實測（headless Edge + CDP，WebGL Gzip）：未精簡 data 58.9 MB、建置 66.4 MB、網格 187.9 MB（未壓縮）；精簡後 data 46.9 MB、建置 55.0 MB、網格 97.8 MB。啟動、自由模式、闖關模式前段都無主控台錯誤，靜態景物與未精簡版逐一比對一致。**執行期記憶體未量到可信數字**（整個瀏覽器程序的 RSS 變動 ±100 MB，無法分辨），需手機 Safari／Chrome 實機驗證。
+- 尚未處理：Unity AI 推論套件（`com.unity.ai.inference`）有 482 個檔案、約 9.5 MB 被打進建置，WebGL 不支援 Compute Shader，但可能是 Editor 的 AI 助理相依套件，移除前需確認；`bakeCollisionMeshes` 目前為 0，547 個 MeshCollider 在載入時才烘焙，值得實驗改成 1；貼圖與音訊（`Resources/Music` 為 Decompress On Load）尚未調整。
+
