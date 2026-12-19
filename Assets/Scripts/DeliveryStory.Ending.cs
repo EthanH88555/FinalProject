@@ -5,11 +5,13 @@ using static DeliveryStoryView;
 public sealed partial class DeliveryStory
 {
     const string FrogSpeaker = "中正奶蛙/a咖新老闆";
-    enum EndingBeat { None, LookDown, FakeFight, Feed, Taste, Laugh, Aftermath }
+    enum EndingBeat { None, LookDown, FakeFight, Quiz, Feed, Taste, Laugh, Aftermath }
     EndingBeat endingBeat;
     DeliveryFrog frog;
     RectTransform fakeFightTitle;
     AudioSource endingAudio;
+    DeliveryFinalQuiz finalQuiz;
+    float stomachAt;
     float endingClock;
     Vector3 frogGround, frogOutward;
 
@@ -66,9 +68,14 @@ public sealed partial class DeliveryStory
                 if (endingClock >= 1.5f) RevealFrog();
                 break;
             case EndingBeat.FakeFight:
-                if (endingClock >= 1.65f) OfferMeal();
+                if (endingClock >= 1.65f) IntroduceQuiz();
                 break;
             case EndingBeat.Feed:
+                if (stomachAt > 0 && endingClock >= stomachAt)
+                {
+                    stomachAt = 0;
+                    PlayEndingSound("FrogEnding/Stomach",.65f);
+                }
                 if (Keyboard.current?.eKey.wasPressedThisFrame == true) FeedFrog();
                 break;
             case EndingBeat.Taste:
@@ -103,28 +110,59 @@ public sealed partial class DeliveryStory
     {
         DeliveryMusic.SetEndingCue(DeliveryMusic.EndingCue.Silence);
         SetEndingBeat(EndingBeat.FakeFight);
-        fakeFightTitle = view.Block(view.Root,"最終對手",new(.5f,.9f),Vector2.zero,new(630,94),
+        fakeFightTitle = view.Block(view.Root,"最終對決",new(.5f,.9f),Vector2.zero,new(1160,94),
             new Color(.11f,.064f,.105f,.96f)).rectTransform;
-        view.Block(fakeFightTitle,"下緣",new(.5f,0),new(0,2),new(630,4),Gold);
-        var intro = view.Label(fakeFightTitle,"對手名稱",Center,Vector2.zero,new(598,84),48,Paper);
+        view.Block(fakeFightTitle,"下緣",new(.5f,0),new(0,2),new(1160,4),Gold);
+        var intro = view.Label(fakeFightTitle,"對手名稱",Center,Vector2.zero,new(1120,84),43,Paper);
         intro.alignment = TMPro.TextAlignmentOptions.Center;
-        intro.text = "最終對手　中正奶蛙";
+        intro.text = DeliveryFinalQuiz.Title;
         PlayEndingSound("BossAudio/Delivery1",.34f);
+    }
+
+    void IntroduceQuiz()
+    {
+        // Delivery1 is a full music clip. Its title sting must end before Frog resumes.
+        endingAudio.Stop();
+        endingAudio.clip = null;
+        Destroy(fakeFightTitle.gameObject);
+        fakeFightTitle = null;
+        DeliveryMusic.SetEndingCue(DeliveryMusic.EndingCue.Aftermath);
+        SetEndingBeat(EndingBeat.Quiz);
+        view.Say("FrogQuizIntro", new Line[]
+        {
+            new("手機自動傳訊","交餐前，請先通過三題資格考"),
+            new("主角","我是來送餐的，不是來補考的"),
+            new("奶蛙","呱。", () => PlayEndingSound("FrogEnding/Croak",.65f))
+        }, BeginFinalQuiz, StartActionLabel);
+    }
+
+    void BeginFinalQuiz()
+    {
+        view.Clear();
+        if (!finalQuiz) finalQuiz = gameObject.AddComponent<DeliveryFinalQuiz>();
+        finalQuiz.Begin(view, OfferMeal);
     }
 
     void OfferMeal()
     {
-        Destroy(fakeFightTitle.gameObject);
-        fakeFightTitle = null;
-        PlayEndingSound("FrogEnding/Stomach",.65f);
         frog.ShowMeal();
         SetEndingBeat(EndingBeat.Feed);
-        view.Say("FrogFeed",new Line[] { new("奶蛙","（肚子叫了一聲。）") },FeedFrog,"把豬排給他");
+        view.Say("FrogFeed",new Line[]
+        {
+            new("手機自動傳訊","恭喜收餐資格審核通過"),
+            new("奶蛙","呱。", () =>
+            {
+                PlayEndingSound("FrogEnding/Croak",.65f);
+                stomachAt = endingClock + .45f;
+            })
+        },FeedFrog,"把豬排給他");
     }
 
     void FeedFrog()
     {
         if (endingBeat != EndingBeat.Feed) return;
+        stomachAt = 0;
+        endingAudio.Stop();
         view.Clear();
         SetEndingBeat(EndingBeat.Taste);
     }
@@ -163,6 +201,8 @@ public sealed partial class DeliveryStory
 
     void ClearFrogEnding()
     {
+        if (finalQuiz) finalQuiz.Close();
+        stomachAt = 0;
         SetEndingBeat(EndingBeat.None);
         if (fakeFightTitle) Destroy(fakeFightTitle.gameObject);
         fakeFightTitle = null;

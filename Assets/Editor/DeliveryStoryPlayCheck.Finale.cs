@@ -39,6 +39,7 @@ static partial class DeliveryStoryPlayCheck
 
     static partial void ContinueEndingCheck()
     {
+        if (step >= 70 && step <= 79) { ContinueQuizCheck(); return; }
         if (step == 8)
         {
             RemoveTestInput();
@@ -85,9 +86,11 @@ static partial class DeliveryStoryPlayCheck
             var musicSources = Read<AudioSource[]>(DeliveryMusic.Instance,"sources");
             Check(DeliveryMusic.Instance.CurrentTrack == null &&
                   System.Array.TrueForAll(musicSources,s => !s.isPlaying),"Background music stops cleanly for the fake boss and frog sounds");
-            Check(title && title.GetComponentInChildren<TMP_Text>().text == "最終對手　中正奶蛙" &&
+            Check(title && title.GetComponentInChildren<TMP_Text>().text == DeliveryFinalQuiz.Title &&
                   Read<AudioSource>(story,"endingAudio").clip.name == "Delivery1",
-                "The fake boss title plays the existing music sting");
+                "The exam showdown title plays the existing music sting");
+            var stingClip = Read<AudioSource>(story,"endingAudio").clip;
+            report += $"INFO Showdown music clip length: {stingClip.length:F2}s; title duration: 1.65s\n";
             ScreenCapture.CaptureScreenshot(Path.GetFullPath(Work+"frog-fake-fight.png"));
             step = 11;
             Wait(1.95);
@@ -95,12 +98,19 @@ static partial class DeliveryStoryPlayCheck
         else if (step == 11)
         {
             if (!view.Talking) return;
+            CheckQuizMusic();
             Check(run.Phase == DeliveryPhase.Story && !Read<RectTransform>(story,"fakeFightTitle") &&
-                  Read<AudioSource>(story,"endingAudio").clip.name == "Stomach",
-                "The title cuts to the stomach sound and feeding prompt without starting a fight");
+                  Read<string>(view,"seenKey") == "DeliveryStory.FrogQuizIntro",
+                "The showdown introduces the three-question exam before feeding");
+            var intro = Read<DeliveryStoryView.Line[]>(view,"lines");
+            Check(intro.Length == 3 && intro[0].Text == "交餐前，請先通過三題資格考" &&
+                intro[1].Text == "我是來送餐的，不是來補考的" && intro[2].Text == "呱。",
+                "The exam introduction preserves the user's edited lines");
             ReadDialogue();
-            step = 17;
-            Wait(1.09);
+            finalQuizCheck = run.GetComponent<DeliveryFinalQuiz>();
+            wrongQuestion = 0;
+            step = 70;
+            Wait(.2);
         }
         else if (step == 17)
         {

@@ -30,7 +30,7 @@ static partial class DeliveryStoryPlayCheck
     static readonly string[] StoryKeys =
     {
         "Order","Counter","PickedUp","Graduate","GraduateReply0","GraduateReply1",
-        "FrogReveal","FrogFeed","FrogPrice","FrogNextOrder","Credits"
+        "FrogReveal","FrogQuizIntro","FrogFeed","FrogPrice","FrogNextOrder","Credits"
     };
     static int[] seen;
     static DeliveryStoryPlayCheck() => EditorApplication.update += Poll;
@@ -90,7 +90,7 @@ static partial class DeliveryStoryPlayCheck
         report = "";
         EditorApplication.isPlaying = false;
     }
-    static readonly HashSet<string> SkippableToPlay = new() { "Order","Counter","PickedUp","GraduateReply0","GraduateReply1" };
+    static readonly HashSet<string> SkippableToPlay = new() { "Order","Counter","PickedUp","GraduateReply0","GraduateReply1","FrogQuizIntro" };
 
     static void ReadDialogue(int clicks = 64)
     {
@@ -207,6 +207,14 @@ static partial class DeliveryStoryPlayCheck
             int meals = PlayerStats.Deliveries;
             run.ResolveHit(HitKind.Car,null);
             Check(PlayerStats.Deliveries == meals-2,"A car contact before reaching a咖 already costs meals");
+            Check(Mathf.Abs(DeliveryRules.HitGraceSeconds-.8f) < .001f && run.HitGraceRemaining > .79f && run.HitGraceRemaining <= .801f,
+                "A hit grants exactly 0.8 seconds of shared collision protection");
+            run.GetType().GetField("invulnerableUntil",Hidden).SetValue(run,Time.time+.01f);
+            run.ResolveHit(HitKind.Car,null);
+            Check(PlayerStats.Deliveries == meals-2,"A collision just before the grace expires cannot remove another meal");
+            run.GetType().GetField("invulnerableUntil",Hidden).SetValue(run,Time.time-.01f);
+            run.ResolveHit(HitKind.Car,null);
+            Check(PlayerStats.Deliveries == meals-4,"A collision after the grace expires can damage again");
             PlayerStats.AddDeliveries(meals-PlayerStats.Deliveries);
             Call(story,"PutBike",new Vector3(pickup.x-14,.05f,-2),Quaternion.LookRotation(Vector3.right));
             step = 30;

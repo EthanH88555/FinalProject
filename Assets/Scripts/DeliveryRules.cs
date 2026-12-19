@@ -67,7 +67,7 @@ public static class DeliveryRules
     }
 
     /// <summary>Seconds after a contact (blocked or not) during which further contacts are ignored.</summary>
-    public const float HitGraceSeconds = 2f;
+    public const float HitGraceSeconds = .8f;
 
     /// <summary>Penalty of one contact. Obstacles cost nothing (fixed objects only stop the bike physically).</summary>
     public static ImpactRule Impact(HitKind kind)
