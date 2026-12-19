@@ -28,6 +28,9 @@ public static class MobileWebBuild
             UnityEngine.Debug.Log(MeshSlimPass.StripInactive(false));
             UnityEngine.Debug.Log(MeshSlimPass.Apply(false));
         }
+        // Phones' browsers mostly lack DXT: Unity then expands every texture to uncompressed at load (several times the
+        // memory). "-astc" ships ASTC for them and keeps DXT as the fallback for desktop browsers. Workspace-only flag.
+        if (System.Environment.GetCommandLineArgs().Contains("-astc")) UseAstcTextures();
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes = EditorBuildSettingsScene.GetActiveSceneList(EditorBuildSettings.scenes),
             locationPathName = "Builds/MobileWeb",
@@ -35,5 +38,19 @@ public static class MobileWebBuild
         });
         if (report.summary.result != BuildResult.Succeeded)
             throw new Exception("WebGL build failed: " + report.summary.result);
+    }
+
+    // The per-platform texture format setters are internal in this Unity version, hence reflection.
+    static void UseAstcTextures()
+    {
+        const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Static |
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        var settings = typeof(PlayerSettings);
+        var formats = new[] { TextureCompressionFormat.ASTC, TextureCompressionFormat.DXTC };
+        settings.GetMethod("SetTextureCompressionFormatsImpl", all).Invoke(null, new object[] { BuildTarget.WebGL, formats });
+        settings.GetMethod("SetDefaultTextureCompressionFormat", all).Invoke(null, new object[] { BuildTarget.WebGL, TextureCompressionFormat.ASTC });
+        var now = (TextureCompressionFormat[])settings.GetMethod("GetTextureCompressionFormatsImpl", all).Invoke(null, new object[] { BuildTarget.WebGL });
+        UnityEngine.Debug.Log("WebGL texture formats: " + string.Join(",", now) + ", default " +
+            settings.GetMethod("GetDefaultTextureCompressionFormat", all).Invoke(null, new object[] { BuildTarget.WebGL }));
     }
 }

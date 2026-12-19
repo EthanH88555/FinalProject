@@ -88,4 +88,6 @@
 - 花圃 `Flower_Bed_0..3`：改用 66 頂點的低面數球體（原為 515 頂點的內建球體），每個花圃 177,675 → 22,080 頂點，資產 26 MB → 1.7 MB，位置不變（同一個亂數序列）。重建工具：「Tools → 效能 → 重建花圃網格（低面數）」，只重寫這 4 個網格。花圃群組目前在場景中是停用的。
 - 2026/12/19 實測（headless Edge + CDP，WebGL Gzip）：未精簡 data 58.9 MB、建置 66.4 MB、網格 187.9 MB（未壓縮）；精簡後 data 46.9 MB、建置 55.0 MB、網格 97.8 MB。啟動、自由模式、闖關模式前段都無主控台錯誤，靜態景物與未精簡版逐一比對一致。**執行期記憶體未量到可信數字**（整個瀏覽器程序的 RSS 變動 ±100 MB，無法分辨），需手機 Safari／Chrome 實機驗證。
 - 尚未處理：Unity AI 推論套件（`com.unity.ai.inference`）有 482 個檔案、約 9.5 MB 被打進建置，WebGL 不支援 Compute Shader，但可能是 Editor 的 AI 助理相依套件，移除前需確認；`bakeCollisionMeshes` 目前為 0，547 個 MeshCollider 在載入時才烘焙，值得實驗改成 1；貼圖與音訊（`Resources/Music` 為 Decompress On Load）尚未調整。
+- 貼圖格式：WebGL 預設只出貨 DXT（`PlayerSettings` 內部 API 查得 `Formats=[DXTC]`）。iOS Safari 與許多 Android 瀏覽器不支援 DXT，Unity 會在載入時把貼圖展開成未壓縮格式，記憶體與載入時間變大（此行為依 Unity 文件，未在手機實測）。批次建置加 `-astc`（`MobileWebBuild.UseAstcTextures`，用反射呼叫內部 `SetDefaultTextureCompressionFormat`／`SetTextureCompressionFormatsImpl`）可改出 ASTC。**WebGL 只接受單一格式**：要求「ASTC＋DXT」，日誌顯示實際只剩 ASTC。取捨：手機走原生 ASTC；沒有 ASTC 的桌機瀏覽器（多數 Windows NVIDIA／AMD 的 Chrome）會在載入時展開貼圖。2026/12/19 實測（Gzip，已精簡）：DXT 版 data 46.9 MB／建置 55.0 MB，ASTC 版 data 43.5 MB／建置 51.8 MB，貼圖 37.1 → 31.2 MB；headless Edge（Apple 晶片，原生支援 ASTC）開機與自由模式 0 錯誤，畫面與 DXT 版一致。是否採用 ASTC 需手機實測決定。
+- 貼圖與音訊現況：貼圖共約 43 MB（42 張，無可讀貼圖），音訊 17 個約 10 MB（`Resources/Music` 為 22 kHz 單聲道，Decompress On Load）。單看大小改善空間小，未調整。
 
