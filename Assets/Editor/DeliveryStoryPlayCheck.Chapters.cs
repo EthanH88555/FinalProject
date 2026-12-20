@@ -49,7 +49,7 @@ static partial class DeliveryStoryPlayCheck
             Check(run.Stage == 2 && run.Phase == DeliveryPhase.Cleared && !GameProgress.InLevel && run.Reward != null,
                 "Riding into the activity center marker shows the stage 2 cleared card with the drawn treasure");
             var hud = Object.FindAnyObjectByType<DeliveryHUD>();
-            Call(hud,"Update");
+            Call(hud,"LateUpdate");
             Check(Read<TMPro.TMP_Text>(hud,"title").text == "抵達活動中心" &&
                   Read<TMPro.TMP_Text>(hud,"body").text.Contains(run.Reward.displayName) &&
                   Read<TMPro.TMP_Text>(hud,"action").text == "繼續前進",
@@ -183,7 +183,10 @@ static partial class DeliveryStoryPlayCheck
             Vector3 feet = walking.position - Vector3.up*1.59f;
             foreach (Vector3 waypoint in DeliveryRoute.PointsFor(DeliveryPhase.FinalWalk))
             {
-                for (int i = 0; i < 240; i++)
+                // .15 m strides: enough steps for the whole leg (a fixed 240 = 36 m fell short of the 37 m leg to the door)
+                Vector3 leg = waypoint - feet; leg.y = 0;
+                int maxSteps = Mathf.CeilToInt(leg.magnitude / .15f) + 40;
+                for (int i = 0; i < maxSteps; i++)
                 {
                     Vector3 delta = waypoint - feet;
                     delta.y = 0;
@@ -193,7 +196,12 @@ static partial class DeliveryStoryPlayCheck
                     feet = (Vector3)Call(story,"TryWalk",feet,new Vector3(0,0,stride.z),true);
                 }
                 if (Vector2.Distance(new Vector2(waypoint.x,waypoint.z),new Vector2(feet.x,feet.z)) > .4f)
-                    throw new System.Exception($"Walking guidance is blocked toward {waypoint}; stopped at {feet}");
+                {
+                    Vector3 toward = waypoint - feet; toward.y = 0;
+                    var blockers = Physics.SphereCastAll(feet+Vector3.up*.8f,.215f,toward.normalized,.3f,~0,QueryTriggerInteraction.Ignore);
+                    string names = string.Join(", ",System.Array.ConvertAll(blockers,h => h.collider.name+"@"+h.collider.transform.position));
+                    throw new System.Exception($"Walking guidance is blocked toward {waypoint}; stopped at {feet}; hits: {names}");
+                }
             }
             walking.SetPositionAndRotation(feet+Vector3.up*1.59f,Quaternion.LookRotation(-DeliveryRoute.CsieOutward));
             Call(story,"WalkToCsieDoor");
