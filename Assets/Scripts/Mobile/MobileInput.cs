@@ -49,6 +49,9 @@ public sealed class MobileInput : MonoBehaviour
 {
     public static MobileControlMode Mode { get; private set; }
     public static bool CanInteract { get; private set; }
+    /// <summary>Text on the mobile interact button: 下車 when parking, 上車 when walking back to the bike with the food.</summary>
+    public static string InteractLabel { get; private set; } = DefaultInteractLabel;
+    public const string DefaultInteractLabel = "互動";
     public static bool CanPause => menu && PauseMenu.CanPause && !MobilePlatform.Portrait;
     static PauseMenu menu;
     public static void Register(PauseMenu owner) => menu = owner;
@@ -108,6 +111,7 @@ public sealed class MobileInput : MonoBehaviour
         ResetInput();
         Mode = MobileControlMode.None;
         CanInteract = false;
+        InteractLabel = DefaultInteractLabel;
     }
     void Suspend()
     {
@@ -142,8 +146,13 @@ public sealed class MobileInput : MonoBehaviour
         phase = nextPhase;
         moment = nextMoment;
         Mode = mode;
+        DeliveryStory story = null;
         CanInteract = run && (mode == MobileControlMode.Walk ||
-            (mode == MobileControlMode.Ride && (run.CanParkAtCsie || (run.RidingToStory && run.TryGetComponent(out DeliveryStory story) && story.MobileCafeStop))));
+            (mode == MobileControlMode.Ride && (run.CanParkAtCsie || (run.RidingToStory && run.TryGetComponent(out story) && story.MobileCafeStop))));
+        InteractLabel = !CanInteract ? DefaultInteractLabel
+            : mode == MobileControlMode.Ride ? "下車"
+            : run.Phase == DeliveryPhase.PickupWalk && (story || run.TryGetComponent(out story)) && story.HasFood ? "上車"
+            : DefaultInteractLabel;
         pressed = pending;
         pending = 0;
         LookDelta = motion;

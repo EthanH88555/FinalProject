@@ -11,6 +11,7 @@ public sealed partial class DeliveryStory
     const float CourseHalfHeight = 124, GapHalfHeight = 45, CursorRadius = 11;
     const float FinishX = 1050;
     bool hasFood;
+    internal bool HasFood => hasFood;
     RectTransform pickupPanel, course, token;
     TMP_Text pickupStatus, walkHint;
     Button pickupConfirm;
@@ -157,7 +158,7 @@ public sealed partial class DeliveryStory
         view.Say("PickedUp",new Line[] {new("店員","拿好，小心不要翻喔"),new("主角","0.0")}, () =>
         {
             pickupActionFrame = Time.frameCount;
-            walkHint.text = MobileControlHints.Pick("餐點已取，回到機車旁按 E / A 上車", "餐點已取，回到機車旁點選互動上車");
+            walkHint.text = MobileControlHints.Pick("餐點已取，回到機車旁按 E / A 上車", "餐點已取，回到機車旁點選上車");
             walkHint.gameObject.SetActive(true);
             run.SetStoryPhase(DeliveryPhase.PickupWalk);
         }, StartActionLabel);

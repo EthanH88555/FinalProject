@@ -49,7 +49,7 @@ public sealed partial class DeliveryStory
             HidePickupHint();
             return;
         }
-        ShowPickupHint(MobileControlHints.Pick("按 E 下車", "點選互動下車"));
+        ShowPickupHint(MobileControlHints.Pick("按 E 下車", "點選下車"));
         if (Interact) Dismount();
     }
 
@@ -140,12 +140,12 @@ public sealed partial class DeliveryStory
             run.FinishPickup();
         }
         else if (nearCounter) CounterDialogue();
-        else view.Subtitle(hasFood ? MobileControlHints.Pick("走回 a咖 門口的機車旁，按 E / A 上車。", "走回 a咖 門口的機車旁，點選互動上車。") : MobileControlHints.Pick("走進 a咖，靠近櫃檯再按 E / A。", "走進 a咖，靠近櫃檯再點選互動。"),2.4f);
+        else view.Subtitle(hasFood ? MobileControlHints.Pick("走回 a咖 門口的機車旁，按 E / A 上車。", "走回 a咖 門口的機車旁，點選上車。") : MobileControlHints.Pick("走進 a咖，靠近櫃檯再按 E / A。", "走進 a咖，靠近櫃檯再點選互動。"),2.4f);
     }
 
     internal void UpdateCsieParkHint()
     {
-        if (run.CanParkAtCsie) ShowPickupHint(MobileControlHints.Pick("按 E 下車", "點選互動下車"));
+        if (run.CanParkAtCsie) ShowPickupHint(MobileControlHints.Pick("按 E 下車", "點選下車"));
         else HidePickupHint();
     }
 

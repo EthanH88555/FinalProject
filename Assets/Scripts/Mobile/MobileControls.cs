@@ -35,6 +35,7 @@ public sealed class MobileControls : MonoBehaviour
 
     RectTransform interactRect;
     TextMeshProUGUI interactLabel;
+    string appliedInteractLabel;
     MobileStickVisual stickVisual;
 
     MobileControlMode appliedMode = (MobileControlMode)(-1);
@@ -154,6 +155,13 @@ public sealed class MobileControls : MonoBehaviour
         {
             appliedInteract = showInteract;
             if (interactObject) interactObject.SetActive(showInteract);
+        }
+
+        string label = MobileInput.InteractLabel;
+        if (interactLabel && (force || label != appliedInteractLabel))
+        {
+            appliedInteractLabel = label;
+            interactLabel.SetText(label);
         }
 
         if (force || showBigBrake != appliedBigBrake)
@@ -419,7 +427,7 @@ public sealed class MobileControls : MonoBehaviour
             MobileUiSprites.InteractIcon,
             36f,
             font,
-            "互動",
+            MobileInput.DefaultInteractLabel,
             21f,
             true);
 

@@ -9,6 +9,7 @@
 - 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲先進「選擇模式」頁（2026/12/13 小組決定分成兩種模式）：**闖關模式**連續進行三關外送、沒有選關；**自由模式**沒有任務和時間限制，自由騎遍整張地圖（細節見[關卡與寶物](gameplay.md#遊戲模式)）。選好後呼叫 `GameProgress.NewGame()`（清空寶物、重設 10 份餐點）、記下模式（`GameMode`），再載入主場景；載入畫面標題依模式顯示「出發送餐！／第 1 關」或「自由騎乘／自由模式」。騎乘途中可從暫停選單「回遊戲大廳」重新選擇模式。闖關成功或失敗後也能直接選「隨便逛逛」。首頁只留標題、英文副標與按鈕，選擇模式頁的兩個按鈕不加說明文字（2026/12/13 依使用者要求刪除）。另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
   - 由 `Assets/Editor/MainMenuBuilder.cs`（選單 Tools → 首頁 → 建立首頁與暫停選單）產生首頁場景和暫停選單 Prefab；重新執行會蓋掉手動修改，標題、載入畫面文字、操作說明等都改在腳本最上面
   - 背景是 `Reference/homePage.jpg`（複製到 `Assets/UI/MainMenu/`）：這是首頁背景，不受「店家不貼照片」規則限制。版面刻意避開照片裡的 CCU 字母：白色漸層只蓋右上角天空，按鈕在 U 右邊的草地上
+  - 照片以 `AspectRatioFitter`（Envelope Parent）填滿畫面；`MainMenu.FitPhoto` 依實際畫面比例調整 Photo 的 pivot.y（上限 0.6），使下方最多裁掉照片高度 6%，避免手機橫向瀏覽器（約 2.8:1）切掉 CCU 字母底部。
   - 暫停選單 `Assets/Resources/PauseMenu.prefab`：**不用放進場景**，載入任何沒有 `MainMenu` 的場景時自動產生（`PauseMenu.cs`）。暫停時 `Time.timeScale = 0`、`AudioListener.pause = true`，`PauseMenu.IsPaused` 為 true 時機車／走路控制不讀輸入；新的操控腳本也要檢查 `PauseMenu.IsPaused`，滑鼠靈敏度要乘上 `GameSettings.MouseSensitivity`
   - 網頁版瀏覽器會自己吃掉 Esc 來放開滑鼠，所以騎車中「滑鼠鎖定被解除」或「視窗失去焦點」也會打開暫停選單
   - 首頁與暫停選單的「道具一覽」由 `Assets/Scripts/Menu/TreasureCatalogue.cs` 在執行期建立。`MainMenu.Start` 與 `PauseMenu.Awake` 共用同一個介面，重跑 `MainMenuBuilder` 後仍會自動出現，不需改寫場景或 Prefab。每頁 4 筆，直接讀取 `TreasureDatabase.treasures` 的名稱、說明及關卡，不揭露稀有度、不授予道具、不影響物品欄。Esc／手把 B 返回上一層，從暫停開啟時維持時間與聲音暫停。中文字沿用 DeliveryTC 子集並保留原有字元，表情沿用 DeliveryEmoji。WebGL 成品與手機版面尚待驗證。
@@ -59,8 +60,8 @@
 
 手機開啟 WebGL 後請橫向遊玩。左拇指推搖桿轉向，右拇指按住油門或煞車，停住後繼續按煞車可倒退。空白處滑動轉頭，點「回正」恢復正前方。兩個踏板同時按住時優先煞車。右上角可暫停，轉直向或切到背景時會放開所有操作，在可暫停階段回來後需點選繼續。
 
-- 到 a咖 門前停穩，點「互動」下車。步行用搖桿移動，靠近櫃檯點「互動」取餐。上下推動搖桿通過取餐挑戰，領取後回機車旁點「互動」上車。
-- 校門過場按住大煞車鍵，接著左右推動搖桿平衡餐點。到資工館側門黃框煞停再點「互動」交餐。結局透過對話按鈕繼續。
+- 到 a咖 門前停穩，點「下車」。步行用搖桿移動，靠近櫃檯點「互動」取餐。上下推動搖桿通過取餐挑戰，領取後回機車旁點「上車」。互動鍵文字由 `MobileInput.InteractLabel` 決定：騎車可停車時為「下車」，a咖 步行且已取餐時為「上車」，其餘為「互動」。
+- 校門過場按住大煞車鍵，接著左右推動搖桿平衡餐點。到資工館停車點煞停後點「下車」，步行到正門再點「互動」交餐。結局透過對話按鈕繼續。
 - `MobilePlatform` 判斷 Android、iOS 和 iPadOS，沿用 uGUI 與新 Input System。`MobileInput` 依關卡及校門階段切換介面，每個控制項由 `MobilePointer` 綁定一根手指。轉頭區位於其他 UI 後方。`MobileControlHints` 在執行期套用手機提示，重建既有選單不需要額外的手機場景。
 - 手機版沿用靈敏度滑桿。僅 WebGL 手機在執行期複製 URP 設定（`GameSettings.ApplyMobileQuality`）：關閉 MSAA 與 HDR，主光陰影圖 1024、距離上限 45 m、單層陰影，渲染縮放使長邊約 1280 px；每次載入場景再把相機遠裁切限制在 450 m，並把指數平方霧密度提高到至少 0.0035 來遮住裁切邊緣（桌機維持 1000 m 與原霧）。網頁畫布像素比上限 1.5，依載入時的長邊限制解析度。保留桌機原畫質。
 - Editor 在非 Play 模式勾選「Tools → 手機 → 模擬觸控介面」，再按 Play。單一滑鼠可檢查按鈕與搖桿。測完取消勾選。完整劇情自動測試使用既有 `Library/DeliveryStoryQA/request.txt`，內容為 `full-touch`，需先移走舊的 `result.txt`。保持 Game 視窗有焦點。測試會自動定位並輔助小遊戲，實際觸控需另測。

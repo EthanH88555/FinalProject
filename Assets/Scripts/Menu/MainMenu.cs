@@ -39,6 +39,13 @@ public class MainMenu : MonoBehaviour
     Selectable currentFirst;
     bool loading;
     TreasureCatalogue catalogue;
+    RectTransform photo;
+    Vector2 photoFrame;
+
+    // Share of the photo's height kept below the CCU letters' bottom edge (the photo's letters end ~10% above its
+    // bottom). The builder's pivot.y 0.6 crops mostly from the top on 16:9; very wide screens such as a phone browser
+    // in landscape (~2.8:1) would cut the letters off, so the crop shifts upwards there.
+    const float PhotoBottomCropLimit = 0.06f, PhotoDefaultPivotY = 0.6f;
 
     void Start()
     {
@@ -48,15 +55,33 @@ public class MainMenu : MonoBehaviour
         CursorLock.Set(false);
         MenuInput.EnsureEventSystem();
         catalogue = TreasureCatalogue.Create(this, mainPage, ShowTreasures, ShowMain);
+        photo = transform.Find("Background/Photo") as RectTransform;
+        FitPhoto();
         MobileControlHints.Adapt(GetComponentInParent<Canvas>(), controlsPage, settingsPage, catalogue.MenuFont);
         ShowMain();
     }
 
     void Update()
     {
+        FitPhoto();
         if (loading) return;
         if (currentPage != mainPage && MenuInput.BackPressed()) ShowMain();
         MenuInput.KeepSelection(currentFirst);
+    }
+
+    /// <summary>Keeps the CCU letters in view: the AspectRatioFitter envelopes the screen, this moves the crop.</summary>
+    void FitPhoto()
+    {
+        if (!photo || photo.parent is not RectTransform frame) return;
+        Vector2 size = frame.rect.size;
+        if (size == photoFrame || size.x <= 0f || size.y <= 0f) return;
+        photoFrame = size;
+        if (!photo.TryGetComponent(out Image image) || !image.sprite) return;
+        var sprite = image.sprite;
+        float photoHeight = size.x * sprite.rect.height / sprite.rect.width; // height when the photo fills the width
+        float hidden = 1f - size.y / photoHeight; // share of the photo's height cropped away (top + bottom)
+        float pivotY = hidden > 0f ? Mathf.Min(PhotoDefaultPivotY, PhotoBottomCropLimit / hidden) : PhotoDefaultPivotY;
+        photo.pivot = new Vector2(photo.pivot.x, pivotY);
     }
 
     public void ShowMain() => Show(mainPage, mainFirst);
