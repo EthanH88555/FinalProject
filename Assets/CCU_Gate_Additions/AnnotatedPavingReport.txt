@@ -1,0 +1,14 @@
+COMPLETE
+Original scene objects/components unchanged
+Existing asset file changes: 8
+Assets/Materials/BlinkerOff.mat
+Assets/Materials/HazardYellow.mat
+Assets/Materials/IslandNoseBlack.mat
+Assets/Materials/RiderJacket.mat
+Assets/Materials/ScooterBrushed.mat
+Assets/Materials/Shops/Shop_Granite.mat
+Assets/Materials/Shops/Shop_HoyaPaving.mat
+Assets/Materials/Shops/Shop_SignRed.mat
+Both annotated outer green wedges and narrow approach shoulders paved.
+Pillar base centre: x=23.5,z=132.5, matching blue star at front-right plaza.
+Pillar base outside driveway/intersection.

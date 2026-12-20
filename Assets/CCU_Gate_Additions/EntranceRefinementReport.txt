@@ -1,0 +1,7 @@
+COMPLETE
+Original map objects/components unchanged. Existing asset file changes: 0
+
+Cycle lane x=7.5..11.5 (flush with main road x=-7.5..7.5)
+Left tower centre x=-10.6, right tower x=14.2; clear of road/cycle lane.
+Curved pedestrian links extend to junction sidewalk z=125.8.
+Central grass lawn and 650 clumps added.

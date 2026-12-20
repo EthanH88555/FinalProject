@@ -1,0 +1,1 @@
+COMPLETE: 0 generated paving slabs now use world-sized texture coordinates. Original materials and map objects untouched.
