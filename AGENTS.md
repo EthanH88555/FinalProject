@@ -74,8 +74,12 @@
 | 校園大道標線、貼地、校園側人行道與圍牆、資工館外牆、建築館名、管理學院正背面 | [校園設施](docs/ai-reference/campus.md) | `CampusAvenueBuilder`、`CampusGroundingBuilder`、`CampusFrontageBuilder`、`CsieFacadeBuilder`、`CampusHallNamesBuilder`、`ManagementFacadeBuilder` |
 | 店家、招牌、店名字型 | [路邊店家](docs/ai-reference/shops.md) | `ShennongShopsBuilder` 與其分檔 |
 | 樹木、材質、光影與後處理 | [樹木與畫面](docs/ai-reference/visuals.md) | `TreeBuilder`、`LookBuilder` |
-| 場景、音訊、首頁、暫停、小地圖、操作 | [系統與操作](docs/ai-reference/systems.md) | `Assets/Scripts/`、相關 Editor Builder |
+| 場景、音訊、首頁、暫停、小地圖、操作、手機觸控 | [系統與操作](docs/ai-reference/systems.md) | `Assets/Scripts/`、相關 Editor Builder |
+| NPC 車流、行人、路網、碰撞反應 | [車流與行人](docs/ai-reference/traffic.md) | `TrafficBuilder`、`Assets/Scripts/Traffic/` |
 | 關卡、寶物效果與整合介面 | [關卡與寶物](docs/ai-reference/gameplay.md) | `TreasureBuilder`、`Assets/Scripts/Treasure/` |
+| 外送劇情、取餐／交餐、資格考、奶蛙結局、配樂 | [外送劇情](docs/ai-reference/delivery-story.md) | `DeliveryStory`、`DeliveryFinalQuiz`、`DeliveryMusic` |
+| 遊戲內對話與畫面文字 | [全遊戲文本](docs/全遊戲文本.md) | 修改文本後需同步改程式，Markdown 不會自動套用 |
+| WebGL 效能、建置大小、網頁畫質設定 | [WebGL 優化紀錄](docs/ai-reference/webgl-optimization.md) | `ScenePerformancePass`、`MobileWebBuild`、`UniversalRP_Web` |
 | 待辦、未完成系統與缺少的參考照片 | [待辦清單](docs/ai-reference/backlog.md) | 開始相關任務時核對現況 |
 
 ## 文件維護

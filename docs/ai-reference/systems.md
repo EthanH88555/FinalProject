@@ -5,25 +5,23 @@
 
 ## 場景與資料夾
 
-- 首頁與暫停選單新增「道具一覽」，由 `TreasureCatalogue.cs` 在執行期建立。`MainMenu.Start` 與 `PauseMenu.Awake` 共用同一個介面，重跑 `MainMenuBuilder` 後仍會自動出現，不需改寫場景或 Prefab。每頁 4 筆，直接讀取 `TreasureDatabase.treasures` 的名稱、說明及關卡，不揭露稀有度、不授予道具、不影響物品欄。Esc／手把 B 返回上一層，從暫停開啟時維持時間與聲音暫停。中文字沿用 DeliveryTC 子集並保留原有字元，表情沿用 DeliveryEmoji。
-  - 本次編譯與執行期檢查通過。核對 20 筆資料各出現一次、五頁文字無缺字與越界、成績單兩個表情符號、首頁入口與返回、暫停時開啟、Esc／手把 B 返回及恢復騎乘。檢查期間時間、餐點與持有道具均保持不變，已檢視首頁一覽的第一頁及末頁截圖。紀錄為 `Library/DeliveryStoryQA/catalogue-complete-result.txt`，不納入 Git。WebGL 成品與手機版面尚待驗證。
-
 - 主要場景（整張地圖只有這一個）：`Assets/Scenes/FirstPerson_CCU_Gate.unity`，包含十字路口與中正大學校門
 - 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲先進「選擇模式」頁（2026/12/13 小組決定分成兩種模式）：**闖關模式**連續進行三關外送、沒有選關；**自由模式**沒有任務和時間限制，自由騎遍整張地圖（細節見[關卡與寶物](gameplay.md#遊戲模式)）。選好後呼叫 `GameProgress.NewGame()`（清空寶物、重設 10 份餐點）、記下模式（`GameMode`），再載入主場景；載入畫面標題依模式顯示「出發送餐！／第 1 關」或「自由騎乘／自由模式」。騎乘途中可從暫停選單「回遊戲大廳」重新選擇模式。闖關成功或失敗後也能直接選「隨便逛逛」。首頁只留標題、英文副標與按鈕，選擇模式頁的兩個按鈕不加說明文字（2026/12/13 依使用者要求刪除）。另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
   - 由 `Assets/Editor/MainMenuBuilder.cs`（選單 Tools → 首頁 → 建立首頁與暫停選單）產生首頁場景和暫停選單 Prefab；重新執行會蓋掉手動修改，標題、載入畫面文字、操作說明等都改在腳本最上面
   - 背景是 `Reference/homePage.jpg`（複製到 `Assets/UI/MainMenu/`）：這是首頁背景，不受「店家不貼照片」規則限制。版面刻意避開照片裡的 CCU 字母：白色漸層只蓋右上角天空，按鈕在 U 右邊的草地上
   - 暫停選單 `Assets/Resources/PauseMenu.prefab`：**不用放進場景**，載入任何沒有 `MainMenu` 的場景時自動產生（`PauseMenu.cs`）。暫停時 `Time.timeScale = 0`、`AudioListener.pause = true`，`PauseMenu.IsPaused` 為 true 時機車／走路控制不讀輸入；新的操控腳本也要檢查 `PauseMenu.IsPaused`，滑鼠靈敏度要乘上 `GameSettings.MouseSensitivity`
   - 網頁版瀏覽器會自己吃掉 Esc 來放開滑鼠，所以騎車中「滑鼠鎖定被解除」或「視窗失去焦點」也會打開暫停選單
+  - 首頁與暫停選單的「道具一覽」由 `Assets/Scripts/Menu/TreasureCatalogue.cs` 在執行期建立。`MainMenu.Start` 與 `PauseMenu.Awake` 共用同一個介面，重跑 `MainMenuBuilder` 後仍會自動出現，不需改寫場景或 Prefab。每頁 4 筆，直接讀取 `TreasureDatabase.treasures` 的名稱、說明及關卡，不揭露稀有度、不授予道具、不影響物品欄。Esc／手把 B 返回上一層，從暫停開啟時維持時間與聲音暫停。中文字沿用 DeliveryTC 子集並保留原有字元，表情沿用 DeliveryEmoji。WebGL 成品與手機版面尚待驗證。
 - 玩家出生點（小組決定）：三興路口東北角**萊爾富門口**，停在三興路北側路緣（西行車道）(20.4, 0.02, -236.4)，車頭朝西、對著神農路口（停止線前約 4 m）；就是場景裡 `PlayerMotorcycle` 的位置，移動它就是改出生點
 - 三個關卡共用同一張地圖，不要為了新區域或新關卡複製整個場景；新區域做成 Prefab 再放進主場景
 - `Assets/Scripts/`
   - `MotorcycleController.cs`：機車操控（Rigidbody，前進、轉向、壓車、騎士視角）
     - **路面接縫不會再讓車突然減速**（2026/12/9 修正）：路面是很多塊碰撞體拼起來的（各產生器的路面網格邊緣有 2 cm 高的側面、2 cm 厚的柏油 BoxCollider、`ShennongContinuousRoadSurface`），車子經過交界會被擋一下，有時還被彈起 8 cm；原本程式只要物理速度少 0.5 m/s 就把車速鎖成撞完的速度，所以在路口、路段交界會突然掉速甚至停住。現在用 Contact Modification（`ModifyContacts`）把車底 5 cm 以內（`stepHeight`）的接觸都改成往正上方推，車子直接滑過去；只有撞到更高的東西（路緣石 15 cm、牆、車、行人、減速丘）才會扣速度（`CheckHit`）。所以**新做的路面接縫不用特別對齊碰撞體**，但要擋住機車的東西要高於 5 cm
-  - `EngineAudio.cs`：程式合成的引擎聲。啟動時把單缸爆發聲預先算成 4 段轉速（怠速到最高轉速，等比間隔）可無縫循環的 1 秒音效和一段皮帶聲，用一般 AudioSource 播放，依轉速在相鄰兩段之間交叉淡化並調音高，皮帶聲跟車速（2026/12/18 改寫：原本在 `OnAudioFilterRead` 即時合成，WebGL 不支援，網頁版沒有引擎聲）。`AudioListener.pause`／`volume`（設定的主音量）直接作用；暫停選單時淡出。闖關模式顯示卡片（訂單、教學、過關、失敗、全部完成；`DeliveryRun.ShowingCard`）時也靜音，3-2-1 倒數時照常發聲（2026/12/13 使用者回報過關卡片時還聽得到引擎聲）
-  - `ThrottleSound.cs`：按下油門（騎士右手開始轉）的那一刻播一次音效（`Assets/Audio/ThrottleHuss.wav`），放開再按且距上次播放至少 30 秒，才會再播。和引擎一樣，闖關模式的卡片與 NPC 對話（`DeliveryRun.ShowingCard`）出現時會立刻淡出，對話中按油門也不會播（2026/12/18：這段 1.8 秒的音效原本會延續到抵達後的對話裡）。掛在 `PlayerMotorcycle` 的子物件 `ThrottleSound`（獨立物件，方便換音效）。換音效：Project 點 `Assets/Prefabs/PlayerMotorcycle` → 打開 Prefab → 點 `ThrottleSound` → Inspector 的 Clip 換成別的音檔，Volume 調大小聲
+  - `EngineAudio.cs`：程式合成的引擎聲。啟動時把單缸爆發聲預先算成 4 段轉速（怠速到最高轉速，等比間隔）可無縫循環的 1 秒音效和一段皮帶聲，用一般 AudioSource 播放，依轉速在相鄰兩段之間交叉淡化並調音高，皮帶聲跟車速（2026/12/18 改寫：原本在 `OnAudioFilterRead` 即時合成，WebGL 不支援，網頁版沒有引擎聲）。`AudioListener.pause`／`volume`（設定的主音量）直接作用；暫停選單時淡出。闖關模式顯示卡片（訂單、教學、過關、失敗、全部完成；`DeliveryRun.ShowingCard`）時也靜音，3-2-1 倒數時照常發聲（2026/12/13 使用者回報過關卡片時還聽得到引擎聲）。`LateUpdate` 依過場狀態把所有引擎聲道 mute，校門遊戲與研究生對話不會漏出引擎聲。音效在 `OnEnable` 初始化並重用 AudioSource，Play 模式重新編譯後來源不會遺失
+  - `ThrottleSound.cs`：按下油門（騎士右手開始轉）的那一刻播一次音效（`Assets/Audio/ThrottleHuss.wav`），放開再按且距上次播放至少 30 秒，才會再播（冷卻用未縮放時間；一直按住油門不會在冷卻結束時自動重播）。和引擎一樣，闖關模式的卡片與 NPC 對話（`DeliveryRun.ShowingCard`）出現時會立刻淡出，對話中按油門也不會播（2026/12/18：這段 1.8 秒的音效原本會延續到抵達後的對話裡）。掛在 `PlayerMotorcycle` 的子物件 `ThrottleSound`（獨立物件，方便換音效）。換音效：Project 點 `Assets/Prefabs/PlayerMotorcycle` → 打開 Prefab → 點 `ThrottleSound` → Inspector 的 Clip 換成別的音檔，Volume 調大小聲
   - `MotorcycleHUD.cs`：兩種模式都隱藏舊錶盤，共用 `DeliveryHUD.BuildSpeedometer()` 的右下角時速表（0～80 km/h）
-  - `Menu/GameMode.cs`／`FreeRide.cs`：結算時選「隨便逛逛」會呼叫 `FreeRide.ContinueFrom`，記住機車位置與朝向、重設闖關進度並以自由模式重新載入主場景。機車從原地靜止起步，人車重新生成。位置只套用一次，從大廳進入仍使用原本的出生點。直接在 Editor 開主場景按 Play 一律是闖關模式（和分模式前一樣）；自由模式時 `FreeRide` 掛到玩家機車（建立只含時速表的 HUD、加喇叭），`DeliveryRun`、`TreasureSystem`（含送餐 HUD）、`DeliveryTrafficEvents` 都不產生。
-  - `DeliveryRun.cs`／`DeliveryRoute.cs`：闖關模式進入有機車的遊戲場景時，`DeliveryRun` 自動掛到玩家機車，管理訂單、首次教學、倒數、三段路線、過關、失敗與完成；路線及到站半徑集中在 `DeliveryRoute`。目前送餐是純騎乘流程，尚無下車步行取餐。
+  - `Menu/GameMode.cs`／`FreeRide.cs`（在 `Assets/Scripts/` 根目錄）：結算時選「隨便逛逛」會呼叫 `FreeRide.ContinueFrom`，記住機車位置與朝向、重設闖關進度並以自由模式重新載入主場景。機車從原地靜止起步，人車重新生成。位置只套用一次，從大廳進入仍使用原本的出生點。直接在 Editor 開主場景按 Play 一律是闖關模式（和分模式前一樣）；自由模式時 `FreeRide` 掛到玩家機車（建立只含時速表的 HUD、加喇叭），`DeliveryRun`、`TreasureSystem`（含送餐 HUD）、`DeliveryTrafficEvents` 都不產生。
+  - `DeliveryRun.cs`／`DeliveryRoute.cs`：闖關模式進入有機車的遊戲場景時，`DeliveryRun` 自動掛到玩家機車，管理訂單、首次教學、倒數、三段路線、過關、失敗與完成；路線及到站半徑集中在 `DeliveryRoute`。a咖 取餐與資工館交餐需要下車步行，由 `DeliveryStory`（`DeliveryStory.Parking.cs` 的 `Walk()`／`WalkToCsieDoor()`）以獨立的步行相機處理，見 [外送劇情](delivery-story.md)。
   - `DeliveryHUD.cs`／`DeliveryNavigation.cs`：送餐 HUD 在執行期建立，顯示目的地、計時、餐點、作用中的寶物、碰撞提示與過場按鈕，並隱藏舊時速表；小地圖只在騎乘中顯示路線與終點標記，偏離時會依車流路網重新導航。
   - `Menu/`：首頁與暫停選單（`MainMenu`、`PauseMenu`、`SettingsPanel`、`GameSettings`、`MenuInput`、`MenuButtonFx`）
   - `RiderArms.cs`：騎士的手臂（雙骨 IK）：肩膀跟著上身移動（壓車、加減速），手握在把手上（跟著轉向），手肘自動彎曲；轉向轉到底時騎士會往前傾，手不會離開把手；催油門時右手會轉
@@ -32,8 +30,8 @@
     WebGL 由瀏覽器在解除鎖定時還原游標，只有 Editor 和非 WebGL 版本會註冊 `InputSystem.onAfterUpdate` 回呼。
   - `TrafficLightController.cs`：紅綠燈週期（綠 30 → 黃 3 → 全紅 2 → 橫向綠 15 → 黃 3 → 全紅 2 秒；大學路口 綠 25、橫向綠 22）；行人號誌 `pedWithMain`／`pedWithCross`（綠燈最後 6 秒閃爍）
   - `Treasure/`：寶物（`TreasureData`、`TreasureDatabase`、`TreasureInventory`、`PlayerStats`、`GameProgress`、`TreasureDrops`、`TreasurePickup`、`TreasureHUD`），見 [關卡與寶物](gameplay.md)
-  - `Traffic/`：NPC 車流與行人（`TrafficSystem`、`TrafficNetwork`、`TrafficVehicle`、`Pedestrian`），見 [車流與行人 NPC](traffic.md)。`DeliveryTrafficEvents` 在各關路線的固定位置抽選臨時遭遇，依玩家速度和事件類型動態決定出現距離，事件間至少冷卻 3 秒；`DeliveryEventActor` 負責移動、碰撞與清除。
-  - `FirstPersonController.cs`：走路用的玩家控制；目前 Player 物件停用，送餐流程不會切換步行。
+  - `Traffic/`：NPC 車流與行人（`TrafficSystem`、`TrafficNetwork`、`TrafficVehicle`、`Pedestrian`），見 [車流與行人 NPC](traffic.md)。`DeliveryTrafficEvents` 在各關路線的固定位置抽選臨時遭遇，依玩家速度和事件類型動態決定出現距離，事件間至少冷卻 1.8 秒（`DeliveryRules.EncounterCooldownSeconds`）；`DeliveryEventActor` 負責移動、碰撞與清除。
+  - `FirstPersonController.cs`：舊版走路用的玩家控制；場景的 Player 物件停用。送餐流程的步行改由 `DeliveryStory` 處理，不使用這個腳本。
 - `PlayerMotorcycle.prefab` 裡由工具產生的部分（重新執行只會換掉這些物件，Prefab 其他地方不受影響）：
   - 玩家和路邊速克達由 `Tools/Blender/tm_courier.py` 產生。從專案根目錄執行 `/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python Tools/Blender/traffic_models.py -- --only Courier,ParkedScooter`，Unity 匯入後依修改範圍使用以下選單。
   - Tools → 機車 → 重建玩家車身與騎士（`PlayerScooterBuilder`）把 `Courier.fbx` 的車身、輪組、拉桿、外送箱、騎士和手套接到原有樞紐，保留儀表、燈號與碰撞設定。`ScooterInstruments` 控制指針、煞車拉桿、上身與肩膀。第一人稱遊戲中安全帽與外套軀幹只投影，避免遮住鏡頭。
@@ -67,10 +65,6 @@
 - 手機版沿用靈敏度滑桿。僅 WebGL 手機在執行期複製 URP 設定（`GameSettings.ApplyMobileQuality`）：關閉 MSAA 與 HDR，主光陰影圖 1024、距離上限 45 m、單層陰影，渲染縮放使長邊約 1280 px；每次載入場景再把相機遠裁切限制在 450 m，並把指數平方霧密度提高到至少 0.0035 來遮住裁切邊緣（桌機維持 1000 m 與原霧）。網頁畫布像素比上限 1.5，依載入時的長邊限制解析度。保留桌機原畫質。
 - Editor 在非 Play 模式勾選「Tools → 手機 → 模擬觸控介面」，再按 Play。單一滑鼠可檢查按鈕與搖桿。測完取消勾選。完整劇情自動測試使用既有 `Library/DeliveryStoryQA/request.txt`，內容為 `full-touch`，需先移走舊的 `result.txt`。保持 Game 視窗有焦點。測試會自動定位並輔助小遊戲，實際觸控需另測。
 - 建置使用 WebGL 的 `PROJECT:Delivery` 樣板，保留 Gzip、Decompression Fallback 及單執行緒。WebGL 和 Standalone 都定義 `APP_UI_EDITOR_ONLY`，避免遊戲未使用的 App UI 套件在執行期搶先啟動 Enhanced Touch。以 Unity 6000.6.8f1 在獨立工作區執行 `-batchmode -projectPath <專案絕對路徑> -buildTarget WebGL -executeMethod MobileWebBuild.Build -quit`。建置完成後執行 `Tools/deploy-pages.sh`（預設 `Builds/MobileWeb`），把 `index.html`、`Build/` 推到另一個公開 repo `EthanH88555/CCU-Delivery-Hell` 的 `main`（Pages Source 為 `main` / root），只放建置輸出，不放原始碼；本 repo 已不使用 `gh-pages`。Pages 不送壓縮標頭，靠 Decompression Fallback 載入；網址是 `https://ethanh88555.github.io/CCU-Delivery-Hell/`。上線後另驗手機瀏覽器的瀏海安全區、焦點與音訊。
-
-2026/12/19 啟動檢查：本機以 C:/Program Files/Unity 6000.6.8f1/Editor/Unity.exe 開啟 FinalProject 成功。Unity Hub 原本登記在 C:/Program Files/Unity/Hub/Editor/6000.6.8f1 的安裝缺少 UnityPackageManager.exe。EngineAudio 在 OnEnable 初始化音效並重用 AudioSource，避免 Play Mode 重新編譯後來源遺失。第三關新增步行交餐導航，細節與測試見 delivery-story.md。
-
-音效更新：EngineAudio 在 LateUpdate 依過場狀態將所有引擎聲道 mute，避免校門遊戲與研究生對話漏出引擎聲。ThrottleSound 限制每 30 秒播放一次，冷卻使用未縮放時間，持續按住油門不會在冷卻結束自動重播。
 
 ## 場景渲染最佳化（效能）
 

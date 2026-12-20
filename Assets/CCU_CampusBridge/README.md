@@ -28,10 +28,6 @@
 
 ## 一次性建置工具
 
-`Editor/CCUBridgeAndLakeBuilder.cs` 僅在 Editor、非 Play 模式及校門場景開啟時建置一次；已有 `BridgeBuildReport.txt` 時不會再次執行。
+`Editor/CCUBridgeAndLakeBuilder.cs` 僅在 Editor、非 Play 模式及校門場景開啟時建置一次；已有 `BridgeBuildReport.txt` 時不會再次執行。檢查摘要位於 `BridgeBuildReport.txt`。
 
-建置前的場景備份位於 `Backups/Before_Campus_Bridge.unity`。檢查摘要位於 `BridgeBuildReport.txt`。
-
-## 提交至 GitHub
-
-目前製作位置是原本的下載副本，不是 GitHub Clone 工作目錄。整合確認後需將本資料夾與其 `.meta`，以及更新後場景和場景 `.meta`，複製到正確 Git 分支；請同時保留原有 `CCU_Gate_Additions` 內容。這個建置工具不會自動執行 Git、上傳或推送。
+之後的橋面標線、候車亭、植栽等修改由 `CampusAvenueBuilder` 維護，見 [校園設施](../../docs/ai-reference/campus.md)。

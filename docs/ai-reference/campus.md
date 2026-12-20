@@ -73,7 +73,7 @@
 
 ## 管理學院正背面（2026/12/18）
 
-- 依使用者提供的正門照片（`~/Downloads/379706129.jpg`，沒有放進 `Reference/`）改組員模型 `engBuilding/CCU_Management_Bldg`（`engBuilding.fbx`）的兩個入口；模型沒改。照片是高大的開放門框：灰色方柱、灰邊紅磚大樑、柱頂階梯狀柱頭、大樑上每根柱子正上方一個深色小方塊、前後排柱之間的灰色細繫樑，中央開間大樑下的灰色橫帶寫金色「管理學院」與「College of Management」。
+- 依使用者提供的正門照片（沒有放進 `Reference/`）改組員模型 `engBuilding/CCU_Management_Bldg`（`engBuilding.fbx`）的兩個入口；模型沒改。照片是高大的開放門框：灰色方柱、灰邊紅磚大樑、柱頂階梯狀柱頭、大樑上每根柱子正上方一個深色小方塊、前後排柱之間的灰色細繫樑，中央開間大樑下的灰色橫帶寫金色「管理學院」與「College of Management」。
 - 程式 `Assets/Editor/ManagementFacadeBuilder.cs`，網格 `Assets/Road/Meshes/ManagementFacade_Meshes.asset`（原地更新），Prefab `Assets/Prefabs/ManagementFacade.prefab`（放在建築底下、本地座標歸零）。材質沿用場景裡這棟的 `Assets/EngineeringBuilding/Mat_Mg_Concrete_Light`、`Mat_Concrete_Grey`、`Entrance_Warm_Pink_Brick 1`（紅磚 UV 每公尺水平 0.2632、垂直 0.25，與模型一致）；深色方塊用自己的霧面材質 `Assets/Materials/Campus/ManagementOrnament.mat`（模型的 `Mat_Metal_Gate` 是金屬，陽光下反白）。館名由 `CampusHallNamesBuilder` 的文字函式產生。新增的東西都在 6 m 以上，沒有碰撞。
 - **正面**（模型 −x 側，朝路）：模型原有兩排各 6 根柱（1.08 m 見方，前排 x 5.44～6.52、後排 11.52～12.60）、2.6 m 高平台、紅磚大樑（底 11.2、頂 13.22 m）和每 4.37 m 一道的短樑。加上：12 個柱頭（9.75～11.2 m）、柱線上的繫樑（9.5～9.75 m）、中央開間的橫帶（x 5.5～6.3、9.0～11.2 m；「管理學院」字級 12、字距 70，英文 LiberationSans 粗體字級 5，乳白色），以及門框上層：柱子以壁柱延伸到 16.9 m，上面一對紅磚樑（16.9～18.4 m）加灰色壓頂（到 18.75 m，外挑 0.15 m），短樑位置同下層，與兩翼屋頂齊高，讓門框像照片一樣與建築同高。深色方塊在上下兩道大樑正面、每根柱子上方。
 - **背面**（+x 側）：兩翼之間的橋接量體架在 6 根約 0.94 m 柱子的兩層柱廊上（柱 x 85.22～86.16，量體底 7.8 m）。照片只拍到正面，背面依要求沿用同一套樣式：柱頭（6.45～7.8 m）、量體底緣每根柱子上方的深色方塊、中央開間橫帶（x 85.5～86.2、6.0～7.8 m，「管理學院」字級 9.5、英文 3.8）。

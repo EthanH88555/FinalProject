@@ -126,8 +126,4 @@ docs/                                規格文件與全遊戲文本
 
 ## 使用 AI 工具（Claude Code / Codex）
 
-專案根目錄的 [AGENTS.md](AGENTS.md) 記錄 AI 工作規則；詳細規格與操作流程依檔內索引查閱 `docs/ai-reference/`：
-
-- **Codex** 與 **Claude Code** 都會直接讀取 `AGENTS.md`（專案沒有 `CLAUDE.md`）
-
-專案規則有變動時，**只要改 `AGENTS.md`**；詳細規格改在 `docs/ai-reference/` 對應的文件。
+**Codex** 與 **Claude Code** 都直接讀取專案根目錄的 [AGENTS.md](AGENTS.md)（專案沒有 `CLAUDE.md`），詳細規格與操作流程依檔內索引查閱 `docs/ai-reference/`。專案規則有變動時**只要改 `AGENTS.md`**，詳細規格改在 `docs/ai-reference/` 對應的文件。

@@ -1,10 +1,6 @@
-# WebGL 效能優化：盤點與分工（2026/12/20）
+# WebGL 效能優化紀錄（2026/12/20）
 
-上架前的 WebGL 效能盤點。分兩條互不重疊的工作線，最後由 Claude 合併、驗證。
-
-- **A 線：場景渲染**，由 Codex（gpt-6.3-astra）負責。在主工作區 `/Users/eason_hsieh/FinalProject` 的分支 `perf/codex-scene` 進行，使用已開啟的 Unity Editor（Unity MCP），**只有 A 線可以修改、儲存主場景**。
-- **B 線：設定、建置大小、素材匯入、執行期程式**，由 Gemini（gemini-4-neon）負責。在獨立 worktree `/Users/eason_hsieh/FinalProject-perf-gemini` 的分支 `perf/gemini-settings` 進行，**不開也不改任何 `.unity` 場景檔**，需要 Unity 驗證時對自己的 worktree 跑 batchmode。
-- 兩條線都只在自己的分支上 commit，**不 push、不 merge、不部署**。
+上架前的 WebGL 效能盤點與優化，已完成兩輪並合併到 main。第一輪分兩條互不重疊的工作線：A 線（場景渲染，Codex）與 B 線（設定、建置大小、素材匯入、執行期程式，Gemini），由 Claude 合併、驗證；第二輪只改設定與網頁範本。下面保留當時的基準、工作項目與驗證結果，方便日後追查。
 
 ## 基準（2026/12/20，Editor 開啟主場景、非 Play 模式量測）
 
@@ -28,9 +24,9 @@
 
 執行期程式（`TrafficSystem`、HUD 等）先前已做過配置與 GC 優化，CPU 端不是主要瓶頸；主要成本在 **draw call 數、陰影 pass、三角形數** 與 **下載大小**。
 
-## A 線：場景渲染（Codex / gpt-6.3-astra）
+## A 線：場景渲染（已完成）
 
-依序做，每項做完量一次基準表中的數字並記在 commit 訊息。
+以下是當時的工作項目；實際結果見「驗證結果」。
 
 - **A1 小物件陰影與距離剔除**：擴充 `Assets/Editor/ScenePerformancePass.cs`（「Tools → 效能 → 套用場景最佳化」）。① 樹與植栽的 LOD1/LOD2 改用 `ShadowCastingMode.Off`（LOD0 保留）；② 包圍盒最長邊 < 0.6 m 的小物件不投陰影；③ 對沒有 LODGroup 的小型細節物件（燈柱零件、欄杆、花台方塊、停放機車等，依包圍盒大小判斷）加只負責剔除的 LODGroup（例如畫面佔比 < 1.5% 時不畫），或改用既有 `_Far` 網格。仍需可重複執行、第二次無變更，略過 `Player`、`PlayerMotorcycle`、`Traffic`、寶物與執行期會移動的物件。
 - **A2 靜態合批**：為不會移動的環境物件設定 Batching Static。先列出執行期會移動、切割、讀頂點或換網格的物件並排除（`PlayerMotorcycle`、`Traffic` 與 `TrafficSystem` 產生物、寶物、`GateEntranceSequence`／`DeliveryStory` 會動的角色與欄杆、咖啡店 `a咖美食_阿梅簡餐`、`DeliveryFrog`、`StreetColliders` 產生物）。**注意記憶體**：靜態合批會把每個實例的網格複製一份，樹（3 LOD × 1,650 棵）不要合批，優先合批「數量多、面數少」的物件（Cube、路面標線、欄杆）。比較合批前後的 data 大小與 Editor Stats 的 Batches／SetPass。若 `StreetCollidersBuilder` 依賴非合批狀態，確認它仍是在 Editor 非 Play 狀態讀取。
@@ -39,9 +35,9 @@
 - **A5（可選，量得到效果才保留）Occlusion Culling**：烘焙並比較資料大小與城市街道視角的 renderer 數；資料大於 5 MB 或效果不明顯就不保留並記錄結果。
 - 完成後依 `AGENTS.md`：有新增／移動會擋路物件才跑「更新街道物件碰撞」，只改渲染屬性不需要；不需重跑路網與小地圖（外觀不變），若外觀改變則重跑小地圖。
 
-## B 線：設定、建置大小、素材匯入、程式（Gemini / gemini-4-neon）
+## B 線：設定、建置大小、素材匯入、程式（已完成）
 
-不改任何場景檔。每項記錄前後數字。
+不改任何場景檔。以下是當時的工作項目；實際結果見「驗證結果」。
 
 - **B1 WebGL 專用 URP 資產**：複製 `UniversalRP.asset` 為 `UniversalRP_Web.asset`（含對應的 Renderer 設定），只指派給 WebGL 預設的品質等級（或新增一個 WebGL 專用等級並設為 WebGL 預設），桌機 Editor／Standalone 畫質不變。建議值：MSAA 2×、HDR 關（Bloom 強度為 0，確認 `LookBuilder` 的 Tonemapping 在 LDR 下的觀感並截圖比較）、陰影距離 80 m、陰影圖 2048→1024 或保留 2048 但 Soft Shadows 用 Low、Additional Lights 若場景只有一盞方向光就關掉。確認 `GameSettings.ApplyMobileQuality` 複製 URP 設定的邏輯改用目前生效的資產，不會拿錯。
 - **B2 建置大小**：① Managed Stripping Level Minimal → Medium（必要時加 `Assets/link.xml` 保護反射用到的型別），用 batchmode 建置確認無執行期 `MissingMethodException`；② 找出被打進建置但遊戲未使用的套件／模組（2D 系列、`com.unity.visualscripting`、`com.unity.learn.iet-framework`、`Assets/Welcome`、未使用的內建模組如 Cloth、Terrain、Vehicles、XR、VR、Wind、Video 等）。**`com.unity.ai.assistant`／`com.unity.ai.inference`／`com.unity.pipeline` 不要移除**（Editor 與 AI 工具會用），只調查能否讓 inference 不進建置並在報告中說明。移除前用 grep 確認專案沒有引用。
@@ -49,15 +45,6 @@
 - **B4 音訊匯入**：`Assets/Resources/Music` 與 `BossAudio` 的 Vorbis 品質 1.0 → 0.5～0.6，`BattleCatsClear.ogg` 改 Force To Mono（若無立體聲需求）。比較建置大小。WebGL 由瀏覽器解碼，Load Type 不必改。
 - **B5 貼圖**：`homePage.jpg`、`2d-template.png`（若未使用就從建置排除）、活動中心看板等大圖加 WebGL 覆寫上限；UI 貼圖維持無 mipmap。
 - **B6 執行期程式**：用 Editor Profiler（Deep Profile 關）在自由模式與闖關模式各跑 30 秒，列出每幀 GC Alloc > 0 的呼叫並修正；`Object.FindObjectsByType(..., FindObjectsSortMode)` 已過時，改成新版 overload。尊重 `PauseMenu.IsPaused`、`CursorLock`、不使用 `OnAudioFilterRead` 與多執行緒。
-- B 線不改 `Assets/Scenes/*.unity`、不改 A 線會改的 `ScenePerformancePass.cs`。
-
-## 驗證（Claude）
-
-1. 分別檢視兩個分支的 diff，確認沒有違反 `AGENTS.md`（場景協調、保留範本與原始網格、產生器同步）。
-2. 合併到驗證分支，Editor 編譯 0 錯誤、0 新警告；重量基準表。
-3. 在 `/Users/eason_hsieh/FinalProject-WebGLBuild` 以 `MobileWebBuild.Build` 批次建置，比較建置大小，headless 瀏覽器開機、自由模式、闖關模式前段 0 錯誤，並比對畫面截圖。
-4. 實機（桌機瀏覽器與手機）FPS 需使用者實測，不以 Editor 數字代替。
-
 ## 驗證結果（2026/12/20，分支 `perf/webgl-verify` = A 線 `perf/codex-scene` + B 線 `perf/gemini-settings`）
 
 | 項目 | 優化前 | 優化後 |
@@ -96,4 +83,15 @@
 - 已知限制：C1 的倍率只在載入時計算一次，小視窗開啟後再全螢幕會沿用較高倍率；需要時可在 `resize` 時更新 `game.Module.devicePixelRatio`。
 - **未驗證**：真機 FPS（桌機 Retina、手機）、iOS Safari 在 256 MB 初始記憶體下的穩定度、樹木 LOD 硬切換在實際騎乘的觀感。
 
-剩下的候選（未做）：放寬靜態合批頂點上限或依區塊合併網格、世界空間 TMP 遠處剔除（需改主場景與 `ScenePerformancePass`）；建置時排除 `com.unity.ai.inference`（需小組決定）；`webGLExceptionSupport` 改 None（上架前再評估）。
+## 早期網頁版問題
+
+2026/12/13 WebGL 建置實測（headless Edge／Apple M3 Pro，兩種模式都能玩、60 FPS），2026/12/18 重新建置複測：
+
+- 已修：瀏覽器拒絕滑鼠鎖定（例如按 Esc 後 1 秒內又點畫面）時，`requestPointerLock()` 的 Promise 沒處理，會跳出「An error occurred running the Unity content」對話框；現在 `Assets/Plugins/WebGL/PointerLockGuard.jslib`（由 `CursorLock` 在啟動時安裝）吃掉拒絕，游標維持放開，下次點畫面再鎖。
+- 不是錯誤：Bloom 從 2026/12/09 起強度就是 0（`LookBuilder.BloomIntensity`，避免頭燈把路面洗白），Editor 與建置版都沒有 Bloom；12/13 記成被 shader stripping 剝掉是誤判。之後若要開 Bloom，需確認建置版有包含 Bloom 變體（URP 的 Strip Unused Post Processing Variants 可能不會計入掛在 URP 設定檔上的 Profile）。
+- 12/18 未重現：從首頁按開始到主場景出現約 1.7 秒、最長停頓 0.37 秒（GPU）；改用軟體繪圖（SwiftShader）最長停頓 2.5 秒。12/13 記錄的停在 100% 約 8～14 秒，需在較慢的電腦或 GitHub Pages 上實測再確認。
+- 已改：壓縮改 Gzip 並開 Decompression Fallback，伺服器沒設定壓縮標頭（例如 GitHub Pages）也能載入；代價是瀏覽器要自己解壓，本機測試開頁到可用從 0.7 秒變 2.0 秒。
+
+## 剩下的候選
+
+未做：放寬靜態合批頂點上限或依區塊合併網格、世界空間 TMP 遠處剔除（需改主場景與 `ScenePerformancePass`）；建置時排除 `com.unity.ai.inference`（需小組決定）；`webGLExceptionSupport` 改 None（上架前再評估）。
