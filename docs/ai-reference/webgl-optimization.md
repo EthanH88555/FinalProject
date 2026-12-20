@@ -77,3 +77,23 @@
 - `ActivityCenterName`／`ActivityBusStop` 的 Sprite 警告是既有問題（原圖 1024×100／90，Sprite 範圍設 220／200 高），不是本次造成；這兩張的 WebGL 上限維持 1024 以保留看板字。
 - A5 Occlusion Culling 烘焙約 398 KiB、量不到改善，未保留。`com.unity.ai.inference` 仍會打包約 9.5 MB（未壓縮），要排除需另行決定。
 - **未驗證**：實機 FPS（桌機瀏覽器、手機 Safari／Chrome）、闖關三關全程與 a咖店內燈光（WebGL 每物件附加光源上限改 2）、Vorbis 0.55 音樂聽感、`-slimMeshes -astc` 手機版建置。SwiftShader 截圖不能代表 GPU 效能。
+
+## 第二輪（2026/12/20，分支 `perf/gemini-webgl2`，Gemini 實作、Claude 驗收後合併 main）
+
+只改設定與網頁範本，不動場景；桌機 Editor／Standalone 用的 `UniversalRP.asset` 不變。
+
+| 項目 | 改動 | 檔案 |
+|---|---|---|
+| C1 桌機解析度倍率 | 非手機也限制 `config.devicePixelRatio`：渲染長邊約 1920 px、倍率 1～裝置值 | `Assets/WebGLTemplates/Delivery/index.html` |
+| C2 初始記憶體 | `webGLInitialMemorySize` 32 → 256 MB | `ProjectSettings/ProjectSettings.asset` |
+| C3 陰影 | 2 層 80 m → 1 層 60 m（軟陰影 Low 保留；手機版仍由 `ApplyMobileQuality` 降為 1 層 45 m） | `Assets/Settings/UniversalRP_Web.asset` |
+| C4 LOD 漸變 | `m_EnableLODCrossFade` 1 → 0；只有 5 個樹 Prefab 用 CrossFade，樹 shader 的 `LOD_FADE_CROSSFADE` 都有 `#if` 保護，關掉後改為直接切換 | `Assets/Settings/UniversalRP_Web.asset` |
+
+驗收（headless Edge／SwiftShader，1280×720）：
+- 模擬 Retina（devicePixelRatio 2）：canvas 寬度由 2560 降為 1920，畫面與 UI 文字正常；首頁、自由模式、騎乘 0 主控台錯誤。
+- WASM heap：舊版 32 MB 起跳，進自由模式後成長到 362 MB、騎乘後 435 MB；新版 256 MB 起跳，進自由模式後 369 MB，騎乘後不再成長。主場景本來就需要 360 MB 以上，256 MB 初始值不會提高峰值，只會減少成長次數。
+- 建置（Gzip，未精簡）：data 44.5 MB、wasm 9.0 MB、總計 51.2 MiB。data 比第一輪的 43.1 MB 大，是因為 main 新增了社科院／文學院等內容，本輪設定不增加資源。
+- 已知限制：C1 的倍率只在載入時計算一次，小視窗開啟後再全螢幕會沿用較高倍率；需要時可在 `resize` 時更新 `game.Module.devicePixelRatio`。
+- **未驗證**：真機 FPS（桌機 Retina、手機）、iOS Safari 在 256 MB 初始記憶體下的穩定度、樹木 LOD 硬切換在實際騎乘的觀感。
+
+剩下的候選（未做）：放寬靜態合批頂點上限或依區塊合併網格、世界空間 TMP 遠處剔除（需改主場景與 `ScenePerformancePass`）；建置時排除 `com.unity.ai.inference`（需小組決定）；`webGLExceptionSupport` 改 None（上架前再評估）。
