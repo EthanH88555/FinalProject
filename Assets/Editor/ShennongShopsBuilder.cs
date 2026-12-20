@@ -67,7 +67,7 @@ public static partial class ShennongShopsBuilder
         tarpGreen, curtainPink, leaf, soilBrown, wood, blueWall, teal, grassLot,
         signDarkTeal, signMint, signVermilion, signSky, signLavender, menuYellow, blackMetal, awnCharcoal, awnCream, tarpNavy,
         shutterBlue, shutterNavy, shutterGreen, beigeStucco, creamStone, tanTile, tanBrick, sidingCream, curtainBrown,
-        aisiTile, aisiStone, aisiPale, apronTan, counterTan;
+        aisiTile, aisiStone, aisiPale, apronTan, counterTan, chillNavy, chillCream, rustPanel;
 
     static Material Mat(string name, Color c, float smooth = .12f, float metal = 0f)
     {
@@ -186,6 +186,9 @@ public static partial class ShennongShopsBuilder
         aisiPale = Mat("Shop_AisiPale", C(0xE4E0D8), .2f);          //   the pale tiles of the long south wall
         apronTan = Mat("Shop_ApronTan", C(0xC8A47A));               //   tan concrete apron with scooter bays
         counterTan = Mat("Shop_CounterTan", C(0xC99A57), .3f);      //   wooden counter of the open kitchen       // 拱廊大樓 (2026-12-05 photos): Mabs Home Care's curtain
+        chillNavy = Mat("Shop_SignChillNavy", C(0x2A3243));          // Chill Bowl 笑杯 (2026-12-20 night photo): slate navy fabric banner
+        chillCream = Mat("Shop_SignChillCream", C(0xEDE3C6));        //   its cream crescent moon and lettering
+        rustPanel = Mat("Shop_RustPanel", C(0x6B4631), .25f, .35f);  //   rusty steel screen in front of the glass
 
         LoadW4Materials();
         LoadYunongMaterials();
@@ -332,6 +335,10 @@ public static partial class ShennongShopsBuilder
     [MenuItem("Tools/神農路/重建7-ELEVEN大樓")]
     static void SevenElevenMenu() => RebuildOneBuilding("W1_B到原點_西側", SevenElevenName, BuildSevenEleven);
 
+    // Also finds the row under its name before Chill Bowl took over 小館便當 and 健康鍋燒 (2026-12-20).
+    [MenuItem("Tools/神農路/重建Chill Bowl與味芳早餐")]
+    static void ChillBowlMenu() => RebuildOneBuilding("E1_B到原點_東側", ChillBowlRowName, BuildChillBowlRow, ChillBowlRowOldName);
+
     [MenuItem("Tools/神農路/重建萊爾富大樓")]
     static void HiLifeMenu()
     {
@@ -344,7 +351,7 @@ public static partial class ShennongShopsBuilder
 
     // Rebuilds one building in place (same parent, same sibling index) and swaps its mesh in the mesh asset;
     // the rest of the prefab is untouched. The builder must not draw random numbers.
-    static void RebuildOneBuilding(string group, string name, Func<Transform, Bld> build)
+    static void RebuildOneBuilding(string group, string name, Func<Transform, Bld> build, string oldName = null)
     {
         try
         {
@@ -358,7 +365,7 @@ public static partial class ShennongShopsBuilder
             try
             {
                 var g = root.transform.Find(group) ?? throw new Exception(PrefabPath + " 裡找不到 " + group + "，請先執行「建立路邊店家」。");
-                var old = g.Find(name) ?? throw new Exception(group + " 裡找不到 " + name);
+                var old = g.Find(name) ?? (oldName != null ? g.Find(oldName) : null) ?? throw new Exception(group + " 裡找不到 " + name);
                 int index = old.GetSiblingIndex();
                 var oldMeshes = old.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh)
                     .Where(m => m && AssetDatabase.GetAssetPath(m) == MeshPath).Distinct().ToList();

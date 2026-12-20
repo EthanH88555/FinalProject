@@ -25,13 +25,62 @@ public static partial class ShennongShopsBuilder
             new Seg { W = 5.1f, Front = Front.Glass, Wall = wallWhite, Sign = "丼飽處", SignMat = signNavy, SignCol = Color.white, Awning = Awn.Flat, AwnA = awnBlue, AwnDepth = 1.6f },
             new Seg { W = 5.9f, Front = Front.Open, Wall = signRed, Sign = "紅樓極麵", SignMat = signRed, SignCol = Color.white, RoofSign = true, RoofSignH = 1.5f, Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2.2f, Plants = 3 },
             new Seg { W = 5.1f, Front = Front.Open, Wall = wallWhite, Sign = "東方美", SignMat = signRed, SignCol = C(0xFFE9A0), Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2f });
-        Row(g, "味芳早餐_健康鍋燒", E, 21f, -29.3f, 10f, 4.5f, Roof.Gable, roofGrey, greyTile,
-            new Seg { W = 5.9f, Front = Front.Shutter, Wall = wallWhite, Sign = "小館便當", SignMat = signWhite, SignCol = C(0x1D4FA0) },
-            new Seg { W = 5.9f, Front = Front.Glass, Wall = wallWhite, Sign = "健康鍋燒", SignMat = signWhite, SignCol = C(0x1F7A55), Awning = Awn.Flat, AwnA = awnGreen, AwnDepth = 1.4f },
-            new Seg { W = 5.8f, Front = Front.Open, Wall = wallWhite, Sign = "味芳早餐", SignMat = signYellow, SignCol = C(0xC8201B), Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2f,
-                      Vertical = "早午餐", VertMat = signRed, VertCol = Color.white });
+        BuildChillBowlRow(g);
         Row(g, "空店面", E, 21f, -11.7f, 9f, 3.8f, Roof.Lean, roofRust, wallWhite,
             new Seg { W = 3.4f, Front = Front.Shutter, Wall = wallWhite });
+    }
+
+    // Chill Bowl 笑杯 and 味芳早餐 (2026-12-20 night photo). The two west units (小館便當, 健康鍋燒) became one shop,
+    // Chill Bowl: a long slate navy fabric banner with cream "Chill Bowl", a crescent moon holding 笑杯 and the line
+    // 輕食沙拉碗專賣, over a glass front half hidden behind a rusty steel screen. 味芳早餐 is unchanged.
+    // Draws no random numbers (rebuilt alone by RebuildOneBuilding).
+    const string ChillBowlRowName = "ChillBowl笑杯_味芳早餐", ChillBowlRowOldName = "味芳早餐_健康鍋燒";
+
+    static Bld BuildChillBowlRow(Transform g) =>
+        Row(g, ChillBowlRowName, 1, 21f, -29.3f, 10f, 4.5f, Roof.Gable, roofGrey, greyTile,
+            new Seg { W = 11.8f, Front = Front.Glass, Wall = wallWhite, Extra = ChillBowlFront },
+            new Seg { W = 5.8f, Front = Front.Open, Wall = wallWhite, Sign = "味芳早餐", SignMat = signYellow, SignCol = C(0xC8201B), Awning = Awn.Flat, AwnA = awnRed, AwnDepth = 2f,
+                      Vertical = "早午餐", VertMat = signRed, VertCol = Color.white });
+
+    static void ChillBowlFront(Bld b, float x0, float x1)
+    {
+        var mb = b.Mb;
+        const float head = 2.8f, eave = 4.5f;
+        float bx0 = x0 + .1f, bx1 = x1 - .1f, by0 = head + .02f, by1 = eave - .1f, bz = -.22f;
+        // the banner, with a sloped valance on top like the canvas over the photo's sign
+        mb.Box(chillNavy, bx0, by0, bz, bx1, by1, 0f);
+        mb.Box(chillNavy, bx0, by1, bz - .05f, bx1, by1 + .06f, .1f);
+
+        float cy = (by0 + by1) * .5f, h = by1 - by0;
+        // "Chill Bowl" over the left half
+        Text(b, "Chill Bowl", new Vector3(bx0 + 2.35f, cy + .02f, bz - .012f), new Vector2(3.9f, h * .62f), C(0xEDE3C6));
+
+        // the crescent moon: a cream disc cut by a navy disc toward the upper left, 笑杯 in the cream lower right
+        float mx = bx0 + 5.1f, my = cy - .02f, r = h * .4f;
+        Disc(mb, chillCream, mx, my, r, bz - .01f);
+        Disc(mb, chillNavy, mx - r * .5f, my + r * .45f, r * .68f, bz - .016f);
+        Text(b, "笑杯", new Vector3(mx + r * .3f, my - r * .25f, bz - .024f), new Vector2(r * .62f, r * 1.2f), C(0x2A3243), vertical: true);
+
+        // 輕食沙拉碗專賣 over the right half
+        Text(b, "輕食沙拉碗專賣", new Vector3((mx + r + .35f + bx1 - .3f) * .5f, cy - .02f, bz - .012f),
+            new Vector2(bx1 - .3f - (mx + r + .35f), h * .3f), C(0xEDE3C6));
+
+        // rusty steel screen standing in front of the right part of the glass, with a top rail
+        float px0 = x0 + 4.4f, px1 = x1 - .35f, py1 = Walk + 1.3f;
+        mb.Box(rustPanel, px0, Walk, -.32f, px1, py1, -.27f);
+        mb.Box(rustPanel, px0 - .02f, py1, -.34f, px1 + .02f, py1 + .04f, -.25f);
+        for (float x = px0 + .02f; x < px1; x += 2.4f) mb.Box(rustPanel, x, Walk, -.27f, x + .05f, py1, -.2f);
+    }
+
+    // A full disc (cx, cy, r) in the plane z = zf, facing -z.
+    static void Disc(MB mb, Material m, float cx, float cy, float r, float zf, int seg = 28)
+    {
+        var c = new Vector3(cx, cy, zf);
+        for (int i = 0; i < seg; i++)
+        {
+            float a0 = 2f * Mathf.PI * i / seg, a1 = 2f * Mathf.PI * (i + 1) / seg;
+            mb.TriFacing(m, c, new(cx + r * Mathf.Cos(a0), cy + r * Mathf.Sin(a0), zf), new(cx + r * Mathf.Cos(a1), cy + r * Mathf.Sin(a1), zf), Vector3.back);
+        }
     }
 
     // The corner FamilyMart at B (east side), after its street-view photo: a 5-storey block in pinkish beige tiles with
