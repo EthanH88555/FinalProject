@@ -52,6 +52,7 @@ const config = {
   productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}}
 };
 if (phone) config.devicePixelRatio = Math.min(devicePixelRatio,1.5,1440/Math.max(innerWidth,innerHeight));
+else config.devicePixelRatio = Math.min(devicePixelRatio,Math.max(1,1920/Math.max(innerWidth,innerHeight)));
 createUnityInstance(canvas,config,p => loading.querySelector('progress').value = p).then(game => {
   loading.hidden = true;
   if (!phone) return;
