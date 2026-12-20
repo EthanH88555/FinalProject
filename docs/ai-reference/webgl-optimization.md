@@ -4,7 +4,7 @@
 
 - **A 線：場景渲染**，由 Codex（gpt-6.3-astra）負責。在主工作區 `/Users/eason_hsieh/FinalProject` 的分支 `perf/codex-scene` 進行，使用已開啟的 Unity Editor（Unity MCP），**只有 A 線可以修改、儲存主場景**。
 - **B 線：設定、建置大小、素材匯入、執行期程式**，由 Gemini（gemini-4-neon）負責。在獨立 worktree `/Users/eason_hsieh/FinalProject-perf-gemini` 的分支 `perf/gemini-settings` 進行，**不開也不改任何 `.unity` 場景檔**，需要 Unity 驗證時對自己的 worktree 跑 batchmode。
-- 兩條線都只在自己的分支上 commit，**不 push、不 merge、不碰 `gh-pages`**。
+- 兩條線都只在自己的分支上 commit，**不 push、不 merge、不部署**。
 
 ## 基準（2026/12/20，Editor 開啟主場景、非 Play 模式量測）
 
