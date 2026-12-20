@@ -1,6 +1,0 @@
-COMPLETE
-Original scene objects/components: unchanged
-Existing asset files changed: 0
-
-Location: north end, z=100..186; original objects envelope clear (supporting Ground excluded).
-New layout: garden loop, centred sign, twin towers, pedestrian roofs and columns, raised barrier, left/forward roads, EV lane and right tree reserve.

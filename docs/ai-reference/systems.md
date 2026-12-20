@@ -8,7 +8,7 @@
 - 首頁與暫停選單新增「道具一覽」，由 `TreasureCatalogue.cs` 在執行期建立。`MainMenu.Start` 與 `PauseMenu.Awake` 共用同一個介面，重跑 `MainMenuBuilder` 後仍會自動出現，不需改寫場景或 Prefab。每頁 4 筆，直接讀取 `TreasureDatabase.treasures` 的名稱、說明及關卡，不揭露稀有度、不授予道具、不影響物品欄。Esc／手把 B 返回上一層，從暫停開啟時維持時間與聲音暫停。中文字沿用 DeliveryTC 子集並保留原有字元，表情沿用 DeliveryEmoji。
   - 本次編譯與執行期檢查通過。核對 20 筆資料各出現一次、五頁文字無缺字與越界、成績單兩個表情符號、首頁入口與返回、暫停時開啟、Esc／手把 B 返回及恢復騎乘。檢查期間時間、餐點與持有道具均保持不變，已檢視首頁一覽的第一頁及末頁截圖。紀錄為 `Library/DeliveryStoryQA/catalogue-complete-result.txt`，不納入 Git。WebGL 成品與手機版面尚待驗證。
 
-- 主要場景（整張地圖只有這一個）：`Assets/Scenes/FirstPerson_CCU_Gate.unity`，包含十字路口與中正大學校門；`SampleScene` 是範本留下的，沒在用
+- 主要場景（整張地圖只有這一個）：`Assets/Scenes/FirstPerson_CCU_Gate.unity`，包含十字路口與中正大學校門
 - 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲先進「選擇模式」頁（2026/12/13 小組決定分成兩種模式）：**闖關模式**連續進行三關外送、沒有選關；**自由模式**沒有任務和時間限制，自由騎遍整張地圖（細節見[關卡與寶物](gameplay.md#遊戲模式)）。選好後呼叫 `GameProgress.NewGame()`（清空寶物、重設 10 份餐點）、記下模式（`GameMode`），再載入主場景；載入畫面標題依模式顯示「出發送餐！／第 1 關」或「自由騎乘／自由模式」。騎乘途中可從暫停選單「回遊戲大廳」重新選擇模式。闖關成功或失敗後也能直接選「隨便逛逛」。首頁只留標題、英文副標與按鈕，選擇模式頁的兩個按鈕不加說明文字（2026/12/13 依使用者要求刪除）。另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
   - 由 `Assets/Editor/MainMenuBuilder.cs`（選單 Tools → 首頁 → 建立首頁與暫停選單）產生首頁場景和暫停選單 Prefab；重新執行會蓋掉手動修改，標題、載入畫面文字、操作說明等都改在腳本最上面
   - 背景是 `Reference/homePage.jpg`（複製到 `Assets/UI/MainMenu/`）：這是首頁背景，不受「店家不貼照片」規則限制。版面刻意避開照片裡的 CCU 字母：白色漸層只蓋右上角天空，按鈕在 U 右邊的草地上

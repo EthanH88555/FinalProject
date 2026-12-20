@@ -1,7 +1,0 @@
-COMPLETE
-Original scene objects/components unchanged
-Existing asset file changes: 0
-
-Both annotated outer green wedges and narrow approach shoulders paved.
-Pillar base centre: x=23.5,z=132.5, matching blue star at front-right plaza.
-Pillar base outside driveway/intersection.
