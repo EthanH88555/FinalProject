@@ -18,4 +18,4 @@ cd "$tmp"
 git add -A
 git -c user.name="$name" -c user.email="$email" commit -q -m "Deploy WebGL build (FinalProject main $rev)"
 git push -q origin HEAD
-echo "已推送到 $DEPLOY_REMOTE。GitHub Pages 設定：Settings → Pages → Deploy from a branch → main / (root)。"
+echo "已推送到 ${DEPLOY_REMOTE}。GitHub Pages 設定：Settings → Pages → Deploy from a branch → main / (root)。"
