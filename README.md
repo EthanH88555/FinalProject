@@ -60,6 +60,7 @@
 
 1. 以 Unity 6000.6.8f1 執行 `MobileWebBuild.Build` 建置 WebGL，輸出到 `Builds/MobileWeb`（指令見 [系統與操作](docs/ai-reference/systems.md#手機瀏覽器與觸控)）
 2. 執行 `Tools/deploy-pages.sh`，把 `index.html` 與 `Build/` 推到 CCU-Delivery-Hell，GitHub Pages 會自動更新
+3. （可選）也要放到 Vercel 時，執行 `Tools/deploy-vercel.sh`（加 `--preview` 只產生預覽網址）。第一次先執行 `npx vercel login` 登入
 
 ## 團隊合作規則
 
