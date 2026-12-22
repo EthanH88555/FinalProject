@@ -5,7 +5,7 @@
 ## 專案與技術環境
 
 - 地圖依 `Reference/` 的空拍圖與街景照片重現；新增區域沿用已確認的照片與小組決定。
-- 主要目標是 WebGL／GitHub Pages（github.io），之後可能支援手機。
+- 主要目標是 WebGL／GitHub Pages（github.io），桌機與手機瀏覽器都支援；改動 UI 或操作時需兼顧觸控，見 [系統與操作](docs/ai-reference/systems.md#手機瀏覽器與觸控)。
 - Unity **6000.6.8f1**、URP Universal（3D）Renderer；版本以 `ProjectSettings/ProjectVersion.txt` 核對，不自行升級。
 - 使用新版 Input System，禁止舊版 `Input.GetKey` 等 API。沿用現有 `Keyboard.current`／`Gamepad.current` 寫法；需要輸入綁定、觸控或重新映射時可使用 Input Actions 等新版功能。
 - UI 使用 uGUI + TextMeshPro（Screen Space Overlay）。
