@@ -57,7 +57,6 @@ public static class MainMenuBuilder
 
     const string Dir = "Assets/UI/MainMenu";
     const string BackgroundPath = Dir + "/homePage.jpg";
-    const string GradientPath = Dir + "/MenuGradient.png";
     const string ScenePath = "Assets/Scenes/MainMenu.unity";
     const string PausePrefabPath = "Assets/Resources/PauseMenu.prefab";
     const string FontFile = "Assets/Fonts/NotoSansTC-Bold-UI.otf";
@@ -66,17 +65,11 @@ public static class MainMenuBuilder
 
     // ───────────────────────── style ─────────────────────────
 
-    static Color C(int hex, float a = 1f) => new(((hex >> 16) & 255) / 255f, ((hex >> 8) & 255) / 255f, (hex & 255) / 255f, a);
-
-    static readonly Color Red = C(0xC4523F);       // the red of the CCU letters in the photo
-    static readonly Color Green = C(0x1E3B2A);     // deep leaf green
-    static readonly Color GreenDark = C(0x13271B);
-    static readonly Color Ink = C(0x26332B);
-    static readonly Color Grey = C(0x5E6B63);
-    static readonly Color Paper = C(0xE8EFEA, 0.95f);
+    static readonly Color DashColor = UiKit.Fade(UiKit.Ink, 0.24f);
+    static readonly Color SliderTrackColor = Color.Lerp(UiKit.PaperShade, UiKit.Ink, 0.14f);
 
     static TMP_FontAsset font;
-    static Sprite rounded, knob, photo, gradient;
+    static Sprite photo;
 
     // ───────────────────────── entry ─────────────────────────
 
@@ -92,10 +85,7 @@ public static class MainMenuBuilder
         if (Application.isPlaying) throw new Exception("請先離開 Play 模式再執行（Play 模式中的修改都會消失）。");
 
         ImportBackground();
-        MakeGradient();
         LoadFont();
-        rounded = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
-        knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
 
         var previous = SceneManager.GetActiveScene();
         var scene = OpenMenuScene(out bool wasOpen);
@@ -163,33 +153,6 @@ public static class MainMenuBuilder
         photo = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundPath);
     }
 
-    // White haze over the sky in the upper right, behind the title; fades out to the left and downwards
-    // so the lawn and all three CCU letters stay clear.
-    static void MakeGradient()
-    {
-        const int n = 128;
-        var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
-        for (int y = 0; y < n; y++)
-        for (int x = 0; x < n; x++)
-        {
-            float a = 0.9f * Smooth(0f, 0.6f, x / (n - 1f)) * Smooth(0.3f, 0.75f, y / (n - 1f));
-            tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
-        }
-        File.WriteAllBytes(GradientPath, tex.EncodeToPNG());
-        UnityEngine.Object.DestroyImmediate(tex);
-        AssetDatabase.ImportAsset(GradientPath);
-        static float Smooth(float a, float b, float t) { t = Mathf.Clamp01((t - a) / (b - a)); return t * t * (3f - 2f * t); }
-        var ti = (TextureImporter)AssetImporter.GetAtPath(GradientPath);
-        ti.textureType = TextureImporterType.Sprite;
-        ti.spriteImportMode = SpriteImportMode.Single; // the project started from the 2D template, whose default is Multiple
-        ti.mipmapEnabled = false;
-        ti.wrapMode = TextureWrapMode.Clamp;
-        ti.alphaIsTransparency = true;
-        ti.textureCompression = TextureImporterCompression.Uncompressed;
-        ti.SaveAndReimport();
-        gradient = AssetDatabase.LoadAssetAtPath<Sprite>(GradientPath);
-    }
-
     // Filled with every character in the chars file, then switched to static so the build only carries those glyphs.
     static void LoadFont()
     {
@@ -246,46 +209,68 @@ public static class MainMenuBuilder
         fit.aspectRatio = photo.rect.width / photo.rect.height;
         bg.rectTransform.pivot = new Vector2(0.3f, 0.6f); // crop more from the right and the top, keeping the CCU letters
 
-        var fade = Img(canvas.transform, "Gradient", Color.white, gradient);
-        fade.raycastTarget = false;
-        Anchor(fade.rectTransform, new Vector2(0.4f, 0f), Vector2.one);
-
-        // the menu column on the right, over the bright sky
+        // right-side menu column (64 margin keeps the 480 title slip clear of the CCU letters)
         var column = Rect("Menu", canvas.transform);
         column.anchorMin = new Vector2(1f, 0f);
         column.anchorMax = new Vector2(1f, 1f);
         column.pivot = new Vector2(1f, 0.5f);
-        column.sizeDelta = new Vector2(720f, -140f);
-        column.anchoredPosition = new Vector2(-80f, 0f);
+        column.sizeDelta = new Vector2(720f, 0f);
+        column.anchoredPosition = new Vector2(-64f, 0f);
 
-        // ── main page
-        var main = Page(column, "MainPage");
-        main.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleRight;
-        const TextAlignmentOptions right = TextAlignmentOptions.Right;
-        Txt(main, "Title", GameTitle, 116, Green, right, spacing: 4);
-        Txt(main, "Subtitle", GameSubtitle, 26, Grey, right, spacing: 12);
-        Rule(main);
-        Space(main, 30);
-        var start = MakeButton(main, "開始遊戲", primary: true, width: 440);
-        var controls = MakeButton(main, "操作說明", width: 440);
-        var settings = MakeButton(main, "設定", width: 440);
+        // ── main page: delivery slip fed out of the top edge
+        var mainImg = Img(column, "MainPage", UiKit.Paper);
+        UiKit.Slice(mainImg, 6f);
+        mainImg.raycastTarget = false;
+        var main = mainImg.rectTransform;
+        main.anchorMin = main.anchorMax = main.pivot = new Vector2(1f, 1f);
+        main.sizeDelta = new Vector2(480f, 0f);
+        main.anchoredPosition = new Vector2(0f, 16f); // tucked above the top edge so it looks printer-fed
+        var mainLayout = VLayout(main.gameObject, 16f, new RectOffset(48, 48, 56, 36));
+        mainLayout.childAlignment = TextAnchor.UpperLeft;
+        mainLayout.childForceExpandWidth = true;
+        main.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        UiKit.TornEdge(main, UiKit.Paper);
+
+        // Two-line lockup derived from GameTitle, optically equal width (~366 px in 384 px content width).
+        var titleTop = Txt(main, "Title", GameTitle.Substring(0, 4), 88, UiKit.Ink, TextAlignmentOptions.Left, spacing: 6);
+        titleTop.textWrappingMode = TextWrappingModes.NoWrap;
+        titleTop.overflowMode = TextOverflowModes.Overflow;
+        Size(titleTop.gameObject, -1, 90);
+
+        var titleBig = Txt(main, "TitleBig", GameTitle.Substring(4), 172, UiKit.OrangeInk, TextAlignmentOptions.Left, spacing: 12);
+        titleBig.textWrappingMode = TextWrappingModes.NoWrap;
+        titleBig.overflowMode = TextOverflowModes.Overflow;
+        Size(titleBig.gameObject, -1, 166);
+
+        var subtitle = Txt(main, "Subtitle", GameSubtitle, 20, UiKit.InkSoft, TextAlignmentOptions.Left, spacing: 10);
+        subtitle.textWrappingMode = TextWrappingModes.NoWrap;
+        Size(subtitle.gameObject, -1, 32);
+
+        UiKit.DashLine(main, DashColor, "DashTop");
+
+        // Room for four buttons once TreasureCatalogue clones 操作說明 at runtime.
+        var start = MakeButton(main, "開始遊戲", primary: true, width: -1, height: 78);
+        var controls = MakeButton(main, "操作說明", width: -1, height: 72);
+        var settings = MakeButton(main, "設定", width: -1, height: 72);
         On(start, menu.ShowModes);
         On(controls, menu.ShowControls);
         On(settings, menu.ShowSettings);
 
+
         // ── mode select
         var modePage = CardPage(column, "ModePage");
         Header(modePage, null, ModeTitle);
-        var challenge = MakeButton(modePage, ChallengeLabel, width: -1);
-        var free = MakeButton(modePage, FreeLabel, width: -1);
+        var challenge = MakeButton(modePage, ChallengeLabel, primary: true, width: -1, height: 96, fontSize: 34);
+        var free = MakeButton(modePage, FreeLabel, width: -1, height: 96, fontSize: 34);
         Space(modePage, 6);
+        UiKit.DashLine(modePage, DashColor, "DashBottom");
         var modeBack = BackButton(modePage);
         On(challenge, menu.StartChallenge);
         On(free, menu.StartFree);
         On(modeBack, menu.ShowMain);
 
         // ── controls / settings
-        var controlsPage = CardPage(column, "ControlsPage");
+        var controlsPage = CardPage(column, "ControlsPage", spacing: 10f);
         var controlsBack = BuildControls(controlsPage, null);
         On(controlsBack, menu.ShowMain);
 
@@ -294,20 +279,44 @@ public static class MainMenuBuilder
         On(settingsBack, menu.ShowMain);
 
         // ── loading
-        var loading = CardPage(column, "LoadingPage");
-        var loadingEyebrow = Txt(loading, "Eyebrow", LoadingEyebrow, 26, Red, spacing: 6);
-        var loadingTitle = Txt(loading, "Level", LoadingTitle, 80, Green);
-        Rule(loading);
-        Space(loading, 10);
-        var row = HRow(loading, "Status", 40);
-        Flex(Txt(row, "Label", "載入中…", 26, Ink), 1);
-        var percent = Txt(row, "Percent", "0%", 26, Ink, TextAlignmentOptions.Right);
-        var bar = Img(loading, "Bar", C(0x000000, 0.10f), rounded, sliced: true);
-        Size(bar.gameObject, 560, 16);
-        var fill = Img(bar.transform, "Fill", Red, rounded);
-        Stretch(fill.rectTransform);
+        var loading = CardPage(column, "LoadingPage", spacing: 14f);
+        var loadingEyebrow = Txt(loading, "Eyebrow", LoadingEyebrow, 24, UiKit.OrangeInk, spacing: 6);
+        Size(loadingEyebrow.gameObject, -1, 30);
+        Flex(loadingEyebrow, 1);
+        var loadingTitle = Txt(loading, "Level", LoadingTitle, 84, UiKit.Ink);
+        Size(loadingTitle.gameObject, -1, 96);
+        Flex(loadingTitle, 1);
+        UiKit.DashLine(loading, DashColor);
+        Space(loading, 6);
+        var row = HRow(loading, "Status", 38);
+        Flex(Txt(row, "Label", "載入中…", 26, UiKit.InkSoft), 1);
+        var percent = Txt(row, "Percent", "0%", 28, UiKit.Ink, TextAlignmentOptions.Right);
+        Size(percent.gameObject, 110, -1);
+
+        // Road progress bar: Asphalt strip with white lane dashes, covered by the Orange fill as it loads.
+        var bar = Img(loading, "Bar", UiKit.Asphalt);
+        UiKit.Slice(bar, 4f);
+        bar.raycastTarget = false;
+        bar.gameObject.AddComponent<RectMask2D>();
+        Size(bar.gameObject, -1, 28);
+        Flex(bar.gameObject, 1);
+
+        var lane = UiKit.Picture(bar.transform, "LaneDash", UiKit.Dash, UiKit.Fade(UiKit.OnDark, 0.85f), Vector2.zero, Vector2.zero);
+        lane.type = Image.Type.Tiled;
+        lane.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+        lane.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+        lane.rectTransform.sizeDelta = new Vector2(-16f, 4f);
+
+        // Oversize vertically so RectMask2D crops to the flat middle band of UiKit.Panel (no stretched corners).
+        var fill = Img(bar.transform, "Fill", UiKit.Orange, UiKit.Panel);
+        fill.raycastTarget = false;
+        fill.rectTransform.anchorMin = Vector2.zero;
+        fill.rectTransform.anchorMax = Vector2.one;
+        fill.rectTransform.offsetMin = new Vector2(0f, -56f);
+        fill.rectTransform.offsetMax = new Vector2(0f, 56f);
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Horizontal;
+        fill.fillOrigin = (int)Image.OriginHorizontal.Left;
         fill.fillAmount = 0f;
 
         Set(menu, so =>
@@ -341,38 +350,41 @@ public static class MainMenuBuilder
 
         var overlay = Rect("Overlay", canvas.transform);
         Stretch(overlay);
-        var dim = Img(overlay, "Dim", C(0x0B140F, 0.6f));
+        var dim = Img(overlay, "Dim", UiKit.Scrim);
         Stretch(dim.rectTransform); // also blocks clicks on anything behind
 
-        var card = Img(overlay, "Card", C(0xFFFFFF, 0.97f), rounded, sliced: true);
-        card.pixelsPerUnitMultiplier = 0.4f; // larger corner radius
+        var card = Img(overlay, "Card", UiKit.Paper);
+        UiKit.Slice(card, 6f);
+        card.raycastTarget = false;
         var cardRt = card.rectTransform;
         cardRt.anchorMin = cardRt.anchorMax = cardRt.pivot = new Vector2(0.5f, 0.5f);
-        cardRt.sizeDelta = new Vector2(760f, 0f);
+        cardRt.sizeDelta = new Vector2(720f, 0f);
+        cardRt.anchoredPosition = new Vector2(0f, UiKit.ZigzagHeight * 0.5f);
         var cardLayout = VLayout(card.gameObject, 0, new RectOffset());
         cardLayout.childAlignment = TextAnchor.UpperCenter;
         cardLayout.childForceExpandWidth = true;
         card.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        UiKit.TornEdge(cardRt, UiKit.Paper);
 
         var body = Rect("Body", card.transform);
-        VLayout(body.gameObject, 16, new RectOffset(48, 48, 44, 44)).childForceExpandWidth = true;
+        VLayout(body.gameObject, 0, new RectOffset(48, 48, 44, 44)).childForceExpandWidth = true;
 
-        var pausePage = Page(body, "PausePage", fitParent: false);
+        var pausePage = Page(body, "PausePage", fitParent: false, spacing: 14f);
         Header(pausePage, null, "暫停中");
-        var resume = MakeButton(pausePage, "繼續騎車", primary: true, width: -1);
-        var controls = MakeButton(pausePage, "操作說明", width: -1);
-        var settings = MakeButton(pausePage, "設定", width: -1);
-        var title = MakeButton(pausePage, "回遊戲大廳", width: -1); // back to the title screen (was 退出 before 2026/12/13)
+        var resume = MakeButton(pausePage, "繼續騎車", primary: true, width: -1, height: 76);
+        var controls = MakeButton(pausePage, "操作說明", width: -1, height: 70);
+        var settings = MakeButton(pausePage, "設定", width: -1, height: 70);
+        var title = MakeButton(pausePage, "回遊戲大廳", width: -1, height: 70); // back to the title screen (was 退出 before 2026/12/13)
         On(resume, pause.Resume);
         On(controls, pause.ShowControls);
         On(settings, pause.ShowSettings);
         On(title, pause.BackToTitle);
 
-        var controlsPage = Page(body, "ControlsPage", fitParent: false);
+        var controlsPage = Page(body, "ControlsPage", fitParent: false, spacing: 10f);
         var controlsBack = BuildControls(controlsPage, null);
         On(controlsBack, pause.ShowPause);
 
-        var settingsPage = Page(body, "SettingsPage", fitParent: false);
+        var settingsPage = Page(body, "SettingsPage", fitParent: false, spacing: 16f);
         var (settingsFirst, settingsBack) = BuildSettings(settingsPage, null);
         On(settingsBack, pause.ShowPause);
 
@@ -402,19 +414,27 @@ public static class MainMenuBuilder
     {
         Header(page, eyebrow, "操作說明");
 
-        var head = HRow(page, "Head", 34);
-        Size(Txt(head, "Action", "動作", 22, Grey).gameObject, 190, -1);
-        Size(Txt(head, "Keys", "鍵盤＋滑鼠", 22, Grey).gameObject, 250, -1);
-        Size(Txt(head, "Pad", "手把", 22, Grey).gameObject, 150, -1);
+        var head = HRow(page, "Head", 32, padX: 12);
+        Size(Txt(head, "Action", "動作", 22, UiKit.InkSoft).gameObject, 176, -1);
+        Size(Txt(head, "Keys", "鍵盤＋滑鼠", 22, UiKit.InkSoft).gameObject, 248, -1);
+        Size(Txt(head, "Pad", "手把", 22, UiKit.InkSoft).gameObject, 144, -1);
 
-        foreach (var (action, keys, pad) in Controls)
+        for (int i = 0; i < Controls.Length; i++)
         {
-            var row = HRow(page, action, 50);
-            Size(Txt(row, "Action", action, 26, Ink).gameObject, 190, -1);
-            Chip(row, keys, 250);
-            Chip(row, pad, 150);
+            var (action, keys, pad) = Controls[i];
+            var row = HRow(page, action, 50, padX: 12);
+            if (i % 2 == 0)
+            {
+                var bg = row.gameObject.AddComponent<Image>();
+                UiKit.Slice(bg, 8f);
+                bg.color = UiKit.PaperShade;
+                bg.raycastTarget = false;
+            }
+            Size(Txt(row, "Action", action, 26, UiKit.Ink).gameObject, 176, -1);
+            Chip(row, keys, 248);
+            Chip(row, pad, 144);
         }
-        Space(page, 6);
+        Space(page, 8);
         return BackButton(page);
     }
 
@@ -422,15 +442,16 @@ public static class MainMenuBuilder
     {
         var box = Rect("Key", row);
         Size(box.gameObject, width, -1);
-        var chip = Img(box, "Chip", C(0x1E3B2A, 0.09f), rounded, sliced: true);
-        chip.pixelsPerUnitMultiplier = 0.5f;
+        bool empty = text == "—";
+        var chip = Img(box, "Chip", empty ? Color.clear : UiKit.Asphalt);
+        UiKit.Slice(chip, 8f);
         chip.raycastTarget = false;
         chip.rectTransform.anchorMin = new Vector2(0f, 0.5f);
         chip.rectTransform.anchorMax = new Vector2(0f, 0.5f);
         chip.rectTransform.pivot = new Vector2(0f, 0.5f);
-        var label = Txt(chip.transform, "Label", text, 22, Green, TextAlignmentOptions.Center);
+        var label = Txt(chip.transform, "Label", text, 22, empty ? UiKit.InkSoft : UiKit.OnDark, TextAlignmentOptions.Center);
         Stretch(label.rectTransform);
-        chip.rectTransform.sizeDelta = new Vector2(Mathf.Min(width - 16f, label.preferredWidth + 32f), 40f);
+        chip.rectTransform.sizeDelta = new Vector2(Mathf.Min(width - 8f, label.preferredWidth + 28f), 40f);
     }
 
     // Returns (first selectable, back button).
@@ -441,12 +462,13 @@ public static class MainMenuBuilder
         var volume = SliderRow(page, "主音量", out var volumeValue);
         var sensitivity = SliderRow(page, "滑鼠靈敏度", out var sensitivityValue);
 
-        var row = HRow(page, "全螢幕", 60);
-        Size(Txt(row, "Label", "全螢幕", 28, Ink).gameObject, 190, -1);
-        var full = MakeButton(row, "關閉", width: 200, height: 60);
+        var row = HRow(page, "全螢幕", 64);
+        Size(Txt(row, "Label", "全螢幕", 28, UiKit.Ink).gameObject, 190, -1);
+        var full = MakeButton(row, "關閉", width: 200, height: 62);
         var fullLabel = full.GetComponentInChildren<TMP_Text>();
 
-        Txt(page, "Note", "設定會自動儲存。網頁版切換全螢幕後可按 Esc 離開。", 20, Grey);
+        var note = Txt(page, "Note", "設定會自動儲存。網頁版切換全螢幕後可按 Esc 離開。", 20, UiKit.InkSoft);
+        Flex(note, 1);
         Space(page, 6);
         var back = BackButton(page);
 
@@ -465,34 +487,47 @@ public static class MainMenuBuilder
 
     static Slider SliderRow(RectTransform page, string label, out TMP_Text value)
     {
-        var row = HRow(page, label, 64);
-        Size(Txt(row, "Label", label, 28, Ink).gameObject, 190, -1);
+        var row = HRow(page, label, 68);
+        Size(Txt(row, "Label", label, 28, UiKit.Ink).gameObject, 190, -1);
 
-        var go = DefaultControls.CreateSlider(new DefaultControls.Resources { standard = rounded, background = rounded, knob = knob });
+        var go = DefaultControls.CreateSlider(new DefaultControls.Resources { standard = UiKit.Panel, background = UiKit.Panel, knob = UiKit.Disc });
         go.name = "Slider";
         go.transform.SetParent(row, false);
         SetLayer(go);
         Size(go, -1, 32);
         Flex(go, 1);
         var slider = go.GetComponent<Slider>();
-        // thin track and a round knob, both centred vertically whatever height the row gives the slider
+        // thin track and a round disc knob, both centred vertically whatever height the row gives the slider
         var track = (RectTransform)go.transform.Find("Background");
-        track.GetComponent<Image>().color = C(0x000000, 0.12f);
+        var trackImg = track.GetComponent<Image>();
+        UiKit.Slice(trackImg, 6f);
+        trackImg.color = SliderTrackColor;
         CenterBand(track, 12f);
+
         CenterBand((RectTransform)go.transform.Find("Fill Area"), 12f);
-        go.transform.Find("Fill Area/Fill").GetComponent<Image>().color = Red;
+        var fillImg = go.transform.Find("Fill Area/Fill").GetComponent<Image>();
+        UiKit.Slice(fillImg, 6f);
+        fillImg.color = UiKit.Orange;
+        fillImg.raycastTarget = false;
+
         // the Slider resets the handle's anchors every frame, so size the area it slides in instead
         CenterBand((RectTransform)go.transform.Find("Handle Slide Area"), 32f);
         var handle = (RectTransform)go.transform.Find("Handle Slide Area/Handle");
         handle.sizeDelta = new Vector2(32f, 0f);
-        handle.GetComponent<Image>().color = Green;
+        var handleImg = handle.GetComponent<Image>();
+        handleImg.sprite = UiKit.Disc;
+        handleImg.type = Image.Type.Simple;
+        handleImg.color = Color.white;
         var cb = slider.colors;
-        cb.highlightedColor = C(0xDDE8E0);
-        cb.selectedColor = C(0xDDE8E0);
-        cb.pressedColor = C(0xB9CDBF);
+        cb.normalColor = UiKit.Ink;
+        cb.highlightedColor = UiKit.Orange;
+        cb.selectedColor = UiKit.Orange;
+        cb.pressedColor = UiKit.OrangeInk;
+        cb.disabledColor = UiKit.Fade(UiKit.Ink, 0.38f);
+        cb.colorMultiplier = 1f;
         slider.colors = cb;
 
-        value = Txt(row, "Value", "100%", 26, Green, TextAlignmentOptions.Right);
+        value = Txt(row, "Value", "100%", 28, UiKit.Ink, TextAlignmentOptions.Right);
         Size(value.gameObject, 96, -1);
         return slider;
     }
@@ -506,13 +541,20 @@ public static class MainMenuBuilder
 
     static void Header(RectTransform page, string eyebrow, string title)
     {
-        if (eyebrow != null) Txt(page, "Eyebrow", eyebrow, 26, Red, spacing: 6);
-        Txt(page, "Title", title, 64, Green, spacing: 2);
-        Rule(page);
-        Space(page, 6);
+        if (eyebrow != null)
+        {
+            var eb = Txt(page, "Eyebrow", eyebrow, 24, UiKit.OrangeInk, spacing: 6);
+            Size(eb.gameObject, -1, 30);
+            Flex(eb, 1);
+        }
+        var t = Txt(page, "Title", title, 60, UiKit.Ink, spacing: 2);
+        Size(t.gameObject, -1, 68);
+        Flex(t, 1);
+        UiKit.DashLine(page, DashColor);
+        Space(page, 4);
     }
 
-    static Button BackButton(RectTransform page) => MakeButton(page, "← 返回", width: 220, height: 62);
+    static Button BackButton(RectTransform page) => MakeButton(page, "← 返回", width: 220, height: 64);
 
     // ───────────────────────── widgets ─────────────────────────
 
@@ -531,81 +573,46 @@ public static class MainMenuBuilder
         return canvas;
     }
 
-    static RectTransform Page(RectTransform parent, string name, bool fitParent = true)
+    static RectTransform Page(RectTransform parent, string name, bool fitParent = true, float spacing = 16f)
     {
         var rt = Rect(name, parent);
         if (fitParent) Stretch(rt);
-        var v = VLayout(rt.gameObject, 16, new RectOffset());
+        var v = VLayout(rt.gameObject, spacing, new RectOffset());
         v.childAlignment = fitParent ? TextAnchor.MiddleLeft : TextAnchor.UpperLeft;
         return rt;
     }
 
-    // White card for the sub pages, so they read over any part of the photo.
-    static RectTransform CardPage(RectTransform parent, string name)
+    // Delivery slip card for the sub pages, vertically centred in the right column.
+    static RectTransform CardPage(RectTransform parent, string name, float spacing = 16f)
     {
-        var img = Img(parent, name, C(0xFFFFFF, 0.94f), rounded, sliced: true);
-        img.pixelsPerUnitMultiplier = 0.4f;
+        var img = Img(parent, name, UiKit.Paper);
+        UiKit.Slice(img, 6f);
+        img.raycastTarget = false;
         var rt = img.rectTransform;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0.5f);
         rt.sizeDelta = new Vector2(720f, 0f);
-        var v = VLayout(img.gameObject, 16, new RectOffset(44, 44, 40, 44));
+        rt.anchoredPosition = new Vector2(0f, UiKit.ZigzagHeight * 0.5f);
+        var v = VLayout(img.gameObject, spacing, new RectOffset(48, 48, 44, 44));
         v.childAlignment = TextAnchor.UpperLeft;
         img.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        UiKit.TornEdge(rt, UiKit.Paper);
         return rt;
     }
 
-    static Button MakeButton(Transform parent, string text, bool primary = false, float width = 460, float height = 74, string sub = null)
+    static Button MakeButton(Transform parent, string text, bool primary = false, float width = 460, float height = 72, float fontSize = 30)
     {
-        var img = Img(parent, text, primary ? Red : Paper, rounded, sliced: true);
-        img.pixelsPerUnitMultiplier = 0.4f;
+        var img = Img(parent, text, Color.white);
         Size(img.gameObject, width, height);
         if (width < 0) Flex(img.gameObject, 1);
         var button = img.gameObject.AddComponent<Button>();
-        button.transition = Selectable.Transition.None;
-        button.targetGraphic = img;
-
-        var accent = Img(img.transform, "Accent", Red);
-        accent.raycastTarget = false;
-        var art = accent.rectTransform;
-        art.anchorMin = Vector2.zero;
-        art.anchorMax = new Vector2(0f, 1f);
-        art.pivot = new Vector2(0f, 0.5f);
-        art.sizeDelta = new Vector2(8f, -16f);
-        art.anchoredPosition = new Vector2(0f, 0f);
-        art.localScale = new Vector3(0f, 1f, 1f);
 
         var content = Rect("Content", img.transform);
-        Stretch(content, 30, 0, 20, 0);
-        var labels = new System.Collections.Generic.List<TMP_Text>();
-        if (sub == null)
-        {
-            var label = Txt(content, "Label", text, 30, primary ? Color.white : Green, TextAlignmentOptions.Left, spacing: 2);
-            Stretch(label.rectTransform);
-            labels.Add(label);
-        }
-        else
-        {
-            var v = VLayout(content.gameObject, 2, new RectOffset());
-            v.childAlignment = TextAnchor.MiddleLeft;
-            labels.Add(Txt(content, "Label", text, 32, Green, spacing: 2));
-            labels.Add(Txt(content, "Sub", "<alpha=#B8>" + sub, 22, Green));
-        }
+        Stretch(content, 28, 0, 24, 0);
+        var label = Txt(content, "Label", text, fontSize, UiKit.Ink, TextAlignmentOptions.Left, spacing: 2);
+        Stretch(label.rectTransform);
 
-        var fx = img.gameObject.AddComponent<MenuButtonFx>();
-        Set(fx, so =>
-        {
-            so.FindProperty("background").objectReferenceValue = img;
-            var arr = so.FindProperty("labels");
-            arr.arraySize = labels.Count;
-            for (int i = 0; i < labels.Count; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = labels[i];
-            so.FindProperty("accent").objectReferenceValue = art;
-            so.FindProperty("slide").objectReferenceValue = content;
-            so.FindProperty("normalBackground").colorValue = primary ? Red : Paper;
-            so.FindProperty("hoverBackground").colorValue = Green;
-            so.FindProperty("pressedBackground").colorValue = GreenDark;
-            so.FindProperty("normalText").colorValue = primary ? Color.white : Green;
-            so.FindProperty("hoverText").colorValue = Color.white;
-        });
+        UiKit.Dress(button, img, primary ? UiKit.ButtonLook.Primary : UiKit.ButtonLook.Secondary,
+            new[] { label }, content);
         return button;
     }
 
@@ -626,20 +633,14 @@ public static class MainMenuBuilder
         return t;
     }
 
-    static void Rule(RectTransform page)
-    {
-        var rule = Img(page, "Rule", Red);
-        rule.raycastTarget = false;
-        Size(rule.gameObject, 96, 7);
-    }
-
-    static RectTransform HRow(RectTransform parent, string name, float height)
+    static RectTransform HRow(RectTransform parent, string name, float height, int padX = 0)
     {
         var rt = Rect(name, parent);
         Size(rt.gameObject, -1, height);
         Flex(rt.gameObject, 1);
         var h = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
         h.spacing = 16;
+        if (padX > 0) h.padding = new RectOffset(padX, padX, 0, 0);
         h.childAlignment = TextAnchor.MiddleLeft;
         h.childControlWidth = h.childControlHeight = true;
         h.childForceExpandWidth = false;
@@ -696,13 +697,6 @@ public static class MainMenuBuilder
         rt.anchorMax = Vector2.one;
         rt.offsetMin = new Vector2(left, bottom);
         rt.offsetMax = new Vector2(-right, -top);
-    }
-
-    static void Anchor(RectTransform rt, Vector2 min, Vector2 max)
-    {
-        rt.anchorMin = min;
-        rt.anchorMax = max;
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
     }
 
     static void SetLayer(GameObject go)

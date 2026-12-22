@@ -8,7 +8,7 @@
 - 主要場景（整張地圖只有這一個）：`Assets/Scenes/FirstPerson_CCU_Gate.unity`，包含十字路口與中正大學校門
 - 首頁場景：`Assets/Scenes/MainMenu.unity`（建置清單第一個，遊戲從這裡開始）：開始遊戲先進「選擇模式」頁（2026/12/13 小組決定分成兩種模式）：**闖關模式**連續進行三關外送、沒有選關；**自由模式**沒有任務和時間限制，自由騎遍整張地圖（細節見[關卡與寶物](gameplay.md#遊戲模式)）。選好後呼叫 `GameProgress.NewGame()`（清空寶物、重設 10 份餐點）、記下模式（`GameMode`），再載入主場景；載入畫面標題依模式顯示「出發送餐！／第 1 關」或「自由騎乘／自由模式」。騎乘途中可從暫停選單「回遊戲大廳」重新選擇模式。闖關成功或失敗後也能直接選「隨便逛逛」。首頁只留標題、英文副標與按鈕，選擇模式頁的兩個按鈕不加說明文字（2026/12/13 依使用者要求刪除）。另有操作說明、設定（主音量、滑鼠靈敏度、全螢幕，用 PlayerPrefs 儲存）
   - 由 `Assets/Editor/MainMenuBuilder.cs`（選單 Tools → 首頁 → 建立首頁與暫停選單）產生首頁場景和暫停選單 Prefab；重新執行會蓋掉手動修改，標題、載入畫面文字、操作說明等都改在腳本最上面
-  - 背景是 `Reference/homePage.jpg`（複製到 `Assets/UI/MainMenu/`）：這是首頁背景，不受「店家不貼照片」規則限制。版面刻意避開照片裡的 CCU 字母：白色漸層只蓋右上角天空，按鈕在 U 右邊的草地上
+  - 背景是 `Reference/homePage.jpg`（複製到 `Assets/UI/MainMenu/`）：這是首頁背景，不受「店家不貼照片」規則限制。2026/12/22 起標題與按鈕印在右側一張外送單據上（見[介面設計](ui-design.md)）。首頁單據在 16:9 與 19.5:9 不遮住 CCU 字母；4:3 畫面較窄，會蓋到 U 的一部分
   - 照片以 `AspectRatioFitter`（Envelope Parent）填滿畫面；`MainMenu.FitPhoto` 依實際畫面比例調整 Photo 的 pivot.y（上限 0.6），使下方最多裁掉照片高度 6%，避免手機橫向瀏覽器（約 2.8:1）切掉 CCU 字母底部。
   - 暫停選單 `Assets/Resources/PauseMenu.prefab`：**不用放進場景**，載入任何沒有 `MainMenu` 的場景時自動產生（`PauseMenu.cs`）。暫停時 `Time.timeScale = 0`、`AudioListener.pause = true`，`PauseMenu.IsPaused` 為 true 時機車／走路控制不讀輸入；新的操控腳本也要檢查 `PauseMenu.IsPaused`，滑鼠靈敏度要乘上 `GameSettings.MouseSensitivity`
   - 網頁版瀏覽器會自己吃掉 Esc 來放開滑鼠，所以騎車中「滑鼠鎖定被解除」或「視窗失去焦點」也會打開暫停選單

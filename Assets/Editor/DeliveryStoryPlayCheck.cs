@@ -259,7 +259,7 @@ static partial class DeliveryStoryPlayCheck
             Call(story,"PutBike",stop+Vector3.up*.05f,Quaternion.LookRotation(Vector3.right));
             Call(story,"UpdateCafeStop");
             hint = Read<TMP_Text>(story,"walkHint");
-            Check(hint && hint.gameObject.activeInHierarchy && hint.text == MobileControlHints.Pick("按 E 下車","點選互動下車") && run.Phase == DeliveryPhase.PickupRide,
+            Check(hint && hint.gameObject.activeInHierarchy && hint.text == MobileControlHints.Pick("按 E 下車","點選下車") && run.Phase == DeliveryPhase.PickupRide,
                 "Stopping in front of a咖 shows the dismount prompt");
             Call(story,"Dismount");
             Check(run.Phase == DeliveryPhase.PickupWalk && Time.timeScale == 1 && Read<Camera>(story,"walkCamera").enabled,

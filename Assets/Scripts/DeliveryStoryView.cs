@@ -18,13 +18,15 @@ public sealed class DeliveryStoryView : MonoBehaviour
     // the scooter); every other line keeps 下一句.
     public const string StartActionLabel = "開始";
     const string SkipDialogue = "跳過";
-    public static readonly Color Paper = new(.97f,.95f,.89f);
-    public static readonly Color Ink = new(.08f,.15f,.14f);
-    public static readonly Color Accent = new(.65f,.23f,.16f);
-    public static readonly Color Gold = new(1f,.75f,.35f);
+    public static readonly Color Paper = UiKit.Paper;
+    public static readonly Color Ink = UiKit.Ink;
+    public static readonly Color Accent = UiKit.Orange;
+    public static readonly Color Gold = UiKit.Yellow;
+    const float PanelBottomY = 172f, MobilePanelBottomY = 196f;
+    const float ButtonY = -84f;
     public RectTransform Root { get; private set; }
     public TMP_FontAsset Font { get; private set; }
-    RectTransform panel;
+    RectTransform panel, speakerTab, board;   // board: asphalt behind a line written in gold, unreadable on paper
     Image backdrop;
     TMP_Text speaker, message, subtitle;
     Image subtitleBacking;
@@ -35,6 +37,7 @@ public sealed class DeliveryStoryView : MonoBehaviour
     Action<int> choose;
     string seenKey;
     string finalAction;
+    string lastSpeaker;
     bool toGame;   // play follows this dialogue (its last line or skipTo starts it)
     int index, lastInputFrame;
     float reveal, subtitleLeft;
@@ -54,25 +57,56 @@ public sealed class DeliveryStoryView : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1600, 900);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-        subtitleBacking = Block(Root,"騎乘字幕底板",new(.5f,0),new(0,MobilePlatform.Active ? 310 : 195),new(740,86),new Color(.04f,.08f,.07f,.81f));
-        subtitle = Label(subtitleBacking.transform, "騎乘字幕", new(.5f,.5f), Vector2.zero, new(710,82), 28, Paper);
+        bool mobile = MobilePlatform.Active;
+        float subWidth = mobile ? 640f : 760f;
+        float subHeight = mobile ? 76f : 72f;
+        subtitleBacking = Block(Root, "騎乘字幕底板", new(.5f, 0), new(0, mobile ? 316f : 166f), new(subWidth, subHeight), UiKit.AsphaltPanel);
+        UiKit.Slice(subtitleBacking, 14f);
+        subtitle = Label(subtitleBacking.transform, "騎乘字幕", new(.5f, .5f), Vector2.zero, new(subWidth - 40f, subHeight - 10f), mobile ? 24 : 27, UiKit.OnDark);
         subtitle.alignment = TextAlignmentOptions.Center;
-        subtitle.outlineWidth = .25f;
         subtitleBacking.gameObject.SetActive(false);
-        backdrop = Block(Root,"章節黑幕",new(.5f,.5f),Vector2.zero,Vector2.zero,new Color(.025f,.036f,.032f));
+
+        backdrop = Block(Root, "章節黑幕", new(.5f, .5f), Vector2.zero, Vector2.zero, UiKit.Asphalt);
         backdrop.rectTransform.anchorMin = Vector2.zero;
         backdrop.rectTransform.anchorMax = Vector2.one;
         backdrop.gameObject.SetActive(false);
-        panel = Block(Root, "對話", new(.5f,0), new(0,179), new(1260,MobilePlatform.Active ? 344 : 306), Ink).rectTransform;
-        Block(panel, "Line", new(0,1), new(143,-61), new(218,3), Gold);
-        speaker = Label(panel, "說話者", new(.5f,.5f), new(0,115), new(1188,49), 31, Gold);
-        message = Label(panel, "台詞", new(.5f,.5f), new(0,MobilePlatform.Active ? 30 : 26), new(1188,128), 37, Paper);
-        next = MakeButton(panel, "下一句", new(483,-100), new(210,60), Next);
-        skip = MakeButton(panel, SkipDialogue, new(254,-100), new(210,60), Skip);
+
+        float panelHeight = mobile ? 340f : 276f;
+        var slip = Block(Root, "對話", new(.5f, 0), new(0, mobile ? MobilePanelBottomY : PanelBottomY), new(1240f, panelHeight), UiKit.Paper);
+        UiKit.Slice(slip, 6f);
+        panel = slip.rectTransform;
+        UiKit.TornEdge(panel, UiKit.Paper);
+
+        var tab = Block(panel, "說話者標籤", new(0, 1), new(36f, 0f), new(180f, 48f), UiKit.Asphalt);
+        UiKit.Slice(tab, 8f);
+        speakerTab = tab.rectTransform;
+        speakerTab.pivot = new Vector2(0f, .5f);
+        speaker = Label(speakerTab, "說話者", new(.5f, .5f), Vector2.zero, Vector2.zero, 26, UiKit.Yellow);
+        speaker.rectTransform.anchorMin = Vector2.zero;
+        speaker.rectTransform.anchorMax = Vector2.one;
+        speaker.rectTransform.offsetMin = new Vector2(22f, 0f);
+        speaker.rectTransform.offsetMax = new Vector2(-22f, 0f);
+        speaker.textWrappingMode = TextWrappingModes.NoWrap;
+
+        var boardImage = Block(panel, "金字底板", new(.5f, .5f), Vector2.zero, Vector2.zero, UiKit.Asphalt);
+        UiKit.Slice(boardImage, 8f);
+        board = boardImage.rectTransform;
+        board.pivot = new Vector2(0f, .5f);
+        board.gameObject.SetActive(false);
+        message = Label(panel, "台詞", new(.5f, .5f), new(0, mobile ? 70f : 40f), new(1144f, mobile ? 120f : 116f), 35, UiKit.Ink);
+        message.lineSpacing = 8f;
+
+        var dash = UiKit.DashLine(panel, UiKit.Fade(UiKit.InkSoft, .35f));
+        dash.rectTransform.anchorMin = dash.rectTransform.anchorMax = new Vector2(.5f, .5f);
+        dash.rectTransform.anchoredPosition = new Vector2(0, mobile ? -6f : -32f);
+        dash.rectTransform.sizeDelta = new Vector2(1144f, 4f);
+
+        next = MakeButton(panel, "下一句", new(462f, ButtonY), new(220f, 58f), Next);
+        skip = MakeButton(panel, SkipDialogue, new(237f, ButtonY), new(190f, 58f), Skip, secondary: true);
         choices = new[]
         {
-            MakeButton(panel, "", new(-300,-100), new(540,68), () => Pick(0)),
-            MakeButton(panel, "", new(300,-100), new(540,68), () => Pick(1))
+            MakeButton(panel, "", new(-292f, ButtonY), new(560f, 58f), () => Pick(0), secondary: true),
+            MakeButton(panel, "", new(292f, ButtonY), new(560f, 58f), () => Pick(1), secondary: true)
         };
         panel.gameObject.SetActive(false);
         MenuInput.EnsureEventSystem();
@@ -107,22 +141,47 @@ public sealed class DeliveryStoryView : MonoBehaviour
         return label;
     }
 
-    public Button MakeButton(Transform parent, string title, Vector2 pos, Vector2 size, Action select)
+    public Button MakeButton(Transform parent, string title, Vector2 pos, Vector2 size, Action select,
+        bool secondary = false, bool onDark = false)
     {
         if (MobilePlatform.Active)
         {
             size.y = 120;
-            if (parent == panel) pos.y = -105;
+            if (parent == panel) pos.y = ButtonY;
         }
-        var fill = Block(parent,title,new(.5f,.5f),pos,size,Accent);
-        fill.raycastTarget = true;
+        var fill = Block(parent, title, new(.5f, .5f), pos, size, Color.white);
         var button = fill.gameObject.AddComponent<Button>();
-        button.targetGraphic = fill;
         button.onClick.AddListener(() => { if (!PauseMenu.IsPaused) select(); });
-        var label = Label(fill.transform,"Label",new(.5f,.5f),Vector2.zero,size,MobilePlatform.Active ? 29 : 25,Paper);
+        var label = Label(fill.transform, "Label", new(.5f, .5f), Vector2.zero, size - new Vector2(24f, 8f),
+            MobilePlatform.Active ? 29 : 25, UiKit.Ink);
         label.text = title;
         label.alignment = TextAlignmentOptions.Center;
+        UiKit.Dress(button, fill, secondary ? UiKit.ButtonLook.Secondary : UiKit.ButtonLook.Primary,
+            new[] { label }, label.rectTransform, onDark);
         return button;
+    }
+
+    void SetSpeaker(string name)
+    {
+        bool hasName = !string.IsNullOrEmpty(name);
+        speakerTab.gameObject.SetActive(hasName);
+        if (name == lastSpeaker) return;
+        lastSpeaker = name;
+        speaker.text = name ?? "";
+        if (!hasName) return;
+        float width = Mathf.Clamp(speaker.GetPreferredValues(name).x + 48f, 112f, 1168f);
+        speakerTab.sizeDelta = new Vector2(width, 48f);
+    }
+
+    void ShowBoard(string text)
+    {
+        bool gold = text.StartsWith("<color=");
+        board.gameObject.SetActive(gold);
+        if (!gold) return;
+        var area = message.rectTransform;
+        float width = Mathf.Min(message.GetPreferredValues(text).x, area.sizeDelta.x);
+        board.anchoredPosition = new Vector2(area.anchoredPosition.x - area.sizeDelta.x / 2 - 20f, area.anchoredPosition.y);
+        board.sizeDelta = new Vector2(width + 40f, 72f);
     }
 
     // skipTo bypasses any intervening story, such as a dialogue choice. Otherwise skipping uses the normal completion.
@@ -150,14 +209,16 @@ public sealed class DeliveryStoryView : MonoBehaviour
         Say(key,new[] {line},done,button);
         skip.gameObject.SetActive(false);   // one line: its own button already does what skipping would
         backdrop.gameObject.SetActive(true);
-        panel.anchoredPosition = new Vector2(0,450);
+        panel.anchorMin = panel.anchorMax = new Vector2(.5f, .5f);
+        panel.anchoredPosition = Vector2.zero;
     }
 
     void Present()
     {
         var line = lines[index];
-        speaker.text = line.Speaker;
+        SetSpeaker(line.Speaker);
         message.text = line.Text;
+        ShowBoard(line.Text);
         next.GetComponentInChildren<TMP_Text>().text = index == lines.Length-1 && finalAction != null ? finalAction : "下一句";
         // Show 跳過 while story remains (or on seen ending dialogues). On the final line, 開始 continues into play.
         skip.gameObject.SetActive(toGame ? index < lines.Length-1 || skipped != null : PlayerPrefs.GetInt(seenKey) == 1);
@@ -173,8 +234,9 @@ public sealed class DeliveryStoryView : MonoBehaviour
     {
         Subtitle("",0);
         choose = done;
-        speaker.text = "主角";
+        SetSpeaker("主角");
         message.text = prompt;
+        ShowBoard(prompt);
         message.maxVisibleCharacters = int.MaxValue;
         panel.gameObject.SetActive(true);
         next.gameObject.SetActive(false);
@@ -229,7 +291,8 @@ public sealed class DeliveryStoryView : MonoBehaviour
         lines = null;
         complete = skipped = null;
         backdrop.gameObject.SetActive(false);
-        panel.anchoredPosition = new Vector2(0,179);
+        panel.anchorMin = panel.anchorMax = new Vector2(.5f, 0f);
+        panel.anchoredPosition = new Vector2(0, MobilePlatform.Active ? MobilePanelBottomY : PanelBottomY);
         panel.gameObject.SetActive(false);
     }
 

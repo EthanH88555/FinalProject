@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 using static DeliveryStoryView;
 
 public sealed partial class DeliveryStory
@@ -113,10 +114,16 @@ public sealed partial class DeliveryStory
     {
         DeliveryMusic.SetEndingCue(DeliveryMusic.EndingCue.Silence);
         SetEndingBeat(EndingBeat.FakeFight);
-        fakeFightTitle = view.Block(view.Root,"最終對決",new(.5f,.9f),Vector2.zero,new(1160,94),
-            new Color(.11f,.064f,.105f,.96f)).rectTransform;
-        view.Block(fakeFightTitle,"下緣",new(.5f,0),new(0,2),new(1160,4),Gold);
-        var intro = view.Label(fakeFightTitle,"對手名稱",Center,Vector2.zero,new(1120,84),43,Paper);
+        var band = view.Block(view.Root, "最終對決", new(.5f, .15f), Vector2.zero, new(1160, 108), UiKit.Asphalt);
+        UiKit.Slice(band, 14f);
+        fakeFightTitle = band.rectTransform;
+        var hazard = UiKit.Picture(fakeFightTitle, "下緣", UiKit.Hazard, UiKit.Red, Vector2.zero, Vector2.zero);
+        hazard.type = Image.Type.Tiled;
+        hazard.rectTransform.anchorMin = new Vector2(0f, 0f);
+        hazard.rectTransform.anchorMax = new Vector2(1f, 0f);
+        hazard.rectTransform.pivot = new Vector2(.5f, 0f);
+        hazard.rectTransform.sizeDelta = new Vector2(-24f, 14f);
+        var intro = view.Label(fakeFightTitle, "對手名稱", Center, new(0, 7), new(1100, 78), 44, UiKit.Yellow);
         intro.alignment = TMPro.TextAlignmentOptions.Center;
         intro.text = DeliveryFinalQuiz.Title;
         PlayEndingSound("BossAudio/Delivery1",.34f);

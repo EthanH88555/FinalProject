@@ -147,7 +147,7 @@ static partial class DeliveryStoryPlayCheck
             var prompt = Read<TMPro.TMP_Text>(hud,"finishDistance");
             Check(!prompt.text.Contains("下車"),"Top-left HUD does not repeat the dismount prompt at the side door");
             var hint = Read<TMPro.TMP_Text>(story,"walkHint");
-            Check(hint && hint.gameObject.activeInHierarchy && hint.text == MobileControlHints.Pick("按 E 下車","點選互動下車"),
+            Check(hint && hint.gameObject.activeInHierarchy && hint.text == MobileControlHints.Pick("按 E 下車","點選下車"),
                 "Stopping in the loading box shows the bottom dismount prompt matching a咖");
             ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(Work+"csie-parking.png"));
             step = 39;

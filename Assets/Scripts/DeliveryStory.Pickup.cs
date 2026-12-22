@@ -14,8 +14,10 @@ public sealed partial class DeliveryStory
     internal bool HasFood => hasFood;
     RectTransform pickupPanel, course, token;
     TMP_Text pickupStatus, walkHint;
+    Image walkHintBacking;
     Button pickupConfirm;
     TMP_Text[] ballLabels;
+    string lastWalkHint;
     float tokenX, tokenY, attemptTime;
     int failedAttempts;
     int pickupActionFrame;
@@ -52,18 +54,40 @@ public sealed partial class DeliveryStory
 
     void ShowPickupHint(string message)
     {
+        bool mobile = MobilePlatform.Active;
+        float maxWidth = mobile ? 740f : 980f;
+        float height = mobile ? 68f : 58f;
         if (!walkHint)
         {
-            walkHint = view.Label(view.Root,"取餐指示",new(.5f,0),new(0,MobilePlatform.Active ? 215 : 135),new(MobilePlatform.Active ? 900 : 1200,75),28,Paper);
+            float y = mobile ? 224f : 74f;
+            walkHintBacking = view.Block(view.Root, "取餐指示底板", new(.5f, 0), new(0, y), new(320f, height), UiKit.AsphaltPanel);
+            UiKit.Slice(walkHintBacking, 14f);
+            walkHint = view.Label(view.Root, "取餐指示", new(.5f, 0), new(0, y), new(280f, height - 8f), mobile ? 24 : 25, UiKit.OnDark);
             walkHint.alignment = TextAlignmentOptions.Center;
-            walkHint.outlineWidth = .25f;
+            // Keep the hint behind dialogue and chapter cards.
+            var sub = view.Root.Find("騎乘字幕底板");
+            if (sub)
+            {
+                int after = sub.GetSiblingIndex() + 1;
+                walkHintBacking.transform.SetSiblingIndex(after);
+                walkHint.transform.SetSiblingIndex(after + 1);
+            }
         }
-        if (walkHint.text != message) walkHint.text = message;
+        if (lastWalkHint != message)
+        {
+            lastWalkHint = message;
+            walkHint.text = message;
+            float width = Mathf.Clamp(walkHint.GetPreferredValues(message).x + 56f, 200f, maxWidth);
+            walkHintBacking.rectTransform.sizeDelta = new Vector2(width, height);
+            walkHint.rectTransform.sizeDelta = new Vector2(width - 40f, height - 8f);
+        }
+        if (!walkHintBacking.gameObject.activeSelf) walkHintBacking.gameObject.SetActive(true);
         if (!walkHint.gameObject.activeSelf) walkHint.gameObject.SetActive(true);
     }
 
     void HidePickupHint()
     {
+        if (walkHintBacking && walkHintBacking.gameObject.activeSelf) walkHintBacking.gameObject.SetActive(false);
         if (walkHint && walkHint.gameObject.activeSelf) walkHint.gameObject.SetActive(false);
     }
 
@@ -71,7 +95,7 @@ public sealed partial class DeliveryStory
     void CounterDialogue()
     {
         clerkGreeting = .62f;
-        walkHint.gameObject.SetActive(false);
+        HidePickupHint();
         run.SetStoryPhase(DeliveryPhase.Story);
         view.Say("Counter",new Line[]
         {
@@ -88,30 +112,54 @@ public sealed partial class DeliveryStory
     void OpenPickupCourse()
     {
         run.SetStoryPhase(DeliveryPhase.PickupGame);
-        pickupPanel = view.Block(view.Root,"取餐挑戰",Center,MobilePlatform.Active ? new Vector2(100,0) : Vector2.zero,new(1220,550),Ink).rectTransform;
-        if (MobilePlatform.Active) pickupPanel.localScale = Vector3.one * .78f;
-        var title = view.Label(pickupPanel,"標題",Center,new(0,220),new(1080,58),44,Gold);
+        bool mobile = MobilePlatform.Active;
+        var panelBg = view.Block(view.Root, "取餐挑戰", Center, mobile ? new Vector2(100, 0) : Vector2.zero,
+            new(1220, mobile ? 584 : 560), UiKit.AsphaltPanel);
+        UiKit.Slice(panelBg, 14f);
+        pickupPanel = panelBg.rectTransform;
+        if (mobile) pickupPanel.localScale = Vector3.one * .78f;
+
+        var title = view.Label(pickupPanel, "標題", Center, new(0, mobile ? 236 : 224), new(1080, 56), 42, UiKit.Yellow);
         title.text = "確認取餐";
-        pickupStatus = view.Label(pickupPanel,"操作",Center,new(0,151),new(1080,60),30,Paper);
-        course = view.Block(pickupPanel,"餐點通道",Center,new(0,-12),new(1080,252),new Color(.16f,.25f,.22f)).rectTransform;
+        pickupStatus = view.Label(pickupPanel, "操作", Center, new(0, mobile ? 174 : 162), new(1080, 48), 26, UiKit.OnDark);
+
+        var courseBg = view.Block(pickupPanel, "餐點通道", Center, new(0, mobile ? 4 : -12), new(1080, 252), UiKit.AsphaltRaised);
+        UiKit.Slice(courseBg, 8f);
+        course = courseBg.rectTransform;
+        var lane = UiKit.Picture(course, "LaneDash", UiKit.Dash, UiKit.Fade(UiKit.OnDark, .22f), Vector2.zero, new Vector2(1040, 4));
+        lane.type = Image.Type.Tiled;
+        view.Block(course, "FinishLine", Center, new(FinishX - 540, 0), new(4, 236), UiKit.Fade(UiKit.Yellow, .55f));
+
         for (int i = 0; i < Gates.Length; i++)
         {
             float top = CourseHalfHeight - (Gaps[i] + GapHalfHeight);
             float bottom = Gaps[i] - GapHalfHeight + CourseHalfHeight;
-            view.Block(course,"上障礙",Center,new(Gates[i]-540,CourseHalfHeight-top/2),new(26,top),Accent);
-            view.Block(course,"下障礙",Center,new(Gates[i]-540,-CourseHalfHeight+bottom/2),new(26,bottom),Accent);
+            AddHazardGate(course, "上障礙", new(Gates[i] - 540, CourseHalfHeight - top / 2), new(26, top));
+            AddHazardGate(course, "下障礙", new(Gates[i] - 540, -CourseHalfHeight + bottom / 2), new(26, bottom));
         }
         ballLabels = new TMP_Text[3];
         for (int i = 0; i < ballLabels.Length; i++)
         {
-            var ball = view.Label(course,"移動球",Center,Vector2.zero,new(40,40),36,Gold);
+            var ball = view.Label(course, "移動球", Center, Vector2.zero, new(40, 40), 36, UiKit.RedOnDark);
             ball.text = "●";
             ball.alignment = TextAlignmentOptions.Center;
             ballLabels[i] = ball;
         }
-        token = view.Block(course,"餐點",Center,Vector2.zero,new(22,22),Paper).rectTransform;
-        pickupConfirm = view.MakeButton(pickupPanel,"領取餐點",new(390,-203),new(270,64),ConfirmPickup);
+        var tokenImage = view.Block(course, "餐點", Center, Vector2.zero, new(26, 26), UiKit.Orange);
+        tokenImage.sprite = UiKit.IconMeal;
+        token = tokenImage.rectTransform;
+        pickupConfirm = view.MakeButton(pickupPanel, "領取餐點", new(405, -208), new(270, 62), ConfirmPickup,
+            secondary: false, onDark: true);
         ResetPickupAttempt();
+    }
+
+    void AddHazardGate(Transform parent, string name, Vector2 pos, Vector2 size)
+    {
+        var gate = view.Block(parent, name, Center, pos, size, UiKit.Ink);
+        var stripe = UiKit.Picture(gate.transform, "Hazard", UiKit.Hazard, UiKit.Yellow, Vector2.zero, Vector2.zero);
+        stripe.type = Image.Type.Tiled;
+        stripe.rectTransform.anchorMin = Vector2.zero;
+        stripe.rectTransform.anchorMax = Vector2.one;
     }
 
     void ResetPickupAttempt()
@@ -158,8 +206,7 @@ public sealed partial class DeliveryStory
         view.Say("PickedUp",new Line[] {new("店員","拿好，小心不要翻喔"),new("主角","0.0")}, () =>
         {
             pickupActionFrame = Time.frameCount;
-            walkHint.text = MobileControlHints.Pick("餐點已取，回到機車旁按 E / A 上車", "餐點已取，回到機車旁點選上車");
-            walkHint.gameObject.SetActive(true);
+            ShowPickupHint(MobileControlHints.Pick("餐點已取，回到機車旁按 E / A 上車", "餐點已取，回到機車旁點選上車"));
             run.SetStoryPhase(DeliveryPhase.PickupWalk);
         }, StartActionLabel);
     }
@@ -168,6 +215,10 @@ public sealed partial class DeliveryStory
     {
         StopParking();
         if (pickupPanel) { pickupPanel.gameObject.SetActive(false); Destroy(pickupPanel.gameObject); }
+        if (walkHintBacking) { walkHintBacking.gameObject.SetActive(false); Destroy(walkHintBacking.gameObject); }
         if (walkHint) { walkHint.gameObject.SetActive(false); Destroy(walkHint.gameObject); }
+        walkHintBacking = null;
+        walkHint = null;
+        lastWalkHint = null;
     }
 }

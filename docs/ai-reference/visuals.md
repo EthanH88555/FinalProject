@@ -16,4 +16,8 @@
   - `Assets/Settings/UniversalRenderer.asset` 原本 `Post Process Data` 是空的（2D 範本留下的），所以之前後處理完全沒作用；工具會補上 URP 內建的
   - 場景：遠景薄霧（Lighting 視窗 → Environment → Fog，ExponentialSquared 0.0021）；`RiderCamera`（PlayerMotorcycle Prefab）與場景攝影機開啟 Post Processing
   - 調整：Project 點 `Assets/Settings/WorldVolumeProfile.asset` → Inspector 直接改（例如 Color Adjustments 的 Post Exposure 調亮暗）；工具會覆寫這些值，要固定下來就改 `LookBuilder.cs` 最上面的常數
+- **天空**（2026/12/22）：Tools → 畫面 → 重新產生天空（`Assets/Editor/SkyBuilder.cs`）。積雲與卷雲由 `Assets/Editor/SkyCloudBake.shader` 在 GPU 離線算一次，存成圓頂貼圖 `Assets/Sky/SkyClouds.png`（2048，WebGL 覆寫為 1024），遊戲中由 `Assets/Sky/Sky.shader` 每像素取樣一次，網頁與手機負擔很小
+  - 主場景只改 Lighting → Environment → Skybox Material。環境光沿用 Unity 內建預設光照資料，換天空前後數值相同；不要按 Generate Lighting，否則整體亮度會變
+  - 地平線顏色 `Horizon` 要和遠景霧同色（`LookBuilder.FogColour`），遠處建築才會自然融進天空
+  - 調整：Project 點 `Assets/Sky/Sky.mat` → Inspector 改顏色、`Cumulus`／`Cirrus` 雲量濃淡、`Drift` 飄動速度（重新產生會保留）。雲的多寡與排列改 `SkyBuilder.cs` 的 `Coverage`、`Seed` 再執行選單；太陽方向改變時也要重新執行
 - 網頁版注意：這些都是一般的 URP 功能，WebGL 可以用（Bloom 從 2026/12/09 起強度為 0，見 [WebGL 優化紀錄](webgl-optimization.md#早期網頁版問題)）。網頁版畫質要改 `UniversalRP_Web.asset`，不要改桌機用的 `UniversalRP.asset`；手機另由 `GameSettings.ApplyMobileQuality` 在執行期降級。樹的數量：2026/12/8 Play 模式全地圖 572 棵、編輯器裡約 3 ms／幀；2026/12/20 盤點時 `Tree.prefab` 948 棵、校園植樹 699 棵

@@ -10,9 +10,7 @@ using UnityEngine.UI;
 public sealed class TreasureCatalogue : MonoBehaviour
 {
     const int PerPage = 4;
-    static readonly Color Green = new Color32(30, 59, 42, 255);
-    static readonly Color Paper = new Color32(248, 247, 240, 255);
-    static readonly Color Muted = new Color32(94, 107, 99, 255);
+    static readonly Color DashColor = UiKit.Fade(UiKit.Ink, 0.24f);
     readonly GameObject[] rows = new GameObject[PerPage];
     readonly TMP_Text[] names = new TMP_Text[PerPage], descriptions = new TMP_Text[PerPage], levels = new TMP_Text[PerPage];
     TreasureData[] entries;
@@ -21,7 +19,6 @@ public sealed class TreasureCatalogue : MonoBehaviour
     TMP_SpriteAsset emoji;
     TMP_Text count, pageNumber;
     Button previous, next;
-    Sprite rounded;
 
     public int TotalCount => entries.Length;
     public int PageCount => Mathf.Max(1, (TotalCount + PerPage - 1) / PerPage);
@@ -35,49 +32,88 @@ public sealed class TreasureCatalogue : MonoBehaviour
         root.anchorMin = Vector2.zero;
         root.anchorMax = Vector2.one;
         var catalogue = root.gameObject.AddComponent<TreasureCatalogue>();
-        catalogue.Build(menuPage, close);
+        catalogue.Build(close);
         catalogue.AddMenuEntry(menuPage, open);
         root.gameObject.SetActive(false);
         return catalogue;
     }
 
-    void Build(GameObject menuPage, UnityAction close)
+    void Build(UnityAction close)
     {
         var database = TreasureDatabase.Load();
         entries = database ? database.treasures.Where(t => t).Distinct().OrderBy(t => t.level).ToArray() : Array.Empty<TreasureData>();
         font = TMP_FontAsset.CreateFontAsset(Resources.Load<Font>("DeliveryTC"), 54, 6,
             UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 2048, 2048);
         emoji = Resources.Load<TMP_SpriteAsset>("DeliveryEmoji");
-        var template = menuPage.GetComponentInChildren<Button>(true);
-        rounded = template ? template.GetComponent<Image>().sprite : null;
+
+        bool mobile = MobilePlatform.Active;
+        float cardWidth = 1200f;
+        float padX = 48f;
+        float innerWidth = cardWidth - 2f * padX; // 1104
+        float topPad = mobile ? 24f : 36f;
+        float headerHeight = mobile ? 54f : 60f;
+        float dashTopY = -(topPad + headerHeight + 10f);
+        float rowsStartY = dashTopY - (mobile ? 16f : 20f);
+        float rowHeight = 136f;
+        float rowGap = mobile ? 10f : 12f;
+        float dashBottomY = rowsStartY - PerPage * rowHeight - (PerPage - 1) * rowGap - (mobile ? 14f : 16f);
+        float footerY = dashBottomY - (mobile ? 18f : 22f);
+        float buttonHeight = mobile ? 124f : 64f;
+        float bottomPad = mobile ? 28f : 36f;
+        float cardHeight = -footerY + buttonHeight + bottomPad;
 
         var dim = gameObject.AddComponent<Image>();
-        dim.color = new Color(0.03f, 0.07f, 0.05f, 0.88f);
-        var card = Rect(transform, "Card", Vector2.zero, new Vector2(1200, MobilePlatform.Active ? 944 : 880));
-        Panel(card, Paper);
-        Label(card, "Title", "道具一覽", new Vector2(44, -24), new Vector2(800, 80), 48, Green);
-        count = Label(card, "Count", $"全部 {TotalCount} 種道具", new Vector2(44, -103), new Vector2(1000, 45), 26, Muted);
+        dim.color = UiKit.Scrim;
+
+        // Shift up by half the torn-edge height so the slip reads visually centred.
+        var card = Rect(transform, "Card", new Vector2(0f, UiKit.ZigzagHeight * 0.5f), new Vector2(cardWidth, cardHeight));
+        Panel(card, UiKit.Paper, 6f, raycast: false);
+        UiKit.TornEdge(card, UiKit.Paper);
+
+        var title = Label(card, "Title", "道具一覽", new Vector2(padX, -topPad), new Vector2(560f, headerHeight), mobile ? 48 : 56, UiKit.Ink);
+        title.alignment = TextAlignmentOptions.Left;
+        count = Label(card, "Count", $"全部 {TotalCount} 種道具", new Vector2(cardWidth - padX - 500f, -topPad), new Vector2(500f, headerHeight), 24, UiKit.InkSoft);
+        count.alignment = TextAlignmentOptions.Right;
+
+        PlaceDash(card, "DashTop", padX, dashTopY, innerWidth);
 
         for (int i = 0; i < PerPage; i++)
         {
-            var row = Rect(card, "TreasureRow", new Vector2(44, -155 - i * 154), new Vector2(1112, 148), true);
-            Panel(row, Color.white);
+            var row = Rect(card, "TreasureRow", new Vector2(padX, rowsStartY - i * (rowHeight + rowGap)), new Vector2(innerWidth, rowHeight), true);
+            Panel(row, UiKit.PaperShade, 10f, raycast: false);
             rows[i] = row.gameObject;
-            levels[i] = Label(row, "Level", "", new Vector2(24, -16), new Vector2(130, 45), 26, Muted);
-            names[i] = Label(row, "Name", "", new Vector2(162, -8), new Vector2(920, 52), 33, Green);
-            descriptions[i] = Label(row, "Effect", "", new Vector2(162, -60), new Vector2(920, 84), 27, Green);
+
+            var iconBox = Rect(row, "IconBox", new Vector2(20f, -(rowHeight - 76f) * 0.5f), new Vector2(76f, 76f), true);
+            Panel(iconBox, UiKit.Asphalt, 8f, raycast: false);
+            UiKit.Picture(iconBox, "Icon", UiKit.IconGift, UiKit.Yellow, Vector2.zero, new Vector2(44f, 44f));
+
+            names[i] = Label(row, "Name", "", new Vector2(116f, -14f), new Vector2(780f, 38f), 30, UiKit.Ink);
+            names[i].alignment = TextAlignmentOptions.Left;
+            levels[i] = Label(row, "Level", "", new Vector2(innerWidth - 24f - 164f, -14f), new Vector2(164f, 38f), 24, UiKit.OrangeInk);
+            levels[i].alignment = TextAlignmentOptions.Right;
+            descriptions[i] = Label(row, "Effect", "", new Vector2(116f, -54f), new Vector2(innerWidth - 116f - 24f, 74f), 25, UiKit.InkSoft);
         }
-        BackButton = MakeButton(card, "返回", new Vector2(44, -788), new Vector2(216, 60), close);
-        previous = MakeButton(card, "上一頁", new Vector2(584, -788), new Vector2(176, 60), () => SetPage(Page - 1));
-        pageNumber = Label(card, "Page", "", new Vector2(780, MobilePlatform.Active ? -826 : -794), new Vector2(160, 48), 28, Green);
+
+        PlaceDash(card, "DashBottom", padX, dashBottomY, innerWidth);
+
+        float backWidth = mobile ? 240f : 220f;
+        float pagerWidth = mobile ? 200f : 180f;
+        float pageTextWidth = 180f;
+        float nextX = cardWidth - padX - pagerWidth;
+        float pageX = nextX - pageTextWidth;
+        float prevX = pageX - pagerWidth;
+
+        BackButton = MakeButton(card, "返回", new Vector2(padX, footerY), new Vector2(backWidth, buttonHeight), close);
+        previous = MakeButton(card, "上一頁", new Vector2(prevX, footerY), new Vector2(pagerWidth, buttonHeight), () => SetPage(Page - 1));
+        pageNumber = Label(card, "Page", "", new Vector2(pageX, footerY), new Vector2(pageTextWidth, buttonHeight), 28, UiKit.Ink);
         pageNumber.alignment = TextAlignmentOptions.Center;
-        next = MakeButton(card, "下一頁", new Vector2(960, -788), new Vector2(196, 60), () => SetPage(Page + 1));
+        next = MakeButton(card, "下一頁", new Vector2(nextX, footerY), new Vector2(pagerWidth, buttonHeight), () => SetPage(Page + 1));
         SetPage(0);
     }
 
     void AddMenuEntry(GameObject page, UnityAction open)
     {
-        // Clone the existing neutral controls button, retaining its sizing, layout and hover animation.
+        // Clone the existing neutral controls button, retaining its sizing, layout and MenuButtonFx wiring.
         var buttons = page.GetComponentsInChildren<Button>(true);
         var template = Array.Find(buttons, b => b.GetComponentInChildren<TMP_Text>(true)?.text == "操作說明");
         if (!template) template = buttons.FirstOrDefault();
@@ -138,30 +174,33 @@ public sealed class TreasureCatalogue : MonoBehaviour
         return label;
     }
 
-    Image Panel(RectTransform rt, Color color)
+    static Image Panel(RectTransform rt, Color color, float radius, bool raycast = true)
     {
         var image = rt.gameObject.AddComponent<Image>();
+        UiKit.Slice(image, radius);
         image.color = color;
-        image.sprite = rounded;
-        if (rounded) image.type = Image.Type.Sliced;
+        image.raycastTarget = raycast;
         return image;
+    }
+
+    static void PlaceDash(Transform parent, string name, float x, float y, float width)
+    {
+        var dash = UiKit.DashLine(parent, DashColor, name);
+        var rt = dash.rectTransform;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = new Vector2(x, y);
+        rt.sizeDelta = new Vector2(width, 4f);
     }
 
     Button MakeButton(Transform parent, string text, Vector2 position, Vector2 size, UnityAction action)
     {
-        if (MobilePlatform.Active) size.y = 124;
         var rt = Rect(parent, text, position, size, true);
-        var image = Panel(rt, new Color32(221, 232, 224, 255));
+        var image = rt.gameObject.AddComponent<Image>();
         var button = rt.gameObject.AddComponent<Button>();
-        button.targetGraphic = image;
-        var colors = button.colors;
-        colors.highlightedColor = new Color32(185, 205, 191, 255);
-        colors.selectedColor = colors.highlightedColor;
-        colors.disabledColor = new Color(1, 1, 1, .28f);
-        button.colors = colors;
         button.onClick.AddListener(action);
-        var label = Label(rt, "Label", text, Vector2.zero, size, 29, Green);
+        var label = Label(rt, "Label", text, Vector2.zero, size, MobilePlatform.Active ? 34 : 28, UiKit.Ink);
         label.alignment = TextAlignmentOptions.Center;
+        UiKit.Dress(button, image, UiKit.ButtonLook.Secondary, new[] { label }, label.rectTransform);
         return button;
     }
 

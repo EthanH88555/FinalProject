@@ -93,6 +93,13 @@ public static class MinimapBuilder
         catch (Exception e) { EditorUtility.DisplayDialog("小地圖", e.Message, "OK"); throw; }
     }
 
+    [MenuItem("Tools/小地圖/只重建小地圖外框")]
+    static void MenuHudOnly()
+    {
+        try { Debug.Log(BuildHudOnly()); }
+        catch (Exception e) { EditorUtility.DisplayDialog("小地圖", e.Message, "OK"); throw; }
+    }
+
     public static string Build()
     {
         if (Application.isPlaying) throw new Exception("請先離開 Play 模式再執行（Play 模式中的修改都會消失）。");
@@ -105,6 +112,17 @@ public static class MinimapBuilder
         AddToPrefab();
         AssetDatabase.SaveAssets();
         return $"小地圖：已產生 {MapPath}（{MapWidth}x{MapHeight}；{counts}）並加入 {PrefabPath}。";
+    }
+
+    public static string BuildHudOnly()
+    {
+        if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode)
+            throw new Exception("請先離開 Play 模式再執行（Play 模式中的修改都會消失）。");
+        Directory.CreateDirectory(Dir);
+        DrawArrow(ArrowPath, 256);
+        AddToPrefab();
+        AssetDatabase.SaveAssets();
+        return $"小地圖：已更新 {ArrowPath} 與 {PrefabPath} 的外框。";
     }
 
     public static string BakeMapOnly()
@@ -338,12 +356,12 @@ public static class MinimapBuilder
         ImportSprite(path, n, compressed: false);
     }
 
-    // navigation arrow pointing up: red fill, white outline
+    // navigation arrow pointing up: orange fill, white outline
     static void DrawArrow(string path, int n)
     {
         var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
         Vector2[] shape = { new(0.5f, 0.94f), new(0.86f, 0.1f), new(0.5f, 0.3f), new(0.14f, 0.1f) };
-        var red = new Color(0.77f, 0.32f, 0.25f);
+        var fillColor = UiKit.Orange;
         const int ss = 4;
         float outline = 0.07f;
         for (int y = 0; y < n; y++)
@@ -360,7 +378,7 @@ public static class MinimapBuilder
             }
             fill /= ss * ss;
             body /= ss * ss;
-            var col = Color.Lerp(Color.white, red, body > 0f ? fill / body : 0f);
+            var col = Color.Lerp(Color.white, fillColor, body > 0f ? fill / body : 0f);
             col.a = body;
             tex.SetPixel(x, y, col);
         }
@@ -443,8 +461,8 @@ public static class MinimapBuilder
             scaler.matchWidthOrHeight = 0.5f;
 
             // soft shadow behind the circle
-            var shadow = Img(go.transform, "Shadow", circle, new Color(0f, 0f, 0f, 0.28f));
-            Place(shadow.rectTransform, Diameter + 18f, FromCorner(Margin + Diameter * 0.5f, Margin + Diameter * 0.5f + 5f) + new Vector2(3f, 0f));
+            var shadow = Img(go.transform, "Shadow", circle, UiKit.Fade(UiKit.Asphalt, 0.20f));
+            Place(shadow.rectTransform, Diameter + 24f, FromCorner(Margin + Diameter * 0.5f, Margin + Diameter * 0.5f + 4f) + new Vector2(2f, 0f));
 
             // round window: everything inside is cut to the circle
             var window = Img(go.transform, "Window", circle, Color.white);
@@ -459,15 +477,15 @@ public static class MinimapBuilder
             var map = Img(rotator, "Map", mapSprite, Color.white);
             map.rectTransform.anchorMin = map.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
 
-            var ringImg = Img(go.transform, "Ring", ring, new Color(1f, 1f, 1f, 0.95f));
-            Place(ringImg.rectTransform, Diameter + 4f, window.rectTransform.anchoredPosition);
+            var ringImg = Img(go.transform, "Ring", ring, UiKit.Asphalt);
+            Place(ringImg.rectTransform, Diameter + 10f, window.rectTransform.anchoredPosition);
 
             var player = Img(window.transform, "Player", arrow, Color.white);
             player.rectTransform.anchorMin = player.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             player.rectTransform.sizeDelta = new Vector2(34f, 34f);
 
             // N marker riding on the ring
-            var north = Img(go.transform, "North", circle, new Color(0.77f, 0.32f, 0.25f));
+            var north = Img(go.transform, "North", circle, UiKit.Orange);
             north.rectTransform.anchorMin = north.rectTransform.anchorMax = new Vector2(0f, 1f);
             north.rectTransform.sizeDelta = new Vector2(34f, 34f);
             var holder = Rect("NorthAnchor", go.transform); // centre of the circle, so the marker can move around it
@@ -482,7 +500,7 @@ public static class MinimapBuilder
             n.font = font;
             n.text = "N";
             n.fontSize = 20;
-            n.color = Color.white;
+            n.color = UiKit.Ink;
             n.alignment = TextAlignmentOptions.Center;
             n.raycastTarget = false;
 

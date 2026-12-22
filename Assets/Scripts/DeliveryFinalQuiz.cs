@@ -35,8 +35,9 @@ public sealed class DeliveryFinalQuiz : MonoBehaviour
 
     const int BurstCount = 18;
     const float FeedbackSeconds = .85f;
-    static readonly Color CorrectColor = new(.12f, .56f, .34f);
-    static readonly Color WrongColor = new(.77f, .16f, .13f);
+    static readonly Color CorrectColor = UiKit.Green;
+    static readonly Color WrongColor = UiKit.Red;
+    static readonly Vector2 BurstOrigin = new(0, -304);
     DeliveryStoryView view;
     RectTransform root, card, failed, codeBox, feedback;
     TMP_Text progress, prompt, code, feedbackText, controls;
@@ -69,39 +70,72 @@ public sealed class DeliveryFinalQuiz : MonoBehaviour
         root.anchorMin = Vector2.zero;
         root.anchorMax = Vector2.one;
         var dim = root.gameObject.AddComponent<Image>();
-        dim.color = new Color(.02f, .04f, .04f, .82f);
-        card = view.Block(root, "Exam", new(.5f, .5f), Vector2.zero, new(1400, 820), Ink).rectTransform;
-        Text(card, "Title", Title, new(0, 350), new(1320, 80), 43, Gold);
-        progress = Text(card, "Progress", "", new(0, 288), new(1260, 48), 27, Gold);
-        prompt = Text(card, "Question", "", new(0, 220), new(1300, 80), 38, Paper);
-        codeBox = view.Block(card, "CodePanel", new(.5f, .5f), new(-300, -45), new(670, 420), Paper).rectTransform;
-        code = Text(codeBox, "C", "", new(0, 0), new(610, 370), 30, Ink);
+        dim.color = UiKit.Scrim;
+
+        var examImage = view.Block(root, "Exam", new(.5f, .5f), Vector2.zero, new(1400, 820), UiKit.Paper);
+        UiKit.Slice(examImage, 6f);
+        card = examImage.rectTransform;
+        UiKit.TornEdge(card, UiKit.Paper);
+
+        var title = Text(card, "Title", Title, new(-132, 344), new(1040, 64), 42, UiKit.Ink);
+        title.alignment = TextAlignmentOptions.MidlineLeft;
+        var chip = view.Block(card, "ProgressChip", new(.5f, .5f), new(MobilePlatform.Active ? 440 : 552, 344), new(200, 48), UiKit.Asphalt);   // clear of the touch pause button
+        UiKit.Slice(chip, 8f);
+        progress = Text(chip.transform, "Progress", "", Vector2.zero, new(184, 44), 24, UiKit.Yellow);
+
+        var dash = UiKit.DashLine(card, UiKit.Fade(UiKit.InkSoft, .35f));
+        dash.rectTransform.anchorMin = dash.rectTransform.anchorMax = new Vector2(.5f, .5f);
+        dash.rectTransform.anchoredPosition = new Vector2(0, 296);
+        dash.rectTransform.sizeDelta = new Vector2(1304, 4);
+
+        prompt = Text(card, "Question", "", new(0, 236), new(1304, 68), 36, UiKit.Ink);
+        var codePanel = view.Block(card, "CodePanel", new(.5f, .5f), new(-316, -24), new(672, 412), UiKit.Asphalt);
+        UiKit.Slice(codePanel, 14f);
+        codeBox = codePanel.rectTransform;
+        code = Text(codeBox, "C", "", Vector2.zero, new(608, 352), 28, UiKit.OnDark);
         code.richText = false; // C's < comparison must remain literal text.
         code.alignment = TextAlignmentOptions.TopLeft;
+        code.lineSpacing = 8f;
+
         for (int i = 0; i < answers.Length; i++)
         {
             int index = i;
-            answers[i] = Button(card, "", Vector2.zero, new(570, 96), () => Submit(index));
+            answers[i] = Button(card, "", Vector2.zero, new(570, 96), () => Submit(index), secondary: true);
             answers[i].name = "Answer" + i;
+            answers[i].GetComponentInChildren<TMP_Text>().alignment = TextAlignmentOptions.MidlineLeft;
         }
-        controls = Text(card, "Controls", "滑鼠點選／方向鍵選擇／Enter 確認／手把 A 確認", new(0, -366), new(1300, 52), 25, Paper);
+        controls = Text(card, "Controls", "滑鼠點選／方向鍵選擇／Enter 確認／手把 A 確認", new(0, -366), new(1304, 44), 22, UiKit.InkSoft);
 
-        failed = view.Block(root, "Fired", new(.5f, .5f), Vector2.zero, new(1200, 640), Ink).rectTransform;
-        Text(failed, "Title", "YOU ARE FIRED!", new(0, 145), new(1120, 130), 76, WrongColor);
-        Text(failed, "Reason", "收餐資格考未通過。", new(0, 10), new(1080, 85), 38, Paper);
-        retry = Button(failed, "重考", new(-255, -170), new(430, 96), Restart);
-        home = Button(failed, "回首頁", new(255, -170), new(430, 96), ReturnHome);
+        var failedImage = view.Block(root, "Fired", new(.5f, .5f), Vector2.zero, new(1120, 620), UiKit.Paper);
+        UiKit.Slice(failedImage, 6f);
+        failed = failedImage.rectTransform;
+        UiKit.TornEdge(failed, UiKit.Paper);
+        var hazard = UiKit.Picture(failed, "Hazard", UiKit.Hazard, UiKit.Red, Vector2.zero, Vector2.zero);
+        hazard.type = Image.Type.Tiled;
+        hazard.rectTransform.anchorMin = new Vector2(0f, 1f);
+        hazard.rectTransform.anchorMax = new Vector2(1f, 1f);
+        hazard.rectTransform.pivot = new Vector2(.5f, 1f);
+        hazard.rectTransform.sizeDelta = new Vector2(-12f, 24f);
+        Text(failed, "Title", "YOU ARE FIRED!", new(0, 142), new(1024, 112), 72, WrongColor);
+        var failedDash = UiKit.DashLine(failed, UiKit.Fade(UiKit.InkSoft, .35f));
+        failedDash.rectTransform.anchorMin = failedDash.rectTransform.anchorMax = new Vector2(.5f, .5f);
+        failedDash.rectTransform.anchoredPosition = new Vector2(0, 62);
+        failedDash.rectTransform.sizeDelta = new Vector2(960, 4);
+        Text(failed, "Reason", "收餐資格考未通過。", new(0, -8), new(1024, 72), 36, UiKit.Ink);
+        retry = Button(failed, "重考", new(-236, -172), new(420, 86), Restart, secondary: false);
+        home = Button(failed, "回首頁", new(236, -172), new(420, 86), ReturnHome, secondary: true);
 
         flash = view.Block(root, "AnswerFlash", new(.5f, .5f), Vector2.zero, Vector2.zero, Color.clear);
         flash.rectTransform.anchorMin = Vector2.zero;
         flash.rectTransform.anchorMax = Vector2.one;
-        feedbackFill = view.Block(root, "AnswerFeedback", new(.5f, .5f), new(0, -294), new(500, 118), CorrectColor);
+        feedbackFill = view.Block(root, "AnswerFeedback", new(.5f, .5f), BurstOrigin, new(460, 96), CorrectColor);
+        UiKit.Slice(feedbackFill, 14f);
         feedback = feedbackFill.rectTransform;
-        feedbackText = Text(feedback, "Result", "", new(35, 0), new(360, 112), 64, Paper);
-        markA = view.Block(feedback, "MarkA", new(.5f, .5f), Vector2.zero, new(30, 9), Paper).rectTransform;
-        markB = view.Block(feedback, "MarkB", new(.5f, .5f), Vector2.zero, new(64, 9), Paper).rectTransform;
+        feedbackText = Text(feedback, "Result", "", new(32, 0), new(320, 88), 54, UiKit.OnDark);
+        markA = view.Block(feedback, "MarkA", new(.5f, .5f), Vector2.zero, new(30, 9), UiKit.OnDark).rectTransform;
+        markB = view.Block(feedback, "MarkB", new(.5f, .5f), Vector2.zero, new(60, 9), UiKit.OnDark).rectTransform;
         for (int i = 0; i < shards.Length; i++)
-            shards[i] = view.Block(root, "AnswerSpark", new(.5f, .5f), new(0, -245), new(9, 17), Gold);
+            shards[i] = view.Block(root, "AnswerSpark", new(.5f, .5f), BurstOrigin, new(9, 17), UiKit.Yellow);
         sound = gameObject.AddComponent<AudioSource>();
         sound.playOnAwake = false;
         sound.spatialBlend = 0;
@@ -119,12 +153,12 @@ public sealed class DeliveryFinalQuiz : MonoBehaviour
         return label;
     }
 
-    Button Button(Transform parent, string title, Vector2 pos, Vector2 size, Action action)
+    Button Button(Transform parent, string title, Vector2 pos, Vector2 size, Action action, bool secondary = false)
     {
-        var button = view.MakeButton(parent, title, pos, size, action);
+        var button = view.MakeButton(parent, title, pos, size, action, secondary, onDark: false);
         var label = button.GetComponentInChildren<TMP_Text>();
-        label.fontSize = 32;
-        label.rectTransform.sizeDelta = size - new Vector2(34, 10);
+        label.fontSize = 30;
+        label.rectTransform.sizeDelta = ((RectTransform)button.transform).sizeDelta - new Vector2(48, 10);
         return button;
     }
 
@@ -147,7 +181,9 @@ public sealed class DeliveryFinalQuiz : MonoBehaviour
         bool hasCode = question.Code.Length > 0;
         progress.text = $"第 {CurrentQuestion + 1}／3 題";
         prompt.text = question.Prompt;
-        prompt.rectTransform.anchoredPosition = new Vector2(0, hasCode ? 220 : 155);
+        prompt.alignment = hasCode ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Center;
+        prompt.fontSize = hasCode ? 36 : 40;
+        prompt.rectTransform.anchoredPosition = new Vector2(0, hasCode ? 236 : 168);
         codeBox.gameObject.SetActive(hasCode);
         code.text = question.Code;
         for (int i = 0; i < answers.Length; i++)
@@ -157,10 +193,10 @@ public sealed class DeliveryFinalQuiz : MonoBehaviour
             if (i >= question.Options.Length) continue;
             button.interactable = true;
             var rt = (RectTransform)button.transform;
-            rt.anchoredPosition = hasCode ? new(350, 100 - i * 132) : new(0, 0 - i * 132);
+            rt.anchoredPosition = hasCode ? new(367, 106 - i * 130) : new(0, 34 - i * 138);
             rt.sizeDelta = hasCode ? new(570, 96) : new(920, 108);
             var label = button.GetComponentInChildren<TMP_Text>();
-            label.rectTransform.sizeDelta = rt.sizeDelta - new Vector2(34, 10);
+            label.rectTransform.sizeDelta = rt.sizeDelta - new Vector2(48, 10);
             label.text = $"{(char)('A' + i)}　{question.Options[i]}";
             var navigation = button.navigation;
             navigation.mode = Navigation.Mode.Explicit;
@@ -184,19 +220,19 @@ public sealed class DeliveryFinalQuiz : MonoBehaviour
         feedback.gameObject.SetActive(true);
         feedbackFill.color = correct ? CorrectColor : WrongColor;
         feedbackText.text = correct ? "答對！" : "答錯！";
-        markA.sizeDelta = new(correct ? 30 : 66, 9);
-        markB.sizeDelta = new(66, 9);
-        markA.anchoredPosition = correct ? new(-189, -4) : new(-175, 0);
-        markB.anchoredPosition = correct ? new(-163, 7) : new(-175, 0);
+        markA.sizeDelta = new(correct ? 28 : 58, 9);
+        markB.sizeDelta = new(58, 9);
+        markA.anchoredPosition = correct ? new(-158, -4) : new(-146, 0);
+        markB.anchoredPosition = correct ? new(-134, 7) : new(-146, 0);
         markA.localRotation = Quaternion.Euler(0, 0, -45);
         markB.localRotation = Quaternion.Euler(0, 0, 45);
         for (int i = 0; i < shards.Length; i++)
         {
             float angle = i * Mathf.PI * 2 / shards.Length;
             velocities[i] = new Vector2(Mathf.Cos(angle) * (170 + i % 3 * 45), Mathf.Sin(angle) * 160 + 180);
-            shards[i].rectTransform.anchoredPosition = new(0, -245);
+            shards[i].rectTransform.anchoredPosition = BurstOrigin;
             shards[i].rectTransform.sizeDelta = correct ? new(9, 17) : new(20, 4);
-            shards[i].color = correct ? (i % 2 == 0 ? Gold : CorrectColor) : WrongColor;
+            shards[i].color = correct ? (i % 2 == 0 ? UiKit.Yellow : CorrectColor) : WrongColor;
             shards[i].gameObject.SetActive(true);
         }
         flash.color = new Color(feedbackFill.color.r, feedbackFill.color.g, feedbackFill.color.b, .2f);
@@ -219,7 +255,7 @@ public sealed class DeliveryFinalQuiz : MonoBehaviour
             card.anchoredPosition = new(Mathf.Sin(t * 66) * 14 * Mathf.Clamp01(1 - t / .55f), 0);
         for (int i = 0; i < shards.Length; i++)
         {
-            shards[i].rectTransform.anchoredPosition = new Vector2(0, -245) + velocities[i] * t + Vector2.down * (210 * t * t);
+            shards[i].rectTransform.anchoredPosition = BurstOrigin + velocities[i] * t + Vector2.down * (210 * t * t);
             shards[i].rectTransform.localRotation = Quaternion.Euler(0, 0, i * 31 + t * 170);
             shards[i].canvasRenderer.SetAlpha(Mathf.Clamp01(1 - t / FeedbackSeconds));
         }

@@ -11,15 +11,84 @@ public sealed class MobileControls : MonoBehaviour
     const float RefWidth = 1280f;
     const float RefHeight = 720f;
 
-    static readonly Color GlassFill = new(0.06f, 0.09f, 0.14f, 0.44f);
-    static readonly Color ThrottleAccent = new(0.22f, 0.88f, 0.56f, 1f);
-    static readonly Color BrakeAccent = new(0.96f, 0.30f, 0.32f, 1f);
-    static readonly Color HornAccent = new(0.98f, 0.72f, 0.22f, 1f);
-    static readonly Color ResetAccent = new(0.36f, 0.80f, 1.00f, 1f);
-    static readonly Color InteractAccent = new(1.00f, 0.78f, 0.24f, 1f);
-    static readonly Color PauseAccent = new(0.90f, 0.94f, 1.00f, 1f);
-    static readonly Color PickupAccent = new(0.40f, 0.84f, 1.00f, 1f);
-    static readonly Color BalanceAccent = new(1.00f, 0.78f, 0.28f, 1f);
+    const float CircleDiscInset = 0.026f;
+    const float CircleDiscScale = 1f - 2f * CircleDiscInset;
+
+    static readonly Color GlassFill = UiKit.Fade(UiKit.Asphalt, 0.55f);
+
+    static readonly ButtonPalette SecondaryPalette = new(
+        GlassFill,
+        UiKit.Fade(UiKit.AsphaltRaised, 0.92f),
+        UiKit.Fade(UiKit.OnDark, 0.28f),
+        UiKit.Fade(UiKit.OnDark, 0.88f),
+        UiKit.Fade(UiKit.OnDark, 0.92f),
+        UiKit.OnDark,
+        UiKit.OnDark);
+
+    static readonly ButtonPalette ThrottlePalette = new(
+        UiKit.Fade(UiKit.Orange, 0.86f),
+        UiKit.OrangeHot,
+        UiKit.Fade(UiKit.OrangeHot, 0.72f),
+        UiKit.Fade(UiKit.OnDark, 0.92f),
+        UiKit.Ink,
+        UiKit.Ink,
+        UiKit.Orange);
+
+    static readonly ButtonPalette BrakePalette = new(
+        GlassFill,
+        UiKit.Red,
+        UiKit.Fade(UiKit.RedOnDark, 0.88f),
+        UiKit.Fade(UiKit.OnDark, 0.92f),
+        UiKit.Fade(UiKit.OnDark, 0.95f),
+        UiKit.OnDark,
+        UiKit.RedOnDark);
+
+    static readonly ButtonPalette InteractPalette = new(
+        UiKit.Fade(UiKit.Yellow, 0.88f),
+        Color.Lerp(UiKit.Yellow, UiKit.OnDark, 0.22f),
+        UiKit.Yellow,
+        UiKit.OnDark,
+        UiKit.Ink,
+        UiKit.Ink,
+        UiKit.Yellow);
+
+    static readonly ButtonPalette BigBrakePalette = new(
+        UiKit.Fade(UiKit.Red, 0.85f),
+        UiKit.RedOnDark,
+        UiKit.Fade(UiKit.Yellow, 0.88f),
+        UiKit.OnDark,
+        UiKit.OnDark,
+        UiKit.OnDark,
+        UiKit.Yellow);
+
+    readonly struct ButtonPalette
+    {
+        public readonly Color IdleFill;
+        public readonly Color PressedFill;
+        public readonly Color IdleBorder;
+        public readonly Color PressedBorder;
+        public readonly Color IdleContent;
+        public readonly Color PressedContent;
+        public readonly Color PulseAccent;
+
+        public ButtonPalette(
+            Color idleFill,
+            Color pressedFill,
+            Color idleBorder,
+            Color pressedBorder,
+            Color idleContent,
+            Color pressedContent,
+            Color pulseAccent)
+        {
+            IdleFill = idleFill;
+            PressedFill = pressedFill;
+            IdleBorder = idleBorder;
+            PressedBorder = pressedBorder;
+            IdleContent = idleContent;
+            PressedContent = pressedContent;
+            PulseAccent = pulseAccent;
+        }
+    }
 
 
     Canvas lookCanvas;
@@ -223,7 +292,7 @@ public sealed class MobileControls : MonoBehaviour
         StretchFull(lookRect);
 
         var lookImage = lookHitObject.GetComponent<Image>();
-        lookImage.color = new Color(0f, 0f, 0f, 0f);
+        lookImage.color = Color.clear;
         lookImage.raycastTarget = true;
 
         MobilePointer.Bind(lookRect, MobileAction.Look);
@@ -268,14 +337,15 @@ public sealed class MobileControls : MonoBehaviour
         stickRect.sizeDelta = new Vector2(216f, 216f);
 
         var hitImage = stickRootObject.GetComponent<Image>();
-        hitImage.color = new Color(0f, 0f, 0f, 0f);
+        hitImage.color = Color.clear;
         hitImage.raycastTarget = true;
 
         // Circular pad visuals (Ride & Walk)
         var circleGroup = CreateGroup("CirclePad", stickRect, new Vector2(204f, 204f));
-        var circleBg = CreateSpriteImage("Bg", circleGroup, MobileUiSprites.CircleFill, new Color(0.06f, 0.09f, 0.14f, 0.36f), Vector2.zero, new Vector2(204f, 204f));
-        var circleRing = CreateSpriteImage("Ring", circleGroup, MobileUiSprites.CircleRing, new Color(1f, 1f, 1f, 0.34f), Vector2.zero, new Vector2(204f, 204f));
-        CreateSpriteImage("InnerGuide", circleGroup, MobileUiSprites.CircleRing, new Color(1f, 1f, 1f, 0.12f), Vector2.zero, new Vector2(102f, 102f));
+        float padDiscSize = 204f * CircleDiscScale;
+        var circleBg = CreateSpriteImage("Bg", circleGroup, UiKit.Disc, UiKit.Fade(UiKit.Asphalt, 0.50f), Vector2.zero, new Vector2(padDiscSize, padDiscSize));
+        var circleRing = CreateSpriteImage("Ring", circleGroup, MobileUiSprites.CircleRing, UiKit.Fade(UiKit.OnDark, 0.36f), Vector2.zero, new Vector2(204f, 204f));
+        CreateSpriteImage("InnerGuide", circleGroup, MobileUiSprites.CircleRing, UiKit.Fade(UiKit.OnDark, 0.14f), Vector2.zero, new Vector2(102f, 102f));
 
         var chevUp = CreateChevron("Up", circleGroup, new Vector2(0f, 76f), 24f, 0f);
         var chevDown = CreateChevron("Down", circleGroup, new Vector2(0f, -76f), 24f, 180f);
@@ -284,21 +354,23 @@ public sealed class MobileControls : MonoBehaviour
 
         // Vertical rail visuals (Pickup)
         var verticalGroup = CreateGroup("VerticalRail", stickRect, new Vector2(216f, 216f));
-        var verticalBg = CreateSlicedImage("Bg", verticalGroup, MobileUiSprites.PillFill, new Color(0.06f, 0.09f, 0.14f, 0.48f), Vector2.zero, new Vector2(96f, 212f));
-        var verticalRing = CreateSlicedImage("Ring", verticalGroup, MobileUiSprites.PillOutline, new Color(PickupAccent.r, PickupAccent.g, PickupAccent.b, 0.64f), Vector2.zero, new Vector2(96f, 212f));
-        CreateSlicedImage("CenterMark", verticalGroup, MobileUiSprites.PillFill, new Color(1f, 1f, 1f, 0.22f), Vector2.zero, new Vector2(36f, 4f));
+        var verticalBg = CreateSlicedImage("Bg", verticalGroup, MobileUiSprites.PillFill, UiKit.Fade(UiKit.Asphalt, 0.54f), Vector2.zero, new Vector2(96f, 212f));
+        var verticalRing = CreateSlicedImage("Ring", verticalGroup, MobileUiSprites.PillOutline, UiKit.Fade(UiKit.Yellow, 0.68f), Vector2.zero, new Vector2(96f, 212f));
+        CreateKitSlicedImage("CenterMark", verticalGroup, 2f, false, UiKit.Fade(UiKit.OnDark, 0.24f), Vector2.zero, new Vector2(36f, 4f));
         var vUp = CreateChevron("Up", verticalGroup, new Vector2(0f, 76f), 28f, 0f);
         var vDown = CreateChevron("Down", verticalGroup, new Vector2(0f, -76f), 28f, 180f);
-        CreateLabel("Hint", verticalGroup, font, "上下", 20f, new Vector2(0f, 126f), new Vector2(120f, 30f), new Color(0.88f, 0.96f, 1f, 0.85f));
+        CreateKitSlicedImage("HintBg", verticalGroup, 8f, false, UiKit.Fade(UiKit.Asphalt, 0.65f), new Vector2(0f, 126f), new Vector2(68f, 30f));
+        CreateLabel("Hint", verticalGroup, font, "上下", 20f, new Vector2(0f, 126f), new Vector2(120f, 30f), UiKit.Yellow);
 
         // Horizontal rail visuals (Balance)
         var horizontalGroup = CreateGroup("HorizontalRail", stickRect, new Vector2(216f, 216f));
-        var horizontalBg = CreateSlicedImage("Bg", horizontalGroup, MobileUiSprites.PillFill, new Color(0.06f, 0.09f, 0.14f, 0.48f), Vector2.zero, new Vector2(216f, 96f));
-        var horizontalRing = CreateSlicedImage("Ring", horizontalGroup, MobileUiSprites.PillOutline, new Color(BalanceAccent.r, BalanceAccent.g, BalanceAccent.b, 0.68f), Vector2.zero, new Vector2(216f, 96f));
-        CreateSlicedImage("CenterMark", horizontalGroup, MobileUiSprites.PillFill, new Color(1f, 1f, 1f, 0.22f), Vector2.zero, new Vector2(4f, 36f));
+        var horizontalBg = CreateSlicedImage("Bg", horizontalGroup, MobileUiSprites.PillFill, UiKit.Fade(UiKit.Asphalt, 0.54f), Vector2.zero, new Vector2(216f, 96f));
+        var horizontalRing = CreateSlicedImage("Ring", horizontalGroup, MobileUiSprites.PillOutline, UiKit.Fade(UiKit.Yellow, 0.68f), Vector2.zero, new Vector2(216f, 96f));
+        CreateKitSlicedImage("CenterMark", horizontalGroup, 2f, false, UiKit.Fade(UiKit.OnDark, 0.24f), Vector2.zero, new Vector2(4f, 36f));
         var hLeft = CreateChevron("Left", horizontalGroup, new Vector2(-78f, 0f), 28f, 90f);
         var hRight = CreateChevron("Right", horizontalGroup, new Vector2(78f, 0f), 28f, -90f);
-        CreateLabel("Hint", horizontalGroup, font, "左右", 20f, new Vector2(0f, 72f), new Vector2(120f, 30f), new Color(1f, 0.94f, 0.78f, 0.88f));
+        CreateKitSlicedImage("HintBg", horizontalGroup, 8f, false, UiKit.Fade(UiKit.Asphalt, 0.65f), new Vector2(0f, 72f), new Vector2(68f, 30f));
+        CreateLabel("Hint", horizontalGroup, font, "左右", 20f, new Vector2(0f, 72f), new Vector2(120f, 30f), UiKit.Yellow);
 
         // Centered knob passed to MobilePointer.Bind
         var knobGo = new GameObject("Knob", typeof(RectTransform));
@@ -311,10 +383,11 @@ public sealed class MobileControls : MonoBehaviour
         knobRect.sizeDelta = new Vector2(84f, 84f);
 
         var knobVisualRoot = CreateGroup("Visual", knobRect, new Vector2(84f, 84f));
-        var knobGlow = CreateSpriteImage("Glow", knobVisualRoot, MobileUiSprites.SoftGlow, new Color(1f, 1f, 1f, 0.18f), Vector2.zero, new Vector2(114f, 114f));
-        var knobCap = CreateSpriteImage("Cap", knobVisualRoot, MobileUiSprites.CircleFill, new Color(0.94f, 0.97f, 1f, 0.78f), Vector2.zero, new Vector2(82f, 82f));
-        var knobRim = CreateSpriteImage("Rim", knobVisualRoot, MobileUiSprites.CircleRing, new Color(1f, 1f, 1f, 0.92f), Vector2.zero, new Vector2(82f, 82f));
-        CreateSpriteImage("Dimple", knobVisualRoot, MobileUiSprites.CircleFill, new Color(0.10f, 0.15f, 0.24f, 0.24f), Vector2.zero, new Vector2(30f, 30f));
+        float knobCapSize = 82f * CircleDiscScale;
+        var knobGlow = CreateSpriteImage("Glow", knobVisualRoot, MobileUiSprites.SoftGlow, UiKit.Fade(UiKit.OnDark, 0.14f), Vector2.zero, new Vector2(114f, 114f));
+        var knobCap = CreateSpriteImage("Cap", knobVisualRoot, UiKit.Disc, UiKit.Fade(UiKit.OnDark, 0.90f), Vector2.zero, new Vector2(knobCapSize, knobCapSize));
+        var knobRim = CreateSpriteImage("Rim", knobVisualRoot, MobileUiSprites.CircleRing, UiKit.Fade(UiKit.OnDark, 0.92f), Vector2.zero, new Vector2(82f, 82f));
+        CreateSpriteImage("Dimple", knobVisualRoot, UiKit.Disc, UiKit.Fade(UiKit.Ink, 0.48f), Vector2.zero, new Vector2(28f, 28f));
 
         stickVisual = stickRootObject.AddComponent<MobileStickVisual>();
         stickVisual.Setup(
@@ -340,8 +413,8 @@ public sealed class MobileControls : MonoBehaviour
             vDown,
             hLeft,
             hRight,
-            PickupAccent,
-            BalanceAccent);
+            UiKit.Yellow,
+            UiKit.Yellow);
 
         MobilePointer.Bind(stickRect, MobileAction.Stick, knobRect);
     }
@@ -360,7 +433,7 @@ public sealed class MobileControls : MonoBehaviour
             new Vector2(1f, 0f),
             new Vector2(-104f, 108f),
             128f,
-            ThrottleAccent,
+            ThrottlePalette,
             MobileUiSprites.ThrottleIcon,
             40f,
             font,
@@ -375,7 +448,7 @@ public sealed class MobileControls : MonoBehaviour
             new Vector2(1f, 0f),
             new Vector2(-246f, 98f),
             114f,
-            BrakeAccent,
+            BrakePalette,
             MobileUiSprites.BrakeIcon,
             36f,
             font,
@@ -390,7 +463,7 @@ public sealed class MobileControls : MonoBehaviour
             new Vector2(1f, 0f),
             new Vector2(-96f, 246f),
             100f,
-            ResetAccent,
+            SecondaryPalette,
             MobileUiSprites.ResetIcon,
             32f,
             font,
@@ -405,7 +478,7 @@ public sealed class MobileControls : MonoBehaviour
             new Vector2(1f, 0f),
             new Vector2(-220f, 226f),
             100f,
-            HornAccent,
+            SecondaryPalette,
             MobileUiSprites.HornIcon,
             32f,
             font,
@@ -423,7 +496,7 @@ public sealed class MobileControls : MonoBehaviour
             new Vector2(1f, 0f),
             new Vector2(-319f, 324f),
             116f,
-            InteractAccent,
+            InteractPalette,
             MobileUiSprites.InteractIcon,
             36f,
             font,
@@ -448,21 +521,21 @@ public sealed class MobileControls : MonoBehaviour
         rect.sizeDelta = new Vector2(288f, 124f);
 
         var hitImage = bigBrakeObject.GetComponent<Image>();
-        hitImage.color = new Color(0f, 0f, 0f, 0f);
+        hitImage.color = Color.clear;
         hitImage.raycastTarget = true;
 
         var visualRoot = CreateStretchGroup("Visual", rect);
-        var pulseRing = CreateSlicedImage("PulseRing", visualRoot, MobileUiSprites.PillOutline, new Color(BrakeAccent.r, BrakeAccent.g, BrakeAccent.b, 0.65f), Vector2.zero, Vector2.zero);
+        var pulseRing = CreateKitSlicedImage("PulseRing", visualRoot, 14f, true, UiKit.Fade(BigBrakePalette.PulseAccent, 0.65f), Vector2.zero, Vector2.zero);
         StretchFull(pulseRing.rectTransform);
 
-        var fill = CreateSlicedImage("Fill", visualRoot, MobileUiSprites.PillFill, new Color(0.24f, 0.05f, 0.06f, 0.62f), Vector2.zero, Vector2.zero);
+        var fill = CreateKitSlicedImage("Fill", visualRoot, 14f, false, BigBrakePalette.IdleFill, Vector2.zero, Vector2.zero);
         StretchFull(fill.rectTransform);
 
-        var border = CreateSlicedImage("Border", visualRoot, MobileUiSprites.PillOutline, new Color(BrakeAccent.r, BrakeAccent.g, BrakeAccent.b, 0.90f), Vector2.zero, Vector2.zero);
+        var border = CreateKitSlicedImage("Border", visualRoot, 14f, true, BigBrakePalette.IdleBorder, Vector2.zero, Vector2.zero);
         StretchFull(border.rectTransform);
 
-        var icon = CreateSpriteImage("Icon", visualRoot, MobileUiSprites.BrakeIcon, Color.white, new Vector2(-62f, 0f), new Vector2(54f, 54f));
-        var label = CreateLabel("Label", visualRoot, font, "煞車", 34f, new Vector2(30f, 0f), new Vector2(140f, 52f), Color.white);
+        var icon = CreateSpriteImage("Icon", visualRoot, MobileUiSprites.BrakeIcon, BigBrakePalette.IdleContent, new Vector2(-62f, 0f), new Vector2(54f, 54f));
+        var label = CreateLabel("Label", visualRoot, font, "煞車", 34f, new Vector2(30f, 0f), new Vector2(140f, 52f), BigBrakePalette.IdleContent);
 
         var visual = bigBrakeObject.AddComponent<MobileButtonVisual>();
         visual.Setup(
@@ -472,13 +545,15 @@ public sealed class MobileControls : MonoBehaviour
             icon,
             label,
             pulseRing,
-            new Color(0.24f, 0.05f, 0.06f, 0.62f),
-            new Color(BrakeAccent.r, BrakeAccent.g, BrakeAccent.b, 0.88f),
-            new Color(BrakeAccent.r, BrakeAccent.g, BrakeAccent.b, 0.90f),
-            new Color(1f, 0.94f, 0.94f, 1f),
-            BrakeAccent,
+            BigBrakePalette.IdleFill,
+            BigBrakePalette.PressedFill,
+            BigBrakePalette.IdleBorder,
+            BigBrakePalette.PressedBorder,
+            BigBrakePalette.PulseAccent,
             0.92f,
-            true);
+            true,
+            BigBrakePalette.IdleContent,
+            BigBrakePalette.PressedContent);
 
         MobilePointer.Bind(rect, MobileAction.Brake);
     }
@@ -495,17 +570,17 @@ public sealed class MobileControls : MonoBehaviour
         rect.sizeDelta = new Vector2(108f, 108f);
 
         var hitImage = pauseObject.GetComponent<Image>();
-        hitImage.color = new Color(0f, 0f, 0f, 0f);
+        hitImage.color = Color.clear;
         hitImage.raycastTarget = true;
 
         var visualRoot = CreateStretchGroup("Visual", rect);
-        var fill = CreateSlicedImage("Fill", visualRoot, MobileUiSprites.RoundedFill, GlassFill, Vector2.zero, Vector2.zero);
+        var fill = CreateKitSlicedImage("Fill", visualRoot, 12f, false, SecondaryPalette.IdleFill, Vector2.zero, Vector2.zero);
         StretchFull(fill.rectTransform);
 
-        var border = CreateSlicedImage("Border", visualRoot, MobileUiSprites.RoundedOutline, new Color(PauseAccent.r, PauseAccent.g, PauseAccent.b, 0.50f), Vector2.zero, Vector2.zero);
+        var border = CreateKitSlicedImage("Border", visualRoot, 12f, true, SecondaryPalette.IdleBorder, Vector2.zero, Vector2.zero);
         StretchFull(border.rectTransform);
 
-        var icon = CreateSpriteImage("Icon", visualRoot, MobileUiSprites.PauseIcon, new Color(0.96f, 0.98f, 1f, 0.94f), Vector2.zero, new Vector2(40f, 40f));
+        var icon = CreateSpriteImage("Icon", visualRoot, MobileUiSprites.PauseIcon, SecondaryPalette.IdleContent, Vector2.zero, new Vector2(40f, 40f));
 
         var visual = pauseObject.AddComponent<MobileButtonVisual>();
         visual.Setup(
@@ -515,13 +590,15 @@ public sealed class MobileControls : MonoBehaviour
             icon,
             null,
             null,
-            GlassFill,
-            new Color(0.84f, 0.90f, 1f, 0.58f),
-            new Color(PauseAccent.r, PauseAccent.g, PauseAccent.b, 0.50f),
-            Color.white,
-            PauseAccent,
+            SecondaryPalette.IdleFill,
+            SecondaryPalette.PressedFill,
+            SecondaryPalette.IdleBorder,
+            SecondaryPalette.PressedBorder,
+            SecondaryPalette.PulseAccent,
             0.90f,
-            false);
+            false,
+            SecondaryPalette.IdleContent,
+            SecondaryPalette.PressedContent);
 
         MobilePointer.Bind(rect, MobileAction.Pause);
     }
@@ -533,7 +610,7 @@ public sealed class MobileControls : MonoBehaviour
         Vector2 anchor,
         Vector2 position,
         float diameter,
-        Color accent,
+        ButtonPalette palette,
         Sprite iconSprite,
         float iconSize,
         TMP_FontAsset font,
@@ -551,7 +628,7 @@ public sealed class MobileControls : MonoBehaviour
         rect.sizeDelta = new Vector2(diameter, diameter);
 
         var hitImage = go.GetComponent<Image>();
-        hitImage.color = new Color(0f, 0f, 0f, 0f);
+        hitImage.color = Color.clear;
         hitImage.raycastTarget = true;
 
         var visualRoot = CreateStretchGroup("Visual", rect);
@@ -559,30 +636,36 @@ public sealed class MobileControls : MonoBehaviour
         Image pulseRing = null;
         if (pulse)
         {
-            pulseRing = CreateSpriteImage("PulseRing", visualRoot, MobileUiSprites.CircleRing, new Color(accent.r, accent.g, accent.b, 0.65f), Vector2.zero, Vector2.zero);
+            pulseRing = CreateSpriteImage("PulseRing", visualRoot, MobileUiSprites.CircleRing, UiKit.Fade(palette.PulseAccent, 0.65f), Vector2.zero, Vector2.zero);
             StretchFull(pulseRing.rectTransform);
         }
 
-        Color idleFill = new(
-            Mathf.Lerp(GlassFill.r, accent.r, 0.14f),
-            Mathf.Lerp(GlassFill.g, accent.g, 0.14f),
-            Mathf.Lerp(GlassFill.b, accent.b, 0.14f),
-            0.48f);
-        Color pressedFill = new(accent.r, accent.g, accent.b, 0.80f);
-        Color idleBorder = new(accent.r, accent.g, accent.b, 0.76f);
-        Color pressedBorder = new(1f, 1f, 1f, 0.98f);
+        var fill = CreateSpriteImage("Fill", visualRoot, UiKit.Disc, palette.IdleFill, Vector2.zero, Vector2.zero);
+        StretchInset(fill.rectTransform, CircleDiscInset);
 
-        var fill = CreateSpriteImage("Fill", visualRoot, MobileUiSprites.CircleFill, idleFill, Vector2.zero, Vector2.zero);
-        StretchFull(fill.rectTransform);
-
-        var border = CreateSpriteImage("Border", visualRoot, MobileUiSprites.CircleRing, idleBorder, Vector2.zero, Vector2.zero);
+        var border = CreateSpriteImage("Border", visualRoot, MobileUiSprites.CircleRing, palette.IdleBorder, Vector2.zero, Vector2.zero);
         StretchFull(border.rectTransform);
 
-        var icon = CreateSpriteImage("Icon", visualRoot, iconSprite, new Color(1f, 1f, 1f, 0.95f), new Vector2(0f, diameter * 0.13f), new Vector2(iconSize, iconSize));
-        var label = CreateLabel("Label", visualRoot, font, labelText, fontSize, new Vector2(0f, -diameter * 0.22f), new Vector2(diameter * 0.90f, fontSize + 10f), new Color(0.96f, 0.98f, 1f, 0.94f));
+        var icon = CreateSpriteImage("Icon", visualRoot, iconSprite, palette.IdleContent, new Vector2(0f, diameter * 0.13f), new Vector2(iconSize, iconSize));
+        var label = CreateLabel("Label", visualRoot, font, labelText, fontSize, new Vector2(0f, -diameter * 0.22f), new Vector2(diameter * 0.90f, fontSize + 10f), palette.IdleContent);
 
         var visual = go.AddComponent<MobileButtonVisual>();
-        visual.Setup(visualRoot, fill, border, icon, label, pulseRing, idleFill, pressedFill, idleBorder, pressedBorder, accent, 0.90f, pulse);
+        visual.Setup(
+            visualRoot,
+            fill,
+            border,
+            icon,
+            label,
+            pulseRing,
+            palette.IdleFill,
+            palette.PressedFill,
+            palette.IdleBorder,
+            palette.PressedBorder,
+            palette.PulseAccent,
+            0.90f,
+            pulse,
+            palette.IdleContent,
+            palette.PressedContent);
 
         MobilePointer.Bind(rect, action);
         return visual;
@@ -635,9 +718,15 @@ public sealed class MobileControls : MonoBehaviour
         return img;
     }
 
+    static Image CreateKitSlicedImage(string name, RectTransform parent, float radius, bool outline, Color color, Vector2 pos, Vector2 size)
+    {
+        var img = CreateSpriteImage(name, parent, null, color, pos, size);
+        return UiKit.Slice(img, radius, outline);
+    }
+
     static Image CreateChevron(string name, RectTransform parent, Vector2 pos, float size, float angleZ)
     {
-        var img = CreateSpriteImage(name, parent, MobileUiSprites.Chevron, new Color(1f, 1f, 1f, 0.42f), pos, new Vector2(size, size));
+        var img = CreateSpriteImage(name, parent, MobileUiSprites.Chevron, UiKit.Fade(UiKit.OnDark, 0.42f), pos, new Vector2(size, size));
         img.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angleZ);
         return img;
     }
@@ -675,6 +764,15 @@ public sealed class MobileControls : MonoBehaviour
         rect.offsetMax = Vector2.zero;
     }
 
+    static void StretchInset(RectTransform rect, float insetFraction)
+    {
+        rect.anchorMin = new Vector2(insetFraction, insetFraction);
+        rect.anchorMax = new Vector2(1f - insetFraction, 1f - insetFraction);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+    }
+
 }
 
 internal sealed class MobileButtonVisual : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
@@ -690,6 +788,8 @@ internal sealed class MobileButtonVisual : MonoBehaviour, IPointerDownHandler, I
     Color pressedFill;
     Color idleBorder;
     Color pressedBorder;
+    Color idleContent = UiKit.Fade(UiKit.OnDark, 0.94f);
+    Color pressedContent = UiKit.OnDark;
     Color accentColor;
     float pressedScale;
     bool enablePulse;
@@ -713,7 +813,9 @@ internal sealed class MobileButtonVisual : MonoBehaviour, IPointerDownHandler, I
         Color pressedBorderColor,
         Color accent,
         float scaleOnPress,
-        bool usePulse)
+        bool usePulse,
+        Color? idleContentColor = null,
+        Color? pressedContentColor = null)
     {
         visualRoot = root;
         fillImage = fill;
@@ -725,6 +827,8 @@ internal sealed class MobileButtonVisual : MonoBehaviour, IPointerDownHandler, I
         pressedFill = pressedFillColor;
         idleBorder = idleBorderColor;
         pressedBorder = pressedBorderColor;
+        idleContent = idleContentColor ?? UiKit.Fade(UiKit.OnDark, 0.94f);
+        pressedContent = pressedContentColor ?? UiKit.OnDark;
         accentColor = accent;
         pressedScale = scaleOnPress;
         enablePulse = usePulse;
@@ -790,7 +894,7 @@ internal sealed class MobileButtonVisual : MonoBehaviour, IPointerDownHandler, I
             float scale = Mathf.Lerp(1.00f, 1.24f, phase);
             float alpha = (1f - phase) * (1f - phase) * 0.58f * (1f - pressBlend);
             pulseRing.rectTransform.localScale = new Vector3(scale, scale, 1f);
-            pulseRing.color = new Color(accentColor.r, accentColor.g, accentColor.b, alpha);
+            pulseRing.color = UiKit.Fade(accentColor, alpha);
         }
     }
 
@@ -803,8 +907,9 @@ internal sealed class MobileButtonVisual : MonoBehaviour, IPointerDownHandler, I
         }
         if (fillImage) fillImage.color = Color.Lerp(idleFill, pressedFill, t);
         if (borderImage) borderImage.color = Color.Lerp(idleBorder, pressedBorder, t);
-        if (iconImage) iconImage.color = Color.Lerp(new Color(0.95f, 0.97f, 1f, 0.94f), Color.white, t);
-        if (labelText) labelText.color = Color.Lerp(new Color(0.95f, 0.97f, 1f, 0.92f), Color.white, t);
+        Color content = Color.Lerp(idleContent, pressedContent, t);
+        if (iconImage) iconImage.color = content;
+        if (labelText) labelText.color = content;
     }
 }
 
@@ -996,7 +1101,7 @@ internal sealed class MobileStickVisual : MonoBehaviour, IPointerDownHandler, IP
         appliedMode = mode;
         Color accent = mode == MobileControlMode.Pickup
             ? pickupAccent
-            : mode == MobileControlMode.Balance ? balanceAccent : Color.white;
+            : mode == MobileControlMode.Balance ? balanceAccent : UiKit.OnDark;
 
         if (knobVisualRoot)
         {
@@ -1005,39 +1110,39 @@ internal sealed class MobileStickVisual : MonoBehaviour, IPointerDownHandler, IP
         }
 
         if (knobGlow)
-            knobGlow.color = new Color(accent.r, accent.g, accent.b, Mathf.Lerp(0.14f, 0.44f, activeBlend));
+            knobGlow.color = UiKit.Fade(accent, Mathf.Lerp(0.14f, 0.40f, activeBlend));
 
         if (knobCap)
-            knobCap.color = Color.Lerp(new Color(0.92f, 0.96f, 1f, 0.78f), Color.Lerp(Color.white, accent, 0.25f), activeBlend);
+            knobCap.color = Color.Lerp(UiKit.Fade(UiKit.OnDark, 0.90f), Color.Lerp(UiKit.OnDark, accent, 0.22f), activeBlend);
 
         if (knobRim)
-            knobRim.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.84f, 1f, activeBlend));
+            knobRim.color = UiKit.Fade(UiKit.OnDark, Mathf.Lerp(0.92f, 1f, activeBlend));
 
         if (mode == MobileControlMode.Pickup)
         {
-            if (verticalBg) verticalBg.color = new Color(0.06f, 0.09f, 0.14f, Mathf.Lerp(0.46f, 0.62f, activeBlend));
-            if (verticalRing) verticalRing.color = new Color(pickupAccent.r, pickupAccent.g, pickupAccent.b, Mathf.Lerp(0.62f, 0.96f, activeBlend));
-            SetChevron(vertUp, pickupAccent, 0.45f, Mathf.Clamp01(lastMove.y));
-            SetChevron(vertDown, pickupAccent, 0.45f, Mathf.Clamp01(-lastMove.y));
+            if (verticalBg) verticalBg.color = UiKit.Fade(UiKit.Asphalt, Mathf.Lerp(0.54f, 0.72f, activeBlend));
+            if (verticalRing) verticalRing.color = UiKit.Fade(pickupAccent, Mathf.Lerp(0.68f, 0.98f, activeBlend));
+            SetChevron(vertUp, pickupAccent, 0.50f, Mathf.Clamp01(lastMove.y));
+            SetChevron(vertDown, pickupAccent, 0.50f, Mathf.Clamp01(-lastMove.y));
         }
         else if (mode == MobileControlMode.Balance)
         {
-            if (horizontalBg) horizontalBg.color = new Color(0.06f, 0.09f, 0.14f, Mathf.Lerp(0.46f, 0.62f, activeBlend));
-            if (horizontalRing) horizontalRing.color = new Color(balanceAccent.r, balanceAccent.g, balanceAccent.b, Mathf.Lerp(0.64f, 0.96f, activeBlend));
-            SetChevron(horizLeft, balanceAccent, 0.45f, Mathf.Clamp01(-lastMove.x));
-            SetChevron(horizRight, balanceAccent, 0.45f, Mathf.Clamp01(lastMove.x));
+            if (horizontalBg) horizontalBg.color = UiKit.Fade(UiKit.Asphalt, Mathf.Lerp(0.54f, 0.72f, activeBlend));
+            if (horizontalRing) horizontalRing.color = UiKit.Fade(balanceAccent, Mathf.Lerp(0.68f, 0.98f, activeBlend));
+            SetChevron(horizLeft, balanceAccent, 0.50f, Mathf.Clamp01(-lastMove.x));
+            SetChevron(horizRight, balanceAccent, 0.50f, Mathf.Clamp01(lastMove.x));
         }
         else
         {
-            if (circleBg) circleBg.color = new Color(0.06f, 0.09f, 0.14f, Mathf.Lerp(0.36f, 0.52f, activeBlend));
-            if (circleRing) circleRing.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.34f, 0.78f, activeBlend));
+            if (circleBg) circleBg.color = UiKit.Fade(UiKit.Asphalt, Mathf.Lerp(0.50f, 0.68f, activeBlend));
+            if (circleRing) circleRing.color = UiKit.Fade(UiKit.OnDark, Mathf.Lerp(0.36f, 0.85f, activeBlend));
 
             float verticalBase = mode == MobileControlMode.Ride ? 0.16f : 0.40f;
             float horizontalBase = mode == MobileControlMode.Ride ? 0.50f : 0.40f;
-            SetChevron(chevUp, Color.white, verticalBase, Mathf.Clamp01(lastMove.y));
-            SetChevron(chevDown, Color.white, verticalBase, Mathf.Clamp01(-lastMove.y));
-            SetChevron(chevLeft, Color.white, horizontalBase, Mathf.Clamp01(-lastMove.x));
-            SetChevron(chevRight, Color.white, horizontalBase, Mathf.Clamp01(lastMove.x));
+            SetChevron(chevUp, UiKit.OnDark, verticalBase, Mathf.Clamp01(lastMove.y));
+            SetChevron(chevDown, UiKit.OnDark, verticalBase, Mathf.Clamp01(-lastMove.y));
+            SetChevron(chevLeft, UiKit.OnDark, horizontalBase, Mathf.Clamp01(-lastMove.x));
+            SetChevron(chevRight, UiKit.OnDark, horizontalBase, Mathf.Clamp01(lastMove.x));
         }
     }
 
@@ -1045,19 +1150,16 @@ internal sealed class MobileStickVisual : MonoBehaviour, IPointerDownHandler, IP
     {
         if (!img) return;
         float alpha = Mathf.Clamp01(Mathf.Lerp(baseAlpha, 1f, boost));
-        img.color = new Color(tint.r, tint.g, tint.b, alpha);
+        img.color = UiKit.Fade(tint, alpha);
     }
 }
 
 internal static class MobileUiSprites
 {
-    static Sprite circleFill;
     static Sprite circleRing;
     static Sprite softGlow;
     static Sprite pillFill;
     static Sprite pillOutline;
-    static Sprite roundedFill;
-    static Sprite roundedOutline;
     static Sprite chevron;
     static Sprite throttleIcon;
     static Sprite brakeIcon;
@@ -1066,13 +1168,10 @@ internal static class MobileUiSprites
     static Sprite interactIcon;
     static Sprite pauseIcon;
 
-    public static Sprite CircleFill => circleFill ? circleFill : circleFill = BuildCircleFill(128);
     public static Sprite CircleRing => circleRing ? circleRing : circleRing = BuildCircleRing(128);
     public static Sprite SoftGlow => softGlow ? softGlow : softGlow = BuildSoftGlow(128);
     public static Sprite PillFill => pillFill ? pillFill : pillFill = BuildRoundedRect(128, 0.92f, false, 62f);
     public static Sprite PillOutline => pillOutline ? pillOutline : pillOutline = BuildRoundedRect(128, 0.92f, true, 62f);
-    public static Sprite RoundedFill => roundedFill ? roundedFill : roundedFill = BuildRoundedRect(128, 0.44f, false, 34f);
-    public static Sprite RoundedOutline => roundedOutline ? roundedOutline : roundedOutline = BuildRoundedRect(128, 0.44f, true, 34f);
     public static Sprite Chevron => chevron ? chevron : chevron = BuildChevron(64);
     public static Sprite ThrottleIcon => throttleIcon ? throttleIcon : throttleIcon = BuildThrottleIcon(64);
     public static Sprite BrakeIcon => brakeIcon ? brakeIcon : brakeIcon = BuildBrakeIcon(64);
@@ -1080,17 +1179,6 @@ internal static class MobileUiSprites
     public static Sprite ResetIcon => resetIcon ? resetIcon : resetIcon = BuildResetIcon(64);
     public static Sprite InteractIcon => interactIcon ? interactIcon : interactIcon = BuildInteractIcon(64);
     public static Sprite PauseIcon => pauseIcon ? pauseIcon : pauseIcon = BuildPauseIcon(64);
-
-    static Sprite BuildCircleFill(int size)
-    {
-        return BuildSprite(size, Vector4.zero, (u, v, aa) =>
-        {
-            float d = Mathf.Sqrt(u * u + v * v) - 0.94f;
-            float a = SdfAlpha(d, aa);
-            float sheen = Mathf.Lerp(0.88f, 1.00f, (v + 1f) * 0.5f);
-            return new Color(sheen, sheen, sheen, a);
-        });
-    }
 
     static Sprite BuildCircleRing(int size)
     {

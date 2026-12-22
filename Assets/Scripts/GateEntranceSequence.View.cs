@@ -4,13 +4,12 @@ using UnityEngine.UI;
 
 public sealed partial class GateEntranceSequence
 {
-    static readonly Color Cream = new Color32(249, 246, 235, 255), Ink = new Color32(30, 59, 42, 255),
-        Accent = new Color32(196, 82, 63, 255), Gold = new Color32(249, 190, 73, 255);
     static readonly Vector2 Middle = new(.5f, .5f);
+    const float BrakeBarHeight = 28f;
     RectTransform ui, cinema, balancePanel, resultPanel, tray, slider, brakePanel;
     RectTransform[] mealIcons;
     TMP_Text subtitle, chapter, hint, balanceTime, score, resultTitle, resultBody, brakeText;
-    Image brakeFill, timeFill;
+    Image brakeFill, timeFill, resultScrim;
     Button continueButton;
     TMP_FontAsset gateFont;
     int shownSecond = -1;
@@ -38,26 +37,23 @@ public sealed partial class GateEntranceSequence
         t.font = gateFont;
         t.text = words;
         t.fontSize = size;
-        t.color = colour ?? Cream;
+        t.color = colour ?? UiKit.OnDark;
         t.alignment = TextAlignmentOptions.Center;
         t.raycastTarget = false;
         return t;
     }
 
-    Button Choice(Transform parent, string name, float x, float y, string words, UnityEngine.Events.UnityAction action)
+    Button Choice(Transform parent, string name, float x, float y, string words,
+        UnityEngine.Events.UnityAction action, bool secondary = false)
     {
-        var r = Box(parent, name, x, y, 440, MobilePlatform.Active ? 116 : 76, Accent);
+        float h = MobilePlatform.Active ? 116 : 78;
+        var r = Box(parent, name, x, y, 428, h, Color.white);
         var image = r.GetComponent<Image>();
-        image.raycastTarget = true;
         var b = r.gameObject.AddComponent<Button>();
-        b.targetGraphic = image;
-        var colours = b.colors;
-        colours.highlightedColor = new Color(.55f, .82f, .6f);
-        colours.selectedColor = colours.highlightedColor;
-        colours.disabledColor = new Color(.45f, .45f, .45f, .65f);
-        b.colors = colours;
         b.onClick.AddListener(action);
-        Words(r, "Label", 0, 0, 420, 65, 30, words);
+        var label = Words(r, "Label", 0, 0, 396, h - 12, 29, words, UiKit.Ink);
+        UiKit.Dress(b, image, secondary ? UiKit.ButtonLook.Secondary : UiKit.ButtonLook.Primary,
+            new[] { label }, label.rectTransform);
         return b;
     }
 
@@ -79,47 +75,94 @@ public sealed partial class GateEntranceSequence
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         ui.gameObject.AddComponent<GraphicRaycaster>();
         MenuInput.EnsureEventSystem();
-        cinema = Box(ui, "Cinematic", 0, 0, 1600, 900);
-        Box(cinema, "TopLetterbox", 0, 408, 1600, 84, new Color(0, 0, 0, .9f));
-        Box(cinema, "BottomLetterbox", 0, -356, 1600, 188, new Color(0, 0, 0, .88f));
-        chapter = Words(cinema, "Chapter", 0, 405, 1450, 65, 29, "第二關序章 / 校門口的默契");
-        subtitle = Words(cinema, "Subtitle", 0, -323, 1450, 76, 46, "快到了嗎？我在校內等", Cream);
-        hint = Words(cinema, "Hint", 0, -402, 1450, 55, 26, MobileControlHints.Pick("Esc 暫停", "右上角暫停"));
-        brakePanel = Box(ui, "BrakePrompt", 0, -125, 840, 145, new Color(.06f, .1f, .08f, .94f));
-        brakeText = Words(brakePanel, "BrakeText", 0, 27, 810, 62, 38, MobileControlHints.Pick("按住 S 煞車！", "按住煞車！"), Gold);
-        Box(brakePanel, "BrakeTrack", 0, -38, 720, 20, new Color(.25f, .3f, .27f));
-        var fillRect = Box(brakePanel, "BrakeFill", -360, -38, 720, 20, Gold);
+
+        cinema = Box(ui, "Cinematic", 0, 0, 0, 0);
+        cinema.anchorMin = Vector2.zero;
+        cinema.anchorMax = Vector2.one;
+        var topBar = Box(cinema, "TopLetterbox", 0, 0, 0, 84, UiKit.Fade(Color.black, .9f));
+        topBar.anchorMin = new Vector2(0f, 1f);
+        topBar.anchorMax = new Vector2(1f, 1f);
+        topBar.pivot = new Vector2(.5f, 1f);
+        var bottomBar = Box(cinema, "BottomLetterbox", 0, 0, 0, 188, UiKit.Fade(Color.black, .88f));
+        bottomBar.anchorMin = new Vector2(0f, 0f);
+        bottomBar.anchorMax = new Vector2(1f, 0f);
+        bottomBar.pivot = new Vector2(.5f, 0f);
+        chapter = Words(cinema, "Chapter", 0, -42, 1450, 56, 22, "第二關序章 / 校門口的默契", UiKit.OnDarkSoft);
+        chapter.rectTransform.anchorMin = chapter.rectTransform.anchorMax = new Vector2(.5f, 1f);
+        subtitle = Words(cinema, "Subtitle", 0, 126, 1450, 72, 44, "快到了嗎？我在校內等", UiKit.OnDark);
+        subtitle.rectTransform.anchorMin = subtitle.rectTransform.anchorMax = new Vector2(.5f, 0f);
+        hint = Words(cinema, "Hint", 0, 46, 1450, 48, 22, MobileControlHints.Pick("Esc 暫停", "右上角暫停"), UiKit.OnDarkSoft);
+        hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(.5f, 0f);
+
+        bool mobile = MobilePlatform.Active;
+        brakePanel = Box(ui, "BrakePrompt", 0, mobile ? -76 : -110, 840, 168, UiKit.AsphaltPanel);
+        UiKit.Slice(brakePanel.GetComponent<Image>(), 14f);
+        var brakeHazard = UiKit.Picture(brakePanel, "Hazard", UiKit.Hazard, UiKit.Yellow, Vector2.zero, Vector2.zero);
+        brakeHazard.type = Image.Type.Tiled;
+        brakeHazard.rectTransform.anchorMin = new Vector2(0f, 1f);
+        brakeHazard.rectTransform.anchorMax = new Vector2(1f, 1f);
+        brakeHazard.rectTransform.pivot = new Vector2(.5f, 1f);
+        brakeHazard.rectTransform.sizeDelta = new Vector2(-24f, 16f);
+        brakeText = Words(brakePanel, "BrakeText", 0, 22, 780, 56, 38, MobileControlHints.Pick("按住 S 煞車！", "按住煞車！"), UiKit.Yellow);
+        var brakeTrack = Box(brakePanel, "BrakeTrack", 0, -40, 720, BrakeBarHeight, UiKit.AsphaltRaised);
+        UiKit.Slice(brakeTrack.GetComponent<Image>(), 8f);
+        var fillRect = Box(brakePanel, "BrakeFill", -360, -40, 720, BrakeBarHeight, UiKit.Yellow);
         fillRect.pivot = new Vector2(0, .5f);
-        brakeFill = fillRect.GetComponent<Image>();
+        brakeFill = UiKit.Slice(fillRect.GetComponent<Image>(), 8f);
 
-        balancePanel = Box(ui, "MealBalance", 0, MobilePlatform.Active ? 88 : -120, 1160, 550, Cream);
-        if (MobilePlatform.Active) balancePanel.localScale = Vector3.one * .86f;
-        Words(balancePanel, "Instructions", 0, 196, 1100, 48, 29, MobileControlHints.Pick("A / D 或 ← / → 傾斜托盤，把餐點留在袋子裡!", "左右推動搖桿傾斜托盤，把餐點留在袋子裡!"), Ink);
-        balanceTime = Words(balancePanel, "Time", 0, 108, 1000, 45, 29, "救餐倒數 10 秒", Accent);
-        Box(balancePanel, "BagInterior", 0, -18, 1000, 205, new Color32(222, 230, 211, 255));
-        tray = Box(balancePanel, "BalanceTray", 0, -30, 930, 22, Ink);
-        Box(tray, "TrayTop", 0, 13, 930, 7, Gold);
-        Box(tray, "LeftRim", -460, 24, 14, 60, Ink);
-        Box(tray, "RightRim", 460, 24, 14, 60, Ink);
+        balancePanel = Box(ui, "MealBalance", 0, mobile ? 96 : -96, 1160, 576, UiKit.Paper);
+        UiKit.Slice(balancePanel.GetComponent<Image>(), 6f);
+        UiKit.TornEdge(balancePanel, UiKit.Paper);
+        if (mobile) balancePanel.localScale = Vector3.one * .82f;
+        Words(balancePanel, "Instructions", 0, 224, 1064, 44, 27, MobileControlHints.Pick("A / D 或 ← / → 傾斜托盤，把餐點留在袋子裡!", "左右推動搖桿傾斜托盤，把餐點留在袋子裡!"), UiKit.Ink);
+        balanceTime = Words(balancePanel, "Time", 0, 166, 600, 44, 32, "救餐倒數 10 秒", UiKit.OrangeInk);
+        var balanceDash = UiKit.DashLine(balancePanel, UiKit.Fade(UiKit.InkSoft, .30f));
+        balanceDash.rectTransform.anchorMin = balanceDash.rectTransform.anchorMax = Middle;
+        balanceDash.rectTransform.anchoredPosition = new Vector2(0, 134);
+        balanceDash.rectTransform.sizeDelta = new Vector2(1000, 4);
+        var bag = Box(balancePanel, "BagInterior", 0, -8, 1000, 220, UiKit.PaperShade);
+        UiKit.Slice(bag.GetComponent<Image>(), 12f);
+        tray = Box(balancePanel, "BalanceTray", 0, -24, 930, 22, UiKit.Asphalt);
+        UiKit.Slice(tray.GetComponent<Image>(), 6f);
+        Box(tray, "TrayTop", 0, 11, 924, 6, UiKit.Orange);
+        UiKit.Slice(Box(tray, "LeftRim", -458, 22, 14, 58, UiKit.Asphalt).GetComponent<Image>(), 4f);
+        UiKit.Slice(Box(tray, "RightRim", 458, 22, 14, 58, UiKit.Asphalt).GetComponent<Image>(), 4f);
         mealIcons = new RectTransform[GateMealBalance.ItemCount];
-        mealIcons[0] = FoodIcon(tray, 0, "便當", new Color32(199, 112, 63, 255));
-        mealIcons[1] = FoodIcon(tray, 1, "飲料", new Color32(110, 167, 163, 255));
-        mealIcons[2] = FoodIcon(tray, 2, "湯碗", new Color32(190, 145, 80, 255));
-        var balanceTrack = Box(balancePanel, "ProgressTrack", 0, -170, 960, 14, new Color32(210, 218, 201, 255));
-        var progress = Box(balanceTrack, "Progress", -480, 0, 960, 14, Accent);
+        mealIcons[0] = FoodIcon(tray, 0, "便當", UiKit.Orange);
+        mealIcons[1] = FoodIcon(tray, 1, "飲料", UiKit.Green);
+        mealIcons[2] = FoodIcon(tray, 2, "湯碗", UiKit.Yellow);
+        var balanceTrack = Box(balancePanel, "ProgressTrack", 0, -162, 960, 14, UiKit.PaperShade);
+        UiKit.Slice(balanceTrack.GetComponent<Image>(), 7f);
+        var progress = Box(balanceTrack, "Progress", -480, 0, 960, 14, UiKit.Orange);
         progress.pivot = new Vector2(0, .5f);
-        timeFill = progress.GetComponent<Image>();
-        Box(balancePanel, "MeterTrack", 0, -214, 580, 9, new Color32(210, 218, 201, 255));
-        slider = Box(balancePanel, "TiltIndicator", 0, -214, 24, 24, Accent);
-        score = Words(balancePanel, "Saved", 0, -255, 1040, 40, 25, MobileControlHints.Pick("餐點 3 / 3　　Esc 暫停", "餐點 3 / 3　　右上角暫停"), Ink);
+        timeFill = UiKit.Slice(progress.GetComponent<Image>(), 7f);
+        var meterTrack = Box(balancePanel, "MeterTrack", 0, -214, 580, 10, UiKit.PaperShade);
+        UiKit.Slice(meterTrack.GetComponent<Image>(), 5f);
+        Box(balancePanel, "MeterCenter", 0, -214, 4, 22, UiKit.InkSoft);
+        slider = Box(balancePanel, "TiltIndicator", 0, -214, 26, 26, UiKit.Orange);
+        slider.GetComponent<Image>().sprite = UiKit.Disc;
+        score = Words(balancePanel, "Saved", 0, -254, 1040, 36, 23, MobileControlHints.Pick("餐點 3 / 3　　Esc 暫停", "餐點 3 / 3　　右上角暫停"), UiKit.InkSoft);
 
-        resultPanel = Box(ui, "Result", 0, 0, 1110, 630, Cream);
-        Words(resultPanel, "Eyebrow", 0, 242, 1000, 50, 27, "校門口突發事件 / 結算", Accent);
-        resultTitle = Words(resultPanel, "ResultTitle", 0, 152, 1020, 100, 46, "", Ink);
-        resultBody = Words(resultPanel, "ResultBody", 0, 15, 1000, 160, 31, "", Ink);
-        Choice(resultPanel, "Retry", -245, MobilePlatform.Active ? -168 : -178, MobileControlHints.Pick("R 重試救餐", "重試救餐"), Retry);
-        continueButton = Choice(resultPanel, "Continue", 245, MobilePlatform.Active ? -168 : -178, MobileControlHints.Pick("Enter 進入校園", "進入校園"), Continue);
-        Words(resultPanel, "Footnote", 0, MobilePlatform.Active ? -268 : -260, 1030, 50, 24, "確認後才計算灑掉的份數 重試不扣餐點", Ink);
+        var scrimRect = Box(ui, "ResultScrim", 0, 0, 0, 0, UiKit.Scrim);
+        scrimRect.anchorMin = Vector2.zero;
+        scrimRect.anchorMax = Vector2.one;
+        resultScrim = scrimRect.GetComponent<Image>();
+        resultScrim.raycastTarget = true;
+
+        resultPanel = Box(ui, "Result", 0, 0, 1100, 630, UiKit.Paper);
+        UiKit.Slice(resultPanel.GetComponent<Image>(), 6f);
+        UiKit.TornEdge(resultPanel, UiKit.Paper);
+        Words(resultPanel, "Eyebrow", 0, 250, 1004, 38, 23, "校門口突發事件 / 結算", UiKit.OrangeInk);
+        resultTitle = Words(resultPanel, "ResultTitle", 0, 174, 1004, 84, 48, "", UiKit.Ink);
+        var resultDash = UiKit.DashLine(resultPanel, UiKit.Fade(UiKit.InkSoft, .35f));
+        resultDash.rectTransform.anchorMin = resultDash.rectTransform.anchorMax = Middle;
+        resultDash.rectTransform.anchoredPosition = new Vector2(0, 114);
+        resultDash.rectTransform.sizeDelta = new Vector2(920, 4);
+        resultBody = Words(resultPanel, "ResultBody", 0, 8, 1004, 168, 29, "", UiKit.Ink);
+        resultBody.lineSpacing = 10f;
+        Choice(resultPanel, "Retry", -232, mobile ? -156 : -168, MobileControlHints.Pick("R 重試救餐", "重試救餐"), Retry, secondary: true);
+        continueButton = Choice(resultPanel, "Continue", 232, mobile ? -156 : -168, MobileControlHints.Pick("Enter 進入校園", "進入校園"), Continue, secondary: false);
+        Words(resultPanel, "Footnote", 0, mobile ? -258 : -254, 1004, 42, 21, "確認後才計算灑掉的份數 重試不扣餐點", UiKit.InkSoft);
     }
 
     RectTransform FoodIcon(Transform parent, int kind, string name, Color colour)
@@ -127,18 +170,19 @@ public sealed partial class GateEntranceSequence
         var icon = Box(parent, name, 0, 50, 96, 78);
         if (kind == 1)
         {
-            Box(icon, "Cup", 0, 0, 44, 62, colour);
-            Box(icon, "Lid", 0, 34, 56, 9, Ink);
-            Box(icon, "Straw", 9, 54, 7, 35, Accent);
-            Box(icon, "CupLabel", 0, 0, 44, 18, Cream);
+            UiKit.Slice(Box(icon, "Cup", 0, 0, 44, 62, colour).GetComponent<Image>(), 8f);
+            UiKit.Slice(Box(icon, "Lid", 0, 34, 56, 10, UiKit.Asphalt).GetComponent<Image>(), 4f);
+            UiKit.Slice(Box(icon, "Straw", 9, 54, 7, 34, UiKit.Orange).GetComponent<Image>(), 3f);
+            Box(icon, "CupLabel", 0, 0, 44, 18, UiKit.Paper);
         }
         else
         {
-            Box(icon, "Container", 0, 0, kind == 0 ? 87 : 76, kind == 0 ? 46 : 54, colour);
-            Box(icon, "Lid", 0, 29, kind == 0 ? 96 : 86, 12, Ink);
-            Box(icon, "Strap", 0, 5, 15, 56, Cream);
+            float w = kind == 0 ? 87 : 76, h = kind == 0 ? 46 : 54;
+            UiKit.Slice(Box(icon, "Container", 0, 0, w, h, colour).GetComponent<Image>(), kind == 0 ? 10f : 14f);
+            UiKit.Slice(Box(icon, "Lid", 0, 29, kind == 0 ? 96 : 86, 12, UiKit.Asphalt).GetComponent<Image>(), 5f);
+            UiKit.Slice(Box(icon, "Strap", 0, 5, 14, 54, UiKit.Paper).GetComponent<Image>(), 3f);
         }
-        Words(icon, "Name", 0, -88, 130, 28, 22, name, Ink);
+        Words(icon, "Name", 0, -88, 130, 28, 22, name, UiKit.Ink);
         return icon;
     }
 
@@ -151,6 +195,7 @@ public sealed partial class GateEntranceSequence
         subtitle.gameObject.SetActive(!balancing && !(MobilePlatform.Active && Current == Moment.Brake));
         hint.gameObject.SetActive(!balancing);
         balancePanel.gameObject.SetActive(balancing);
+        resultScrim.gameObject.SetActive(result);
         resultPanel.gameObject.SetActive(result);
         brakePanel.gameObject.SetActive(Current == Moment.Brake);
         switch (Current)
@@ -171,6 +216,7 @@ public sealed partial class GateEntranceSequence
                 hint.text = MobileControlHints.Pick("Esc 暫停", "右上角暫停");
                 break;
             case Moment.Result:
+                resultTitle.color = BrakeFailed ? UiKit.Red : UiKit.Ink;
                 resultTitle.text = BrakeFailed ? "煞車太晚，再來一次！" : Game.Lost == 0
                     ? "幸好沒灑出來" : Game.Lost == 1 ? "我的飲料怎麼剩半杯？" : "湯汁限定坐墊，解鎖";
                 resultBody.text = BrakeFailed ? MobileControlHints.Pick("按住 S，讓煞車進度填滿!\n這次不扣餐點，可以直接重試。", "按住煞車，讓煞車進度填滿!\n這次不扣餐點，可以直接重試。") :
@@ -187,7 +233,7 @@ public sealed partial class GateEntranceSequence
     {
         if (Current == Moment.Brake)
         {
-            brakeFill.rectTransform.sizeDelta = new Vector2(720 * BrakeAmount, 20);
+            brakeFill.rectTransform.sizeDelta = new Vector2(720 * BrakeAmount, BrakeBarHeight);
             brakeText.SetText(MobileControlHints.Pick("按住 S 煞車！ {0:0}%", "按住煞車！ {0:0}%"), BrakeAmount * 100);
         }
         if (Current != Moment.Balance) return;
@@ -198,6 +244,7 @@ public sealed partial class GateEntranceSequence
         if (shownSecond != second)
         {
             shownSecond = second;
+            balanceTime.color = second <= 3 ? UiKit.Red : UiKit.OrangeInk;
             balanceTime.SetText("救餐倒數 {0} 秒", second);
         }
         for (int i = 0; i < mealIcons.Length; i++)
